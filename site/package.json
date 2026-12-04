@@ -20,7 +20,7 @@
     "@fontsource-variable/hubot-sans": "^5.3.0",
     "@phosphor-icons/react": "^2.1.10",
     "astro": "^7.4.14",
-    "motion": "^12.23.0",
+    "motion": "^14.14.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "simple-icons": "^16.32.0"
