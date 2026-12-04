@@ -31,7 +31,7 @@ rusqlite = { version = "0.40", default-features = false, features = ["bundled"] 
 # Cursor 3.27+ encrypts its sign-in the way Chromium's safe storage does on macOS:
 # AES-128-CBC with a PBKDF2-HMAC-SHA1 key from a Keychain password. RustCrypto crates,
 # MIT/Apache-2.0, maintained; no default features beyond what the decryption needs.
-aes = { version = "0.8", default-features = false }
+aes = { version = "0.9", default-features = false }
 cbc = { version = "0.1", default-features = false, features = ["block-padding"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 sha1 = { version = "0.10", default-features = false }
