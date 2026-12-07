@@ -11,8 +11,8 @@ use std::path::Path;
 
 use yardmaster_agents::write::{
     apply_skill_install, apply_skill_update, check_skill_updates, parse_skill_source,
-    plan_skill_install, plan_skill_update, DiffTag, OriginKind, SkillFile, SkillInstallPlan,
-    SkillUpdatePlan, UpdateState,
+    plan_skill_install, plan_skill_update, DiffTag, OriginKind, PlanKind, SkillFile,
+    SkillInstallPlan, SkillUpdatePlan, UpdateState,
 };
 use yardmaster_core::redact::strip_control;
 
@@ -26,6 +26,12 @@ use super::{human_bytes, plural, ui};
 const PREVIEW_LINES: usize = 40;
 /// Commit characters shown.
 const SHORT_COMMIT: usize = 12;
+
+/// When `--yes` was passed and the plan has nothing to write, exit 1 only when the plan
+/// refused — `PlanKind::Skip` (e.g. already up to date) is a successful no-op.
+fn should_exit_nonzero_before_apply(yes: bool, kind: PlanKind) -> bool {
+    yes && kind == PlanKind::Refuse
+}
 
 pub(crate) fn run(json: bool, spec: &str, yes: bool) -> anyhow::Result<()> {
     let roots = roots()?;
@@ -48,7 +54,7 @@ pub(crate) fn run(json: bool, spec: &str, yes: bool) -> anyhow::Result<()> {
             println!("{}", plan_footer(usize::from(plan.writes())));
         }
         // Asked to install and the plan refuses: say so in the exit code too.
-        if yes {
+        if should_exit_nonzero_before_apply(yes, plan.step.kind) {
             std::process::exit(1);
         }
         return Ok(());
@@ -154,7 +160,7 @@ pub(crate) fn update(json: bool, name: &str, yes: bool) -> anyhow::Result<()> {
             );
             println!("{}", plan_footer(usize::from(plan.writes())));
         }
-        if yes {
+        if should_exit_nonzero_before_apply(yes, plan.step.kind) {
             std::process::exit(1);
         }
         return Ok(());
@@ -403,5 +409,12 @@ mod tests {
         let md = out.lines().find(|l| l.contains("SKILL.md")).expect("row");
         assert!(!md.contains("yes"), "{md}");
         assert!(out.contains("PATH") && out.contains("SIZE") && out.contains("EXEC"));
+    }
+
+    #[test]
+    fn skip_with_yes_exits_zero_and_refuse_exits_nonzero() {
+        assert!(!should_exit_nonzero_before_apply(true, PlanKind::Skip));
+        assert!(should_exit_nonzero_before_apply(true, PlanKind::Refuse));
+        assert!(!should_exit_nonzero_before_apply(false, PlanKind::Refuse));
     }
 }

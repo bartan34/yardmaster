@@ -17,7 +17,7 @@ use yardmaster_agents::{
 use yardmaster_space::Trash;
 
 use super::config::tilde;
-use super::{human_bytes, human_uptime, plural, truncate, ui, AgentFilter};
+use super::{human_bytes, human_uptime, plural, truncate, ui, CliAgent};
 
 /// Rows of a plan printed before folding the rest into "… and N more".
 const SHOWN: usize = 20;
@@ -96,7 +96,7 @@ pub(crate) fn prune(
     json: bool,
     scope: Scope,
     older_than: Option<u64>,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     project: Option<PathBuf>,
     sessions: &[String],
     yes: bool,
@@ -115,7 +115,7 @@ pub(crate) fn prune(
     let selection = Selection {
         ids,
         older_than_ms: older_than,
-        agent: agent.map(AgentFilter::agent),
+        agent: agent.map(CliAgent::agent),
         project,
         scope,
     };

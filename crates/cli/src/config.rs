@@ -13,7 +13,7 @@ use yardmaster_agents::config::{
 use yardmaster_core::Agent;
 
 use super::ui::{self, Tone};
-use super::{human_bytes, plural, truncate, AgentFilter};
+use super::{human_bytes, plural, truncate, CliAgent};
 
 /// A section of the report.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -33,7 +33,7 @@ pub(crate) fn run(
     json: bool,
     what: &[What],
     project: Option<PathBuf>,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     limit: usize,
     count_usage: bool,
 ) -> anyhow::Result<()> {
@@ -47,7 +47,7 @@ pub(crate) fn run(
     if let Some(agent) = agent {
         filter_agent(&mut inv, agent);
     }
-    let usage = count_usage.then(|| {
+    let mut usage = count_usage.then(|| {
         let started = std::time::Instant::now();
         let usage = yardmaster_agents::config::usage(&inv, &scan.sessions);
         eprintln!(
@@ -59,6 +59,7 @@ pub(crate) fn run(
         usage
     });
     if json {
+        filter_for_json(&mut inv, usage.as_mut(), what, limit);
         let mut value = serde_json::to_value(&inv)?;
         if let (Some(usage), Some(object)) = (&usage, value.as_object_mut()) {
             object.insert("usage".to_owned(), serde_json::to_value(usage)?);
@@ -148,7 +149,72 @@ fn filter_project(inv: &mut Inventory, dir: &Path) {
         .retain(|b| b.project == canonical || b.project == dir);
 }
 
-fn filter_agent(inv: &mut Inventory, filter: AgentFilter) {
+fn filter_for_json(
+    inv: &mut Inventory,
+    usage: Option<&mut ConfigUsage>,
+    what: &[What],
+    limit: usize,
+) {
+    let wants = |w: What| what.is_empty() || what.contains(&w);
+    if !wants(What::Mcp) {
+        inv.mcp.clear();
+    } else if limit > 0 {
+        inv.mcp.truncate(limit);
+    }
+    if !wants(What::Skills) {
+        inv.skills.clear();
+        inv.skill_hosts.clear();
+    } else if limit > 0 {
+        inv.skills.truncate(limit);
+    }
+    if !wants(What::Rules) {
+        inv.rules.clear();
+        inv.drift.clear();
+    } else if limit > 0 {
+        inv.rules.truncate(limit);
+        inv.drift.truncate(limit);
+    }
+    if !wants(What::Hooks) {
+        inv.hooks.clear();
+    } else if limit > 0 {
+        inv.hooks.truncate(limit);
+    }
+    if !wants(What::Permissions) {
+        inv.permissions.clear();
+    } else if limit > 0 {
+        inv.permissions.truncate(limit);
+    }
+    if !wants(What::Findings) {
+        inv.findings.clear();
+        inv.remove_lines.clear();
+    } else if limit > 0 {
+        inv.findings.truncate(limit);
+    }
+    if !wants(What::Budget) {
+        inv.budgets.clear();
+    } else if limit > 0 {
+        inv.budgets.truncate(limit);
+    }
+    if !wants(What::Files) {
+        inv.sources.clear();
+    } else if limit > 0 {
+        inv.sources.truncate(limit);
+    }
+    if let Some(usage) = usage {
+        if !wants(What::Mcp) {
+            usage.mcp.clear();
+        } else if limit > 0 {
+            usage.mcp.truncate(limit);
+        }
+        if !wants(What::Skills) {
+            usage.skills.clear();
+        } else if limit > 0 {
+            usage.skills.truncate(limit);
+        }
+    }
+}
+
+fn filter_agent(inv: &mut Inventory, filter: CliAgent) {
     inv.mcp.retain(|m| filter.matches(&m.agent));
     for skill in &mut inv.skills {
         skill.installs.retain(|i| filter.matches(&i.agent));
@@ -578,5 +644,52 @@ mod tests {
         retain_problems(&mut s);
         assert_eq!(s.problems.len(), 1);
         assert!(s.problems[0].path.starts_with("/claude"));
+    }
+
+    #[test]
+    fn filter_for_json_honors_what_and_limit() {
+        use yardmaster_agents::config::{FindingCode, Hook, McpServer};
+        let mcp = |name: &str| McpServer {
+            agent: Agent::ClaudeCode,
+            name: name.into(),
+            scope: Scope::User,
+            project: None,
+            source: PathBuf::from("/h/.claude.json"),
+            transport: Transport::Unknown,
+            enabled: true,
+            env_keys: Vec::new(),
+            has_secrets: false,
+            identity: name.into(),
+        };
+        let mut inv = Inventory {
+            mcp: vec![mcp("a"), mcp("b"), mcp("c")],
+            skills: vec![skill()],
+            hooks: vec![Hook {
+                agent: Agent::ClaudeCode,
+                scope: Scope::User,
+                project: None,
+                event: "PreToolUse".into(),
+                matcher: None,
+                kind: "command".into(),
+                command: None,
+                timeout_s: None,
+                source: PathBuf::from("/h/.claude/settings.json"),
+            }],
+            findings: vec![Finding {
+                severity: Severity::Warn,
+                code: FindingCode::BlanketAllow,
+                agent: Some(Agent::ClaudeCode),
+                scope: Scope::User,
+                project: None,
+                source: PathBuf::from("/h/.claude/settings.json"),
+                message: "warn".into(),
+            }],
+            ..Inventory::default()
+        };
+        filter_for_json(&mut inv, None, &[What::Mcp], 2);
+        assert_eq!(inv.mcp.len(), 2);
+        assert!(inv.skills.is_empty());
+        assert!(inv.hooks.is_empty());
+        assert!(inv.findings.is_empty());
     }
 }

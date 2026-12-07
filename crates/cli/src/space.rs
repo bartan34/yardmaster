@@ -335,6 +335,10 @@ fn picks(targets: &[Target], env: &Env, id: &str, names: &[String]) -> anyhow::R
         },
     );
     let items: Vec<&Item> = report.targets.iter().flat_map(|t| &t.items).collect();
+    pick_from_items(id, &items, names)
+}
+
+fn pick_from_items(id: &str, items: &[&Item], names: &[String]) -> anyhow::Result<Vec<Pick>> {
     let mut out = Vec::new();
     for name in names {
         let found: Vec<&&Item> = items
@@ -342,10 +346,16 @@ fn picks(targets: &[Target], env: &Env, id: &str, names: &[String]) -> anyhow::R
             .filter(|i| i.label == *name || i.paths.first().is_some_and(|p| p == Path::new(name)))
             .collect();
         match found.as_slice() {
-            [one] => out.push(Pick {
-                target: id.to_owned(),
-                path: one.paths[0].clone(),
-            }),
+            [one] => {
+                let path =
+                    one.paths.first().cloned().ok_or_else(|| {
+                        anyhow::anyhow!("item `{name}` in {id} has no path to move")
+                    })?;
+                out.push(Pick {
+                    target: id.to_owned(),
+                    path,
+                });
+            }
             [] => bail!(
                 "no item `{name}` in {id}; `yardmaster reclaim --target {id} --items` lists them"
             ),
@@ -589,5 +599,19 @@ mod tests {
         };
         let ids: Vec<&str> = ordered(&report).iter().map(|t| t.id).collect();
         assert_eq!(ids, ["d", "c", "b", "a"]);
+    }
+
+    #[test]
+    fn pick_from_items_errors_cleanly_when_an_item_has_no_paths() {
+        let empty = Item {
+            paths: Vec::new(),
+            label: "ghost".into(),
+            class: Class::Safe,
+            keep: None,
+            note: None,
+            measure: Measure::default(),
+        };
+        let err = pick_from_items("npm-cache", &[&empty], &["ghost".into()]).unwrap_err();
+        assert!(err.to_string().contains("has no path"), "{err}");
     }
 }

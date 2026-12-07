@@ -183,7 +183,7 @@ enum Command {
         project: Option<PathBuf>,
         /// Only this agent's settings
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Show at most this many rows per table (0 shows all)
         #[arg(long, default_value_t = 0)]
         limit: usize,
@@ -203,7 +203,7 @@ enum Command {
         action: Option<hygiene::HygieneAction>,
         /// Only this agent's sessions
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Scan only the stored sessions, not the config files
         #[arg(long, conflicts_with = "config_only")]
         sessions_only: bool,
@@ -316,7 +316,7 @@ enum Command {
     Sessions {
         /// Only sessions of this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Show at most this many sessions (0 shows all)
         #[arg(long, default_value_t = 20)]
         limit: usize,
@@ -372,7 +372,7 @@ enum Command {
         what: Vec<reclaim::What>,
         /// Only sessions of this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Only items of this folder or below it (sessions that ran there, worktrees of
         /// a repository there)
         #[arg(long)]
@@ -401,7 +401,7 @@ enum Command {
         query: Vec<String>,
         /// Only sessions of this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Show at most this many sessions, newest first (0 shows all)
         #[arg(long, default_value_t = 20)]
         limit: usize,
@@ -419,7 +419,7 @@ enum Command {
         by: usage::By,
         /// Only sessions of this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Only sessions that ran in this folder or below it
         #[arg(long)]
         project: Option<PathBuf>,
@@ -457,7 +457,7 @@ enum Command {
         query: Vec<String>,
         /// Only prompts typed into this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Only prompts typed in this folder or below it
         #[arg(long)]
         project: Option<PathBuf>,
@@ -481,7 +481,7 @@ enum Command {
         files: bool,
         /// Only sessions of this agent
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Only sessions that ran in this folder or below it
         #[arg(long)]
         project: Option<PathBuf>,
@@ -500,8 +500,8 @@ enum Command {
     },
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum AgentFilter {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum CliAgent {
     Claude,
     Codex,
     Gemini,
@@ -515,8 +515,8 @@ enum AgentFilter {
     Kimi,
 }
 
-impl AgentFilter {
-    fn agent(self) -> yardmaster_core::Agent {
+impl CliAgent {
+    pub(crate) fn agent(self) -> yardmaster_core::Agent {
         match self {
             Self::Claude => yardmaster_core::Agent::ClaudeCode,
             Self::Codex => yardmaster_core::Agent::Codex,
@@ -530,7 +530,7 @@ impl AgentFilter {
         }
     }
 
-    fn matches(self, agent: &yardmaster_core::Agent) -> bool {
+    pub(crate) fn matches(self, agent: &yardmaster_core::Agent) -> bool {
         self.agent() == *agent
     }
 }
@@ -813,6 +813,9 @@ fn free_port_command(
     stable: bool,
     dir: Option<PathBuf>,
 ) -> anyhow::Result<()> {
+    if from == 0 || to == 0 {
+        bail!("--from and --to must be between 1 and 65535");
+    }
     if from > to {
         bail!("--from must not exceed --to");
     }
@@ -1179,7 +1182,7 @@ fn status_label(status: yardmaster_agents::LiveStatus) -> &'static str {
     }
 }
 
-fn sessions(json: bool, agent: Option<AgentFilter>, limit: usize, resume: bool) {
+fn sessions(json: bool, agent: Option<CliAgent>, limit: usize, resume: bool) {
     let mut scan = yardmaster_agents::scan_all();
     if let Some(filter) = agent {
         scan.sessions.retain(|s| filter.matches(&s.agent));
@@ -1344,11 +1347,12 @@ fn list(json: bool, all: bool, udp: bool) -> anyhow::Result<()> {
 
 /// Orphans worth cleaning: a deleted cwd or an ended agent session. `LauncherGone` is a
 /// weak hint and is never acted on automatically.
-fn is_cleanable(entry: &PortEntry) -> bool {
+fn is_cleanable(entry: &PortEntry, extra_protected: &[String]) -> bool {
     matches!(
         entry.orphan,
         Some(OrphanReason::CwdDeleted | OrphanReason::AgentSessionEnded)
     ) && !entry.classification.protected_by_default
+        && yardmaster_core::kill::protected_match(entry, extra_protected).is_none()
         && entry.same_user
 }
 
@@ -1358,7 +1362,7 @@ fn clean(json: bool, yes: bool, force: bool, grace: u64) -> anyhow::Result<()> {
     let targets: Vec<&PortEntry> = snapshot
         .entries
         .iter()
-        .filter(|e| is_cleanable(e))
+        .filter(|e| is_cleanable(e, &config.protected))
         .collect();
 
     if !yes {
@@ -1400,7 +1404,7 @@ fn clean(json: bool, yes: bool, force: bool, grace: u64) -> anyhow::Result<()> {
             failed = true;
         }
         if !json {
-            println!("{}", summarize_kill(&report));
+            println!("{}", summarize_kill(&report, false));
         }
         reports.push(report);
     }
@@ -1524,7 +1528,7 @@ fn kill(json: bool, port: u16, options: &KillOptions) -> anyhow::Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        println!("{}", summarize_kill(&report));
+        println!("{}", summarize_kill(&report, true));
     }
     let ok = matches!(
         report.outcome,
@@ -1537,7 +1541,7 @@ fn kill(json: bool, port: u16, options: &KillOptions) -> anyhow::Result<()> {
     }
 }
 
-fn summarize_kill(report: &yardmaster_core::KillReport) -> String {
+fn summarize_kill(report: &yardmaster_core::KillReport, suggest_allow_protected: bool) -> String {
     let target = format!(
         "{} (pid {}) on tcp/{}",
         report.process_name, report.pid, report.port
@@ -1559,7 +1563,10 @@ fn summarize_kill(report: &yardmaster_core::KillReport) -> String {
         }
         KillOutcome::PermissionDenied => format!("{target}: permission denied"),
         KillOutcome::Refused { reason } => {
-            format!("{target}: refused ({})", describe_refusal(reason))
+            format!(
+                "{target}: refused ({})",
+                describe_refusal(reason, suggest_allow_protected)
+            )
         }
     };
     let survivors: Vec<String> = report
@@ -1585,9 +1592,12 @@ fn summarize_kill(report: &yardmaster_core::KillReport) -> String {
     out
 }
 
-fn describe_refusal(reason: &yardmaster_core::RefuseReason) -> String {
+fn describe_refusal(
+    reason: &yardmaster_core::RefuseReason,
+    suggest_allow_protected: bool,
+) -> String {
     match reason {
-        yardmaster_core::RefuseReason::Protected { .. } => {
+        yardmaster_core::RefuseReason::Protected { .. } if suggest_allow_protected => {
             format!("{}; pass --allow-protected", reason.describe())
         }
         _ => reason.describe(),
@@ -1803,8 +1813,8 @@ fn human_uptime(started_at: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        grouped_help, human_bytes, human_count, human_uptime, truncate, AgentFilter, Cli,
-        HELP_GROUPS,
+        free_port_command, grouped_help, human_bytes, human_count, human_uptime, is_cleanable,
+        summarize_kill, truncate, Cli, CliAgent, HELP_GROUPS,
     };
     use clap::{CommandFactory, ValueEnum};
 
@@ -1848,10 +1858,65 @@ mod tests {
             ("kimi", yardmaster_core::Agent::KimiCode),
             ("kimi-code", yardmaster_core::Agent::KimiCode),
         ] {
-            let f = AgentFilter::from_str(name, false).unwrap();
+            let f = CliAgent::from_str(name, false).unwrap();
             assert!(f.matches(&agent), "{name}");
             assert_eq!(f.agent(), agent);
         }
+    }
+
+    #[test]
+    fn cleanable_respects_user_protected_and_refusal_hints_only_apply_to_kill() {
+        let mut entry = yardmaster_core::PortEntry {
+            port: 3000,
+            protocol: yardmaster_core::Protocol::Tcp,
+            bind_addrs: Vec::new(),
+            scope: yardmaster_core::BindScope::Loopback,
+            pid: 42,
+            parent_pid: None,
+            process_name: "my-daemon".into(),
+            exe: None,
+            cmdline: Vec::new(),
+            cwd: None,
+            cwd_exists: true,
+            started_at: None,
+            cpu_percent: 0.0,
+            memory_bytes: 0,
+            user: None,
+            same_user: true,
+            project: None,
+            agent: None,
+            orphan: Some(yardmaster_core::OrphanReason::AgentSessionEnded),
+            classification: yardmaster_core::Classification {
+                category: yardmaster_core::Category::Dev,
+                hidden_by_default: false,
+                helper_port: false,
+                protected_by_default: false,
+            },
+        };
+        assert!(is_cleanable(&entry, &[]));
+        assert!(!is_cleanable(&entry, &["my-daemon".into()]));
+        entry.orphan = Some(yardmaster_core::OrphanReason::LauncherGone);
+        assert!(!is_cleanable(&entry, &[]));
+
+        let report = yardmaster_core::KillReport {
+            port: 3000,
+            protocol: yardmaster_core::Protocol::Tcp,
+            pid: 42,
+            process_name: "postgres".into(),
+            outcome: yardmaster_core::KillOutcome::Refused {
+                reason: yardmaster_core::RefuseReason::Protected {
+                    matched: "postgres".into(),
+                },
+            },
+            children: Vec::new(),
+            port_free: false,
+            supervisor_hint: None,
+            elapsed_ms: 0,
+        };
+        assert!(summarize_kill(&report, true).contains("--allow-protected"));
+        assert!(!summarize_kill(&report, false).contains("--allow-protected"));
+
+        assert!(free_port_command(false, 0, 100, false, None).is_err());
     }
 
     #[test]

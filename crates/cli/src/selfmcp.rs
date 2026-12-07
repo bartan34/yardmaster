@@ -14,7 +14,8 @@ use yardmaster_core::Config;
 
 use super::config::tilde;
 use super::ui::{self, Tone};
-use super::write::{agents, execute, roots, Plan, Verb, WriteAgent};
+use super::write::{agents, execute, roots, Plan, Verb};
+use super::CliAgent;
 
 const MCP_BINARY: &str = "yardmaster-mcp";
 
@@ -80,7 +81,7 @@ fn self_command(program: Option<PathBuf>) -> anyhow::Result<SelfCommand> {
 
 pub(crate) fn connect(
     json: bool,
-    to: &[WriteAgent],
+    to: &[CliAgent],
     program: Option<PathBuf>,
     yes: bool,
 ) -> anyhow::Result<()> {
@@ -91,7 +92,7 @@ pub(crate) fn connect(
     execute(json, yes, &plan, &header, Verb::Run)
 }
 
-pub(crate) fn disconnect(json: bool, from: &[WriteAgent], yes: bool) -> anyhow::Result<()> {
+pub(crate) fn disconnect(json: bool, from: &[CliAgent], yes: bool) -> anyhow::Result<()> {
     let plan = plan_mcp_disconnect(&roots()?, &agents(from));
     if plan.steps().is_empty() {
         if json {
@@ -187,6 +188,11 @@ fn switch_tools(
             bail!("no tool named {name}; `yardmaster mcp tools` lists them");
         }
     }
+    for name in enable {
+        if disable.contains(name) {
+            bail!("cannot both enable and disable `{name}`");
+        }
+    }
     let before = config.disabled_tools.clone();
     for name in enable {
         config.disabled_tools.remove(name);
@@ -273,6 +279,14 @@ mod tests {
         assert!(!mcp.enabled("kill_port"));
         assert!(!switch_tools(&mut mcp, &known, &[], &["kill_port".into()]).unwrap());
         assert!(switch_tools(&mut mcp, &known, &["kill_port".into()], &[]).unwrap());
+        assert!(mcp.enabled("kill_port"));
+        assert!(switch_tools(
+            &mut mcp,
+            &known,
+            &["kill_port".into()],
+            &["kill_port".into()]
+        )
+        .is_err());
         assert!(mcp.enabled("kill_port"));
     }
 

@@ -16,7 +16,7 @@ use yardmaster_agents::usage::local_format;
 use yardmaster_agents::Session;
 use yardmaster_core::redact::strip_control;
 
-use super::{config::tilde, plural, truncate, ui, AgentFilter};
+use super::{config::tilde, plural, truncate, ui, CliAgent};
 
 /// `now - days`, in milliseconds since the Unix epoch; `None` for 0 (everything).
 fn since_ms(days: u32) -> Option<u64> {
@@ -63,7 +63,7 @@ fn session_id(sessions: &[Session], index: Option<usize>) -> Option<&str> {
 pub(crate) fn prompts(
     json: bool,
     query: &[String],
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     project: Option<PathBuf>,
     days: u32,
     limit: usize,
@@ -73,7 +73,7 @@ pub(crate) fn prompts(
     let query = query.join(" ");
     let options = PromptOptions {
         since_ms: since_ms(days),
-        agent: agent.map(AgentFilter::agent),
+        agent: agent.map(CliAgent::agent),
         project: absolute(project),
         query: Some(query.clone()).filter(|q| !q.trim().is_empty()),
         limit,
@@ -164,7 +164,7 @@ pub(crate) enum Show {
 pub(crate) fn activity(
     json: bool,
     show: Show,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     project: Option<PathBuf>,
     days: u32,
     risky: bool,
@@ -175,7 +175,7 @@ pub(crate) fn activity(
     let scan = yardmaster_agents::scan_all();
     let options = ActivityOptions {
         since_ms: since_ms(days),
-        agent: agent.map(AgentFilter::agent),
+        agent: agent.map(CliAgent::agent),
         project: absolute(project),
         risky_only: risky,
         query,

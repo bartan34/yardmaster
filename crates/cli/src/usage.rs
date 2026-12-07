@@ -11,7 +11,7 @@ use yardmaster_agents::{usage, AgentLimits, RateLimits, TokenTotals, UsageOption
 use yardmaster_core::config::ClaudeLimitsSource;
 use yardmaster_core::{Agent, Config};
 
-use super::{human_count, plural, settings, truncate, ui, AgentFilter};
+use super::{human_count, plural, settings, truncate, ui, CliAgent};
 
 /// How `yardmaster usage` breaks the period down.
 #[derive(Clone, Copy, Default, ValueEnum)]
@@ -30,14 +30,14 @@ pub(crate) fn run(
     json: bool,
     days: u32,
     by: By,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     project: Option<PathBuf>,
     limit: usize,
 ) -> anyhow::Result<()> {
     let scan = yardmaster_agents::scan_all();
     let options = UsageOptions {
         days,
-        agent: agent.map(AgentFilter::agent),
+        agent: agent.map(CliAgent::agent),
         project,
     };
     // The app's usage ledger keeps sessions whose transcripts were deleted; read only.
