@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 use yardmaster_agents::VendorArchive;
 
-use crate::sessions::{size_label, tilde};
+use crate::sessions::{agent_slug, size_label, tilde};
 use crate::view::human_age;
 
 /// What the `vendor_archives` command returns.
@@ -34,13 +34,6 @@ pub struct VendorArchiveGroup {
     pub dir: String,
     /// `Archived in Codex · newest 3 days ago`.
     pub detail: String,
-}
-
-fn agent_slug(agent: &yardmaster_core::Agent) -> String {
-    serde_json::to_value(agent)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| agent.label())
 }
 
 /// Turn the scan into the payload.

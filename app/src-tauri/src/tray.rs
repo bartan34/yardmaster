@@ -106,6 +106,14 @@ const GAP: f64 = 6.0;
 /// Minimum distance from the work-area edge, in logical pixels.
 const MARGIN: f64 = 8.0;
 
+/// Last title sent to the tray icon (`Unset` before the first refresh).
+#[derive(Default, PartialEq, Eq)]
+enum LastTitle {
+    #[default]
+    Unset,
+    Set(Option<String>),
+}
+
 /// What the item currently shows, so ticks without a change touch nothing, plus the
 /// pulse guard. Kept in managed state.
 #[derive(Default)]
@@ -113,6 +121,13 @@ pub struct TrayState {
     drawn: Mutex<Option<Frame>>,
     /// What the current menu lists besides its fixed items.
     menu: Mutex<MenuContent>,
+    /// Serialises tray menu rebuilds so concurrent refreshes cannot install menus out of
+    /// order.
+    menu_rebuild: Mutex<()>,
+    /// Last title pushed to the tray, so unchanged ticks skip `set_title`.
+    last_title: Mutex<LastTitle>,
+    /// Last tooltip pushed to the tray (`None` = never set yet).
+    last_tooltip: Mutex<Option<String>>,
     /// The "Launch at Login" item of the current menu (rebuilt with the menu).
     autostart: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     last_count: Mutex<Option<usize>>,
@@ -387,12 +402,12 @@ fn sync_menu(app: &AppHandle, state: &TrayState, agents: &AgentsPayload, limits:
         limits: limits.iter().map(limit_line).collect(),
         waiting,
     };
-    {
-        let mut last = state.menu.lock().unwrap_or_else(PoisonError::into_inner);
-        if *last == content {
-            return;
-        }
-        last.clone_from(&content);
+    let _rebuild = state
+        .menu_rebuild
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if *state.menu.lock().unwrap_or_else(PoisonError::into_inner) == content {
+        return;
     }
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
@@ -404,6 +419,7 @@ fn sync_menu(app: &AppHandle, state: &TrayState, agents: &AgentsPayload, limits:
                     .autostart
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner) = Some(autostart);
+                *state.menu.lock().unwrap_or_else(PoisonError::into_inner) = content;
             }
         }
         Err(e) => eprintln!("yardmaster: tray menu: {e}"),
@@ -480,9 +496,7 @@ fn on_menu(app: &AppHandle, event: &MenuEvent) {
                 eprintln!("yardmaster: launch at login: {e}");
             }
             // The check mark follows the real state; re-read it rather than trusting the toggle.
-            if let Some(item) = autostart_item(app) {
-                let _ = item.set_checked(manager.is_enabled().unwrap_or(false));
-            }
+            sync_autostart(app);
         }
         MENU_SETTINGS => {
             show(app, None);
@@ -512,6 +526,13 @@ fn focus_waiting(app: &AppHandle, key: String) {
         });
     if let Err(e) = spawned {
         eprintln!("yardmaster: focus: {e}");
+    }
+}
+
+/// Sync the tray menu's "Launch at Login" checkbox with the real OS autostart state.
+pub fn sync_autostart(app: &AppHandle) {
+    if let Some(item) = autostart_item(app) {
+        let _ = item.set_checked(app.autolaunch().is_enabled().unwrap_or(false));
     }
 }
 
@@ -576,6 +597,9 @@ pub fn refresh(
     let readings = readings_from(rows, agents, shared);
     let listening = readings.ports;
     let noun = if listening == 1 { "port" } else { "ports" };
+    let Some(state) = app.try_state::<TrayState>() else {
+        return;
+    };
     // macOS draws the slots into the image; elsewhere they are the label (Linux; Windows
     // has none).
     let title = if cfg!(target_os = "macos") {
@@ -583,19 +607,45 @@ pub fn refresh(
     } else {
         Some(menubar::text_line(&settings.menu_bar(), &readings)).filter(|t| !t.is_empty())
     };
-    let _ = tray.set_title(title);
+    let title_changed = {
+        let next = LastTitle::Set(title.clone());
+        let mut last = state
+            .last_title
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *last == next {
+            false
+        } else {
+            *last = next;
+            true
+        }
+    };
+    if title_changed {
+        let _ = tray.set_title(title);
+    }
     let quota_text = shared
         .map(|shared| quota_summary(&shared.quota(), crate::poller::now_ms()))
         .unwrap_or_default();
-    let _ = tray.set_tooltip(Some(fit_tooltip(tooltip(
+    let next_tooltip = fit_tooltip(tooltip(
         listening,
         noun,
         &[&agents.summary, &agents.leftover_summary, &quota_text],
-    ))));
-
-    let Some(state) = app.try_state::<TrayState>() else {
-        return;
+    ));
+    let tooltip_changed = {
+        let mut last = state
+            .last_tooltip
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if last.as_ref() == Some(&next_tooltip) {
+            false
+        } else {
+            *last = Some(next_tooltip.clone());
+            true
+        }
     };
+    if tooltip_changed {
+        let _ = tray.set_tooltip(Some(next_tooltip));
+    }
     let limits = crate::usage_view::without_hidden(
         shared.map(Shared::limits).unwrap_or_default(),
         &settings.limits_hidden,
@@ -634,6 +684,18 @@ pub fn refresh(
     }
 }
 
+/// Clears `TrayState::pulsing` on drop, even if the pulse thread panics, the tray icon
+/// disappears, or spawning fails.
+struct PulseGuard(AppHandle);
+
+impl Drop for PulseGuard {
+    fn drop(&mut self) {
+        if let Some(state) = self.0.try_state::<TrayState>() {
+            state.pulsing.store(false, Ordering::Relaxed);
+        }
+    }
+}
+
 /// Fade the mark out and back twice, about half a second in total; the slots after it
 /// stay put. Skipped while a pulse is already running.
 fn pulse(app: AppHandle) {
@@ -645,10 +707,11 @@ fn pulse(app: AppHandle) {
     if already {
         return;
     }
-    let handle = app.clone();
+    let guard = PulseGuard(app.clone());
     let spawned = thread::Builder::new()
         .name("yardmaster-tray-pulse".into())
         .spawn(move || {
+            let _guard = guard;
             if let (Some(tray), Some(state)) =
                 (app.tray_by_id(TRAY_ID), app.try_state::<TrayState>())
             {
@@ -664,13 +727,10 @@ fn pulse(app: AppHandle) {
                     set_image(&tray, &faded);
                     thread::sleep(FRAME);
                 }
-                state.pulsing.store(false, Ordering::Relaxed);
             }
         });
-    if spawned.is_err() {
-        if let Some(state) = handle.try_state::<TrayState>() {
-            state.pulsing.store(false, Ordering::Relaxed);
-        }
+    if let Err(e) = spawned {
+        eprintln!("yardmaster: tray pulse: {e}");
     }
 }
 

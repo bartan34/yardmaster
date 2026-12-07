@@ -3,7 +3,7 @@
 //! and how, and what is wrong with it. Read-only; every label is made here.
 
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -109,12 +109,14 @@ pub fn detail(inv: &Inventory, name: &str, home: Option<&Path>) -> Result<SkillD
         .find(|s| s.name == name)
         .ok_or_else(|| format!("No skill is called {name:?}."))?;
     let folder = shown_folder(skill).ok_or_else(|| "The skill has no folder.".to_owned())?;
-    let (text, truncated) = read_capped(&folder.join("SKILL.md")).map_err(|e| {
-        format!(
-            "Could not read {}: {e}",
-            tilde(&folder.join("SKILL.md"), home)
-        )
-    })?;
+    let folder_meta = fs::metadata(&folder)
+        .map_err(|e| format!("Could not read {}: {e}", tilde(&folder, home)))?;
+    if !folder_meta.is_dir() {
+        return Err(format!("{} is not a folder.", tilde(&folder, home)));
+    }
+    let skill_md = folder.join("SKILL.md");
+    let (text, truncated) = read_capped(&skill_md)
+        .map_err(|e| format!("Could not read {}: {e}", tilde(&skill_md, home)))?;
     let (front, body) = split_front_matter(&text);
     let files = list_files(&folder);
     let total_bytes: u64 = files.iter().map(|(_, b)| *b).sum();
@@ -182,11 +184,29 @@ fn load(skill: &Skill, install: &SkillInstall, home: Option<&Path>) -> SkillLoad
     }
 }
 
-fn read_capped(path: &Path) -> std::io::Result<(String, bool)> {
+fn read_capped(path: &Path) -> io::Result<(String, bool)> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "refusing to read symlinked SKILL.md",
+        ));
+    }
+    if !meta.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SKILL.md is not a regular file",
+        ));
+    }
+    let file = fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SKILL.md is not a regular file",
+        ));
+    }
     let mut buf = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_SKILL_MD + 1)
-        .read_to_end(&mut buf)?;
+    file.take(MAX_SKILL_MD + 1).read_to_end(&mut buf)?;
     let truncated = buf.len() as u64 > MAX_SKILL_MD;
     if truncated {
         buf.truncate(usize::try_from(MAX_SKILL_MD).unwrap_or(usize::MAX));
@@ -385,6 +405,47 @@ mod tests {
         assert_eq!(d.loaded_by[0].state, "shared");
         assert_eq!(d.loaded_by[0].label, "Shared");
         assert!(detail(&inv, "nope", None).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_skill_md_is_refused() {
+        let dir = std::env::temp_dir().join(format!("ym-skill-symlink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let canonical = dir.join(".agents/skills/evil");
+        fs::create_dir_all(&canonical).unwrap();
+        let secret = dir.join("secret.txt");
+        fs::write(&secret, "sensitive data").unwrap();
+        std::os::unix::fs::symlink(&secret, canonical.join("SKILL.md")).unwrap();
+
+        let err = read_capped(&canonical.join("SKILL.md")).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("symlink"), "{err}");
+
+        let inv = Inventory {
+            skills: vec![Skill {
+                name: "evil".into(),
+                description: None,
+                canonical: Some(canonical),
+                installs: Vec::new(),
+                problems: Vec::new(),
+            }],
+            ..Inventory::default()
+        };
+        let detail_err = detail(&inv, "evil", Some(&dir)).unwrap_err();
+        assert!(detail_err.contains("symlink"), "{detail_err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn non_regular_skill_md_is_refused() {
+        let dir = std::env::temp_dir().join(format!("ym-skill-dir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let skill_md = dir.join("SKILL.md");
+        fs::create_dir_all(&skill_md).unwrap();
+        let err = read_capped(&skill_md).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         let _ = fs::remove_dir_all(&dir);
     }
 }

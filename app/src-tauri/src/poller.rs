@@ -89,6 +89,8 @@ pub struct Shared {
     full_next: AtomicBool,
     pinned: AtomicBool,
     config: Mutex<Config>,
+    /// Serialises config disk saves while keeping `config` unlocked during file I/O.
+    save_lock: Mutex<()>,
     config_error: Mutex<Option<String>>,
     last_anchor: Mutex<Option<Rect>>,
     quota: Mutex<Vec<AgentLimits>>,
@@ -123,6 +125,7 @@ impl Shared {
             full_next: AtomicBool::new(true),
             pinned: AtomicBool::new(false),
             config: Mutex::new(config),
+            save_lock: Mutex::new(()),
             config_error: Mutex::new(config_error),
             last_anchor: Mutex::new(None),
             quota: Mutex::new(Vec::new()),
@@ -343,25 +346,53 @@ impl Shared {
         app: &AppHandle,
         f: impl FnOnce(&mut Config) -> T,
     ) -> Result<T, String> {
-        let saved = {
-            let mut config = self.config.lock().unwrap_or_else(PoisonError::into_inner);
-            let out = f(&mut config);
-            (out, config.save())
-        };
-        let (out, save_result) = saved;
-        let error = save_result.as_ref().err().map(ToString::to_string);
-        error.clone_into(
-            &mut self
-                .config_error
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
+        self.try_update_config(app, |c| Ok::<T, std::convert::Infallible>(f(c)))
+    }
+
+    /// Try to mutate the config; if `f` returns `Err`, aborts immediately without saving,
+    /// rescanning, or emitting `config://changed`. Otherwise persists the updated config
+    /// with `self.config` unlocked during disk I/O (serialised by `save_lock`).
+    ///
+    /// # Errors
+    ///
+    /// Returns `f`'s error when it rejects the change, or the save error message when
+    /// persisting fails (the in-memory change is kept and surfaced in the config payload).
+    pub fn try_update_config<T, E: std::fmt::Display>(
+        &self,
+        app: &AppHandle,
+        f: impl FnOnce(&mut Config) -> Result<T, E>,
+    ) -> Result<T, String> {
+        let (out, error) = self.try_apply_config(f, |cfg| cfg.save().map_err(|e| e.to_string()))?;
         self.request_full_scan();
         emit(app, EVENT_CONFIG, &self.config_payload());
         match error {
             Some(e) => Err(e),
             None => Ok(out),
         }
+    }
+
+    fn try_apply_config<T, E: std::fmt::Display>(
+        &self,
+        f: impl FnOnce(&mut Config) -> Result<T, E>,
+        save: impl FnOnce(&Config) -> Result<(), String>,
+    ) -> Result<(T, Option<String>), String> {
+        let _save_guard = self
+            .save_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (out, snapshot) = {
+            let mut config = self.config.lock().unwrap_or_else(PoisonError::into_inner);
+            let out = f(&mut config).map_err(|e| e.to_string())?;
+            (out, config.clone())
+        };
+        let error = save(&snapshot).err();
+        error.clone_into(
+            &mut self
+                .config_error
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        Ok((out, error))
     }
 
     /// Remember where the tray icon was last clicked so the shortcut can reuse it.
@@ -1085,5 +1116,40 @@ mod tests {
         };
         let got = notifications(&[], &diff, &AppSettings::default(), false);
         assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn try_apply_config_aborts_on_error_and_unlocks_config_during_save() {
+        std::env::set_var("YARDMASTER_CONFIG_DIR", "/nonexistent/yardmaster-test");
+        let s = Shared::new();
+        let mut save_called = false;
+        let err = s
+            .try_apply_config(
+                |_| Err::<(), _>("rejected"),
+                |_| {
+                    save_called = true;
+                    Ok(())
+                },
+            )
+            .unwrap_err();
+        assert_eq!(err, "rejected");
+        assert!(!save_called, "Err must not trigger disk save");
+
+        let (out, save_err) = s
+            .try_apply_config(
+                |c| {
+                    c.app.show_hidden = true;
+                    Ok::<_, &str>(42)
+                },
+                |snapshot| {
+                    // Readers must be able to read `s.config()` without deadlocking while
+                    // `save` runs.
+                    assert!(s.config().app.show_hidden);
+                    assert!(snapshot.app.show_hidden);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!((out, save_err), (42, None));
     }
 }

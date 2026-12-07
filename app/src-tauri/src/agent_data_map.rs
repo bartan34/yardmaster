@@ -11,9 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::Serialize;
 use yardmaster_agents::data_map::{self, Category, DataRoots, VendorMap};
 use yardmaster_agents::{plan_prune, PrunePlan, Roots, Scope, Selection};
-use yardmaster_core::Agent;
 
-use crate::sessions::{size_label, tilde};
+use crate::sessions::{agent_slug, size_label, tilde};
 
 /// The age the "can go" figures are for; the same default the clean-up controls open at.
 pub const CLEAN_AFTER_DAYS: u32 = 30;
@@ -62,14 +61,6 @@ pub struct CategoryRow {
     /// planner found something; `Nothing older than 30 days` when it found nothing;
     /// `Kept: Yardmaster never moves these` for Kept; absent otherwise.
     pub detail: Option<String>,
-}
-
-/// The agent's serde id, as the rest of the view layer writes it.
-fn agent_slug(agent: &Agent) -> String {
-    serde_json::to_value(agent)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| agent.label())
 }
 
 /// Bytes a clean-up of `plan` would move, per agent and category.
@@ -181,6 +172,12 @@ pub fn compute(home: Option<&Path>) -> AgentDataMapPayload {
 /// `rescan` gets it at any age.
 static CACHE: Mutex<Option<Arc<AgentDataMapPayload>>> = Mutex::new(None);
 
+/// Drop the cached map so the next [`cached`] or `agent_data_map` call measures fresh
+/// from disk.
+pub fn invalidate() {
+    *CACHE.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 /// The cached payload, or a fresh one when `rescan` is set or nothing is cached.
 #[must_use]
 pub fn cached(rescan: bool, home: Option<&Path>) -> Arc<AgentDataMapPayload> {
@@ -203,18 +200,18 @@ pub fn cached(rescan: bool, home: Option<&Path>) -> Arc<AgentDataMapPayload> {
 /// Returns a message when the blocking task fails to run.
 #[tauri::command]
 pub async fn agent_data_map(rescan: bool) -> Result<AgentDataMapPayload, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::util::blocking(move || {
         let home = yardmaster_agents::paths::home();
-        (*cached(rescan, home.as_deref())).clone()
+        Ok((*cached(rescan, home.as_deref())).clone())
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use yardmaster_agents::data_map::CategorySize;
+    use yardmaster_core::Agent;
 
     fn map() -> VendorMap {
         VendorMap {
@@ -255,5 +252,15 @@ mod tests {
         // No plan: sessions show a size and nothing else, Other never has a figure.
         assert_eq!(bar.categories[0].detail, None);
         assert_eq!(bar.categories[1].detail, None);
+    }
+
+    #[test]
+    fn invalidate_clears_cached_payload() {
+        *CACHE.lock().unwrap() = Some(Arc::new(AgentDataMapPayload {
+            vendors: Vec::new(),
+        }));
+        assert!(CACHE.lock().unwrap().is_some());
+        invalidate();
+        assert!(CACHE.lock().unwrap().is_none());
     }
 }

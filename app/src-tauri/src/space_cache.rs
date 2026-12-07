@@ -48,8 +48,11 @@ struct Inner {
     /// Held for the length of a scan, so scans never overlap.
     scan_lock: Mutex<()>,
     scanning: AtomicBool,
-    /// When the running (or last) scan started, Unix ms.
-    started_ms: AtomicU64,
+    /// True while a full scan (`get_with`) is running (not a partial `refresh`).
+    full_scanning: AtomicBool,
+    /// Monotonic counter incremented each time a full scan stores a new report, so
+    /// `get_with(force: true)` never skips a rescan on same-ms calls or clock jumps.
+    generation: AtomicU64,
     /// Set by a change Yardmaster cannot place: the cached report no longer matches
     /// the disk and is not shown again.
     stale: AtomicBool,
@@ -74,6 +77,7 @@ struct Scanning<'a>(&'a Inner);
 
 impl Drop for Scanning<'_> {
     fn drop(&mut self) {
+        self.0.full_scanning.store(false, Ordering::SeqCst);
         self.0.scanning.store(false, Ordering::SeqCst);
         if let Some(hook) = self.0.measured.get() {
             hook();
@@ -260,9 +264,6 @@ impl SpaceCache {
         if ids.is_empty() || self.cached().is_none() || self.0.stale.load(Ordering::SeqCst) {
             return false;
         }
-        self.0
-            .started_ms
-            .store(crate::poller::now_ms(), Ordering::SeqCst);
         self.0.scanning.store(true, Ordering::SeqCst);
         let _done = Scanning(&self.0);
         let options = ScanOptions {
@@ -309,21 +310,23 @@ impl SpaceCache {
                 return report;
             }
         }
-        let since = if self.is_scanning() {
-            self.0.started_ms.load(Ordering::SeqCst).min(now_ms)
-        } else {
-            now_ms
-        };
+        let seen_gen = self.0.generation.load(Ordering::SeqCst);
+        let was_full_scanning = self.0.full_scanning.load(Ordering::SeqCst);
         let _scan = lock(&self.0.scan_lock);
         if let Some(report) = self.cached() {
             let stale = self.0.stale.load(Ordering::SeqCst);
-            if !stale && report.measured_at_ms >= since {
+            let current_gen = self.0.generation.load(Ordering::SeqCst);
+            let completed_while_waiting = current_gen != seen_gen;
+            let finished_just_before_lock =
+                was_full_scanning && !self.0.from_disk.load(Ordering::SeqCst);
+            if !stale && (completed_while_waiting || finished_just_before_lock) {
+                return report;
+            }
+            if !force && !stale && now_ms.saturating_sub(report.measured_at_ms) < MAX_AGE_MS {
                 return report;
             }
         }
-        self.0
-            .started_ms
-            .store(crate::poller::now_ms(), Ordering::SeqCst);
+        self.0.full_scanning.store(true, Ordering::SeqCst);
         self.0.scanning.store(true, Ordering::SeqCst);
         let _done = Scanning(&self.0);
         self.0.stale.store(false, Ordering::SeqCst);
@@ -337,6 +340,7 @@ impl SpaceCache {
         let report = Arc::new(scan(targets, env, &options));
         *lock(&self.0.report) = Some(Arc::clone(&report));
         self.0.from_disk.store(false, Ordering::SeqCst);
+        self.0.generation.fetch_add(1, Ordering::SeqCst);
         self.save();
         report
     }
@@ -366,27 +370,7 @@ impl SpaceCache {
 
 /// The last clean dry run and its id, kept until it is run or replaced. Managed Tauri
 /// state.
-#[derive(Default)]
-pub struct PendingClean(Mutex<Option<(u64, CleanPlan)>>);
-
-impl PendingClean {
-    /// Keeps `plan` as the one `take(id)` returns.
-    pub fn put(&self, id: u64, plan: CleanPlan) {
-        *lock(&self.0) = Some((id, plan));
-    }
-
-    /// The kept plan when its id is `id`; it is then gone. Any other id leaves it.
-    pub fn take(&self, id: u64) -> Option<CleanPlan> {
-        let mut slot = lock(&self.0);
-        match slot.take() {
-            Some((kept, plan)) if kept == id => Some(plan),
-            other => {
-                *slot = other;
-                None
-            }
-        }
-    }
-}
+pub type PendingClean = crate::util::PendingSlot<CleanPlan>;
 
 /// The last dry run of each owner command, kept until it is run or replaced, so Run
 /// runs the command and list the user saw. One slot per command: previewing pnpm does
@@ -485,20 +469,27 @@ mod tests {
 
         // As if `first` were still running when Measure again was clicked: the click
         // waits for it and takes its result instead of measuring twice.
+        cache.0.full_scanning.store(true, Ordering::SeqCst);
         cache.0.scanning.store(true, Ordering::SeqCst);
-        cache
-            .0
-            .started_ms
-            .store(first.measured_at_ms, Ordering::SeqCst);
         let clicked = cache.get(&env, &targets, true, first.measured_at_ms + 5000);
         assert!(Arc::ptr_eq(&first, &clicked));
         assert_eq!(calls.load(Ordering::SeqCst), 1, "no second scan");
 
-        // Not running: a forced call measures again.
+        // Not running: a forced call measures again, even on the exact same ms or if the
+        // wall clock moved backwards.
+        cache.0.full_scanning.store(false, Ordering::SeqCst);
         cache.0.scanning.store(false, Ordering::SeqCst);
-        let again = cache.get(&env, &targets, true, first.measured_at_ms + 5000);
+        let again = cache.get(&env, &targets, true, first.measured_at_ms);
         assert!(!Arc::ptr_eq(&first, &again));
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let backwards = cache.get(
+            &env,
+            &targets,
+            true,
+            again.measured_at_ms.saturating_sub(10_000),
+        );
+        assert!(!Arc::ptr_eq(&again, &backwards));
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -636,7 +627,7 @@ mod tests {
             &yardmaster_space::Selection::Safe { targets: None },
         );
         let pending = PendingClean::default();
-        pending.put(7, plan);
+        pending.store(7, plan);
         assert!(pending.take(8).is_none());
         assert!(pending.take(7).is_some());
         assert!(pending.take(7).is_none());

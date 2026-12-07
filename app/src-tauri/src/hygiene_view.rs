@@ -4,9 +4,7 @@
 //! module (hits carry only a fingerprint, a key name, and a masked preview); every label
 //! the WebView shows is made here.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -599,63 +597,7 @@ pub struct RiskRowView {
 }
 
 /// Each session's risky actions, kept while the session's file is unchanged.
-#[derive(Default)]
-pub struct RiskCache(Mutex<HashMap<String, CachedRisks>>);
-
-struct CachedRisks {
-    modified_ms: Option<u64>,
-    bytes: u64,
-    risks: Arc<SessionRisks>,
-}
-
-impl RiskCache {
-    /// Risky actions of `indices` (into `sessions`): from the cache when the session is
-    /// unchanged, else read in parallel and stored. Returns them and how many sessions
-    /// could not be read.
-    pub fn read(
-        &self,
-        sessions: &[Session],
-        indices: &[usize],
-    ) -> (Vec<(usize, Arc<SessionRisks>)>, usize) {
-        let mut out = Vec::with_capacity(indices.len());
-        let mut missing = Vec::new();
-        if let Ok(cache) = self.0.lock() {
-            for &i in indices {
-                let Some(s) = sessions.get(i) else { continue };
-                match cache.get(&session_key(s)) {
-                    Some(c) if c.modified_ms == s.modified_ms && c.bytes == s.bytes => {
-                        out.push((i, Arc::clone(&c.risks)));
-                    }
-                    _ => missing.push(i),
-                }
-            }
-        } else {
-            missing.extend_from_slice(indices);
-        }
-        let mut unreadable = 0;
-        let fresh = risks::read_many(sessions, &missing);
-        let mut cache = self.0.lock().ok();
-        for (i, found) in fresh {
-            let (Some(found), Some(s)) = (found, sessions.get(i)) else {
-                unreadable += 1;
-                continue;
-            };
-            let found = Arc::new(found);
-            if let Some(cache) = cache.as_mut() {
-                cache.insert(
-                    session_key(s),
-                    CachedRisks {
-                        modified_ms: s.modified_ms,
-                        bytes: s.bytes,
-                        risks: Arc::clone(&found),
-                    },
-                );
-            }
-            out.push((i, found));
-        }
-        (out, unreadable)
-    }
-}
+pub type RiskCache = crate::util::SessionDerivedCache<SessionRisks>;
 
 /// The window in days a request asks for (0 means the default).
 #[must_use]

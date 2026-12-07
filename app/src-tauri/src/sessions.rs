@@ -183,14 +183,16 @@ fn row(session: Session, now_s: u64, home: Option<&Path>) -> SessionRow {
 
 /// Stable row key: `agent:id`.
 pub(crate) fn key(session: &Session) -> String {
-    format!("{}:{}", agent_slug(session), session.id)
+    format!("{}:{}", agent_slug(&session.agent), session.id)
 }
 
-fn agent_slug(session: &Session) -> String {
-    serde_json::to_value(&session.agent)
+/// The agent's serde id (`claude-code`, `codex`, `gemini-cli`, …), falling back to its
+/// display label if serialization ever fails.
+pub(crate) fn agent_slug(agent: &yardmaster_core::Agent) -> String {
+    serde_json::to_value(agent)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| session.agent.label())
+        .unwrap_or_else(|| agent.label())
 }
 
 /// Group sessions by agent and by project folder.
