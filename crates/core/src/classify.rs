@@ -127,12 +127,12 @@ const SYSTEM_NAMES: &[&str] = &[
     "mdnsresponder",
     "launchd",
     // Windows
-    "svchost.exe",
+    "svchost",
     "system",
-    "wininit.exe",
-    "lsass.exe",
-    "spoolsv.exe",
-    "services.exe",
+    "wininit",
+    "lsass",
+    "spoolsv",
+    "services",
     // Linux
     "systemd-resolved",
     "cupsd",
@@ -190,15 +190,26 @@ const DEV_RUNTIMES: &[&str] = &[
     "webpack",
 ];
 
+fn strip_exe(mut name: String) -> String {
+    if Path::new(&name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        name.truncate(name.len() - 4);
+    }
+    name
+}
+
 fn exe_basename(input: &ClassifyInput<'_>) -> String {
-    input
+    let raw = input
         .exe
         .and_then(Path::file_name)
         .map_or_else(
             || input.process_name.to_owned(),
             |n| n.to_string_lossy().into_owned(),
         )
-        .to_ascii_lowercase()
+        .to_ascii_lowercase();
+    strip_exe(raw)
 }
 
 /// `true` when the executable is a known development runtime or server (node, python,
@@ -215,7 +226,7 @@ pub fn is_dev_runtime(process_name: &str, exe: Option<&Path>) -> bool {
         is_orphan: false,
     };
     let exe = exe_basename(&input);
-    let name = process_name.to_ascii_lowercase();
+    let name = strip_exe(process_name.to_ascii_lowercase());
     DEV_RUNTIMES.iter().any(|r| exe == *r || name == *r) || exe.starts_with("python")
 }
 
@@ -226,7 +237,7 @@ fn is_helper_port(port: u16) -> bool {
 /// Classify a listener.
 #[must_use]
 pub fn classify(input: &ClassifyInput<'_>) -> Classification {
-    let name = input.process_name.to_ascii_lowercase();
+    let name = strip_exe(input.process_name.to_ascii_lowercase());
     let exe = exe_basename(input);
     let exe_path = input
         .exe
@@ -324,5 +335,40 @@ mod tests {
         let mut i = input("mystery", None, 4000);
         i.same_user = false;
         assert_eq!(classify(&i).category, Category::System);
+    }
+
+    #[test]
+    fn windows_exe_suffixes_match_dev_docker_database_and_system() {
+        assert_eq!(
+            classify(&input("node.exe", Some(Path::new("/bin/node.exe")), 3000)).category,
+            Category::Dev
+        );
+        assert_eq!(
+            classify(&input("CARGO.EXE", Some(Path::new("/bin/CARGO.EXE")), 8080)).category,
+            Category::Dev
+        );
+        assert_eq!(
+            classify(&input(
+                "dockerd.exe",
+                Some(Path::new("/bin/dockerd.exe")),
+                2375
+            ))
+            .category,
+            Category::Docker
+        );
+        assert_eq!(
+            classify(&input(
+                "postgres.exe",
+                Some(Path::new("/bin/postgres.exe")),
+                5432
+            ))
+            .category,
+            Category::Database
+        );
+        assert_eq!(
+            classify(&input("svchost.exe", None, 5000)).category,
+            Category::System
+        );
+        assert!(is_dev_runtime("node.exe", Some(Path::new("/bin/node.exe"))));
     }
 }

@@ -46,11 +46,10 @@ fn key_is_sensitive(key: &str) -> bool {
 fn redact_url_credentials(arg: &str) -> Option<String> {
     let scheme_end = arg.find("://")?;
     let rest = &arg[scheme_end + 3..];
-    let at = rest.find('@')?;
-    let userinfo = &rest[..at];
-    if userinfo.contains('/') {
-        return None;
-    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let at = authority.rfind('@')?;
+    let userinfo = &authority[..at];
     let colon = userinfo.find(':')?;
     let user = &userinfo[..colon];
     Some(format!(
@@ -62,30 +61,48 @@ fn redact_url_credentials(arg: &str) -> Option<String> {
     ))
 }
 
-/// Redact one argument in isolation (`KEY=value`, `--flag=value`, URL credentials).
+/// Mask `Bearer <token>` (case-insensitive), either at the start of an argument or
+/// inside a header such as `Authorization: Bearer <token>`.
+fn redact_bearer(arg: &str) -> Option<String> {
+    const NEEDLE: &str = "bearer ";
+    let lower = arg.to_ascii_lowercase();
+    for (pos, _) in lower.match_indices(NEEDLE) {
+        let boundary = pos == 0 || matches!(arg.as_bytes()[pos - 1], b' ' | b'\t' | b':');
+        if !boundary {
+            continue;
+        }
+        let after = &arg[pos + NEEDLE.len()..];
+        if !after.trim().is_empty() {
+            return Some(format!("{}{MASK}", &arg[..pos + NEEDLE.len()]));
+        }
+    }
+    None
+}
+
+/// Redact one argument in isolation (`KEY=value`, `--flag=value`, `Bearer` tokens,
+/// URL credentials). Control characters are always stripped.
 #[must_use]
 pub fn redact_arg(arg: &str) -> String {
-    let inspect = &arg[..floor_char_boundary(arg, MAX_INSPECT)];
+    let cleaned = strip_control(arg);
+    let inspect = &cleaned[..floor_char_boundary(&cleaned, MAX_INSPECT)];
 
     if let Some(eq) = inspect.find('=') {
         let key = inspect[..eq].trim_start_matches('-');
-        if !key.is_empty() && key_is_sensitive(key) {
-            return format!("{}={}", &inspect[..eq], MASK);
+        if !key.is_empty() && !key.contains(char::is_whitespace) && key_is_sensitive(key) {
+            return format!("{}={MASK}", &inspect[..eq]);
         }
     }
-    if let Some(stripped) = inspect.strip_prefix("Bearer ") {
-        if !stripped.is_empty() {
-            return format!("Bearer {MASK}");
-        }
+    if let Some(redacted) = redact_bearer(inspect) {
+        return redacted;
     }
     if let Some(redacted) = redact_url_credentials(inspect) {
         return redacted;
     }
-    strip_control(arg)
+    cleaned
 }
 
 /// The largest char boundary in `text` at or below `index`.
-fn floor_char_boundary(text: &str, index: usize) -> usize {
+pub(crate) fn floor_char_boundary(text: &str, index: usize) -> usize {
     if index >= text.len() {
         return text.len();
     }
@@ -193,7 +210,9 @@ pub fn redact_text(text: &str) -> String {
             out.push_str(MASK);
         } else {
             let is_flag = core.starts_with('-') && !core.contains('=');
-            if is_flag && key_is_sensitive(core.trim_start_matches('-')) || core == "Bearer" {
+            if (is_flag && key_is_sensitive(core.trim_start_matches('-')))
+                || core.eq_ignore_ascii_case("bearer")
+            {
                 mask_next = true;
             }
             out.push_str(&redact_arg(core));
@@ -203,7 +222,8 @@ pub fn redact_text(text: &str) -> String {
     out
 }
 
-/// Redact a whole command line, including `--token VALUE` (value in the next argument).
+/// Redact a whole command line, including `--token VALUE` (value in the next argument),
+/// `Bearer` tokens (case-insensitive or inside header args), and positional tokens.
 #[must_use]
 pub fn redact_cmdline(args: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(args.len());
@@ -214,11 +234,18 @@ pub fn redact_cmdline(args: &[String]) -> Vec<String> {
             mask_next = false;
             continue;
         }
-        let is_flag = arg.starts_with('-') && !arg.contains('=');
-        if is_flag && key_is_sensitive(arg.trim_start_matches('-')) || arg == "Bearer" {
+        let cleaned = strip_control(arg);
+        if looks_like_token(&cleaned) {
+            out.push(MASK.to_owned());
+            continue;
+        }
+        let is_flag = cleaned.starts_with('-') && !cleaned.contains('=');
+        if (is_flag && key_is_sensitive(cleaned.trim_start_matches('-')))
+            || cleaned.eq_ignore_ascii_case("bearer")
+        {
             mask_next = true;
         }
-        out.push(redact_arg(arg));
+        out.push(redact_arg(&cleaned));
     }
     out
 }
@@ -294,5 +321,72 @@ mod tests {
     #[test]
     fn strips_control_characters() {
         assert_eq!(strip_control("evil\r\nname\x1b[31m"), "evilname[31m");
+    }
+
+    #[test]
+    fn strips_control_characters_on_all_redact_arg_paths() {
+        assert_eq!(redact_arg("API_KEY\x1b[31m=secret\r\n"), "API_KEY[31m=***");
+        assert_eq!(
+            redact_arg("postgres://user\r:pw@host/db\x1b[31m"),
+            "postgres://user:***@host/db[31m"
+        );
+        assert_eq!(
+            redact_arg("Authorization\r: Bearer eyJ\n"),
+            "Authorization: Bearer ***"
+        );
+    }
+
+    #[test]
+    fn masks_url_passwords_containing_at_and_ignores_query_at() {
+        assert_eq!(
+            redact_arg("postgres://u:p@ss@host/db"),
+            "postgres://u:***@host/db"
+        );
+        assert_eq!(
+            redact_arg("postgres://u:p@ss@host:5432/db?email=a@b.com"),
+            "postgres://u:***@host:5432/db?email=a@b.com"
+        );
+        assert_eq!(
+            redact_arg("https://example.com?email=a:b@c.com"),
+            "https://example.com?email=a:b@c.com"
+        );
+        assert_eq!(
+            redact_arg("https://example.com#frag:a@b"),
+            "https://example.com#frag:a@b"
+        );
+    }
+
+    #[test]
+    fn masks_case_insensitive_bearer_headers_and_positional_tokens() {
+        assert_eq!(redact_arg("bearer eyJabc"), "bearer ***");
+        assert_eq!(
+            redact_arg("Authorization: Bearer eyJhbGciOi==\n"),
+            "Authorization: Bearer ***"
+        );
+        assert_eq!(
+            redact_arg("authorization: bearer eyJ123"),
+            "authorization: bearer ***"
+        );
+        let out = redact_cmdline(&args(&[
+            "curl",
+            "-H",
+            "Authorization: Bearer eyJsecret==",
+            "-H",
+            "bearer",
+            "eyJnext",
+            "sk-ant-api03-abcdefghijklmnopqrstuv",
+        ]));
+        assert_eq!(
+            out,
+            args(&[
+                "curl",
+                "-H",
+                "Authorization: Bearer ***",
+                "-H",
+                "bearer",
+                "***",
+                "***",
+            ])
+        );
     }
 }

@@ -20,7 +20,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -616,7 +616,8 @@ fn activity_until(project: &Path, outputs: &[String], recent_from: Option<u64>) 
         }
     };
     if let Some(repo) = repository(project) {
-        let git = repo.join(".git");
+        let git = yardmaster_core::project::git::read_repo(&repo)
+            .map_or_else(|| repo.join(".git"), |info| info.git_dir);
         for rel in ["index", "HEAD", "logs/HEAD"] {
             let t = fs::symlink_metadata(git.join(rel))
                 .ok()
@@ -740,14 +741,25 @@ fn without_tracked(ignored: Vec<String>, tracked: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// `git check-ignore` in `repo` for `rels`: the ones git ignores. Read-only.
+/// `git check-ignore` in `repo` for `rels`: the ones git ignores. Read-only; `--stdin -z`
+/// disables C-style path quoting for non-ASCII names and delimits entries with NUL.
 fn check_ignore(repo: &Path, rels: &[String]) -> Option<Vec<String>> {
     if rels.is_empty() {
         return Some(Vec::new());
     }
+    let mut input = Vec::new();
+    for rel in rels {
+        input.extend_from_slice(rel.as_bytes());
+        input.push(0);
+    }
     // 0: some are ignored; 1: none is; anything else is an error.
-    match git_read(repo, &["check-ignore", "--"], rels)? {
-        (0, text) => Some(text.lines().map(str::to_owned).collect()),
+    match git_read_with_stdin(repo, &["check-ignore", "--stdin", "-z"], &[], Some(&input))? {
+        (0, text) => Some(
+            text.split('\0')
+                .filter(|t| !t.is_empty())
+                .map(|t| t.replace('\\', "/"))
+                .collect(),
+        ),
         (1, _) => Some(Vec::new()),
         _ => None,
     }
@@ -759,7 +771,7 @@ fn tracked_inside(repo: &Path, rels: &[String]) -> Option<Vec<String>> {
     if rels.is_empty() {
         return Some(Vec::new());
     }
-    match git_read(repo, &["ls-files", "-z", "--"], rels)? {
+    match git_read_with_stdin(repo, &["ls-files", "-z", "--"], rels, None)? {
         (0, text) => Some(
             text.split('\0')
                 .filter(|t| !t.is_empty())
@@ -770,11 +782,17 @@ fn tracked_inside(repo: &Path, rels: &[String]) -> Option<Vec<String>> {
     }
 }
 
-/// Runs a read-only git command in `repo` with `args` then `paths`, and returns its exit
-/// code and standard output. No optional locks, no prompt, the file-system monitor off
-/// (a repository's own config could name a program for it), our own child ended after
-/// [`GIT_TIMEOUT`]. `None` when git could not be started, was ended, or died by signal.
-fn git_read(repo: &Path, args: &[&str], paths: &[String]) -> Option<(i32, String)> {
+/// Runs a read-only git command in `repo` with `args`, `paths`, and optional `stdin_bytes`,
+/// and returns its exit code and standard output. No optional locks, no prompt, the
+/// file-system monitor off (a repository's own config could name a program for it), our
+/// own child ended after [`GIT_TIMEOUT`]. `None` when git could not be started, was ended,
+/// or died by signal.
+fn git_read_with_stdin(
+    repo: &Path,
+    args: &[&str],
+    paths: &[String],
+    stdin_bytes: Option<&[u8]>,
+) -> Option<(i32, String)> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
@@ -788,18 +806,31 @@ fn git_read(repo: &Path, args: &[&str], paths: &[String]) -> Option<(i32, String
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_CEILING_DIRECTORIES")
-        .stdin(Stdio::null())
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     yardmaster_core::no_console_window(&mut cmd);
     let mut child = cmd.spawn().ok()?;
+    let writer = stdin_bytes.map(|bytes| {
+        let bytes = bytes.to_vec();
+        let stdin = child.stdin.take();
+        std::thread::spawn(move || {
+            if let Some(mut inp) = stdin {
+                let _ = inp.write_all(&bytes);
+            }
+        })
+    });
     let stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {
-        let mut text = String::new();
+        let mut buf = Vec::new();
         if let Some(mut out) = stdout {
-            let _ = out.read_to_string(&mut text);
+            let _ = out.read_to_end(&mut buf);
         }
-        text
+        String::from_utf8_lossy(&buf).into_owned()
     });
     let deadline = Instant::now() + GIT_TIMEOUT;
     let status = loop {
@@ -809,10 +840,16 @@ fn git_read(repo: &Path, args: &[&str], paths: &[String]) -> Option<(i32, String
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(w) = writer {
+                    let _ = w.join();
+                }
                 return None;
             }
         }
     };
+    if let Some(w) = writer {
+        let _ = w.join();
+    }
     let text = reader.join().ok()?;
     Some((status.code()?, text))
 }
@@ -1159,6 +1196,53 @@ mod tests {
         fs::write(p.join(".git/logs/HEAD"), b"commit").unwrap();
         let t = activity(&p, &["target".into()]).unwrap();
         assert!(now_ms().abs_diff(t) < DAY_MS);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn linked_worktree_git_activity_is_detected() {
+        let root = tmp("worktree-activity");
+        let main = root.join("main");
+        let wt = root.join("wt");
+        touch(&main.join(".git/HEAD"));
+        touch(&main.join(".git/worktrees/wt/HEAD"));
+        touch(&main.join(".git/worktrees/wt/logs/HEAD"));
+        touch(&wt.join("Cargo.toml"));
+        fs::write(wt.join(".git"), "gitdir: ../main/.git/worktrees/wt\n").unwrap();
+        age_tree(&root, 60);
+
+        let quiet = activity(&wt, &["target".into()]).unwrap();
+        assert!(now_ms() - quiet > 59 * DAY_MS);
+
+        fs::write(main.join(".git/worktrees/wt/logs/HEAD"), b"commit").unwrap();
+        let active = activity(&wt, &["target".into()]).unwrap();
+        assert!(now_ms().abs_diff(active) < DAY_MS);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn check_ignore_handles_non_ascii_paths_without_quoting() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let root = tmp("nonascii");
+        let repo = root.join("r");
+        fs::create_dir_all(&repo).unwrap();
+        let ok = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&repo)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            fs::remove_dir_all(&root).unwrap();
+            return;
+        }
+        fs::write(repo.join(".gitignore"), "node_modules/\n").unwrap();
+        touch(&repo.join("café/package.json"));
+        touch(&repo.join("café/node_modules/x"));
+        let rel = "café/node_modules".to_owned();
+        let got = check_ignore(&repo, std::slice::from_ref(&rel));
+        assert_eq!(got, Some(vec![rel]));
         fs::remove_dir_all(&root).unwrap();
     }
 

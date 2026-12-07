@@ -1,7 +1,7 @@
 //! Find a port nobody is listening on, probe a single port by binding it, and derive a
 //! stable port per folder.
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6, TcpListener};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::model::{Protocol, Snapshot};
 
-/// What binding `127.0.0.1:<port>` told us.
+/// What binding `127.0.0.1:<port>` (and `[::1]:<port>`) told us.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 pub enum PortProbe {
@@ -24,20 +24,45 @@ pub enum PortProbe {
     },
 }
 
-/// Try to bind `127.0.0.1:<port>` on TCP and report the result.
+/// Try to bind `127.0.0.1:<port>` and `[::1]:<port>` on TCP and report the result.
 ///
 /// Use it when the socket table shows nothing on a port that still refuses to bind:
 /// another user's process (macOS and Linux hide those from unprivileged scans) or, on
-/// Windows, a port range reserved by Hyper-V / WSL.
+/// Windows, a port range reserved by Hyper-V / WSL. Port `0` is rejected because it asks
+/// the OS for an ephemeral port rather than probing a concrete service port.
 #[must_use]
 pub fn probe(port: u16) -> PortProbe {
-    match TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) {
+    if port == 0 {
+        return PortProbe::Bound {
+            error: "port 0 is reserved for OS-assigned ephemeral ports".to_owned(),
+            hint: "pass a port between 1 and 65535".to_owned(),
+        };
+    }
+    if let Err(e) = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) {
+        return PortProbe::Bound {
+            error: e.to_string(),
+            hint: bound_hint(port, e.kind()).to_string(),
+        };
+    }
+    match TcpListener::bind(SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0)) {
         Ok(_) => PortProbe::Free,
+        Err(e) if is_ipv6_unavailable(&e) => PortProbe::Free,
         Err(e) => PortProbe::Bound {
             error: e.to_string(),
             hint: bound_hint(port, e.kind()).to_string(),
         },
     }
+}
+
+fn is_ipv6_unavailable(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::AddrNotAvailable | std::io::ErrorKind::Unsupported
+    ) || matches!(
+        err.raw_os_error(),
+        // EPROTONOSUPPORT / EAFNOSUPPORT on macOS (43, 47), Linux (93, 97), Windows (10043, 10047).
+        Some(43 | 47 | 93 | 97 | 10043 | 10047)
+    )
 }
 
 fn bound_hint(port: u16, kind: std::io::ErrorKind) -> &'static str {
@@ -59,22 +84,27 @@ fn bound_hint(port: u16, kind: std::io::ErrorKind) -> &'static str {
 pub const DEFAULT_RANGE: (u16, u16) = (3000, 3999);
 
 /// First port in `from..=to` that is absent from `snapshot` and can be bound on
-/// `127.0.0.1` right now.
+/// `127.0.0.1` and `[::1]` right now. Port `0` is never returned (`from` is clamped to
+/// at least `1`).
 ///
 /// # Errors
 ///
 /// Returns [`Error::NoFreePort`] when the whole range is busy.
 pub fn find(snapshot: &Snapshot, from: u16, to: u16) -> Result<u16> {
+    let orig_from = from;
+    let from = from.max(1);
+    if from > to {
+        return Err(Error::NoFreePort(orig_from, to));
+    }
     for port in from..=to {
         if snapshot.is_in_use(port, Protocol::Tcp) {
             continue;
         }
-        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
-        if TcpListener::bind(addr).is_ok() {
+        if probe(port) == PortProbe::Free {
             return Ok(port);
         }
     }
-    Err(Error::NoFreePort(from, to))
+    Err(Error::NoFreePort(orig_from, to))
 }
 
 /// A port derived from a folder, so the same worktree gets the same port every run.
@@ -104,8 +134,10 @@ pub struct StablePort {
 /// Returns [`Error::NoFreePort`] when `from > to` or every port in the range is taken
 /// by something else.
 pub fn stable(snapshot: &Snapshot, dir: &Path, from: u16, to: u16) -> Result<StablePort> {
+    let orig_from = from;
+    let from = from.max(1);
     if from > to {
-        return Err(Error::NoFreePort(from, to));
+        return Err(Error::NoFreePort(orig_from, to));
     }
     let preferred = preferred_port(dir, from, to);
     let resolved = resolve(dir);
@@ -130,7 +162,7 @@ pub fn stable(snapshot: &Snapshot, dir: &Path, from: u16, to: u16) -> Result<Sta
             });
         }
     }
-    Err(Error::NoFreePort(from, to))
+    Err(Error::NoFreePort(orig_from, to))
 }
 
 /// The port a folder hashes to inside `from..=to`: `from + fnv1a64(folder) % (to - from + 1)`.
@@ -205,6 +237,8 @@ mod tests {
         let port = held.local_addr().expect("addr").port();
         assert!(matches!(probe(port), PortProbe::Bound { .. }));
         drop(held);
+        #[cfg(target_os = "macos")]
+        std::thread::sleep(std::time::Duration::from_millis(5));
         assert_eq!(probe(port), PortProbe::Free);
     }
 
@@ -391,6 +425,35 @@ mod tests {
             Err(Error::NoFreePort(4000, 3000))
         ));
     }
+
+    #[test]
+    fn port_zero_is_rejected_by_probe_find_and_stable() {
+        assert!(matches!(probe(0), PortProbe::Bound { .. }));
+        assert!(matches!(
+            find(&empty_snapshot(), 0, 0),
+            Err(Error::NoFreePort(0, 0))
+        ));
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(matches!(
+            stable(&empty_snapshot(), dir.path(), 0, 0),
+            Err(Error::NoFreePort(0, 0))
+        ));
+        let found = find(&empty_snapshot(), 0, 2000).expect("clamps from to 1");
+        assert!(found >= 1);
+    }
+
+    #[test]
+    fn probe_detects_ipv6_only_listeners() {
+        let Ok(held) = TcpListener::bind(SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)) else {
+            return;
+        };
+        let port = held.local_addr().expect("addr").port();
+        assert!(matches!(probe(port), PortProbe::Bound { .. }));
+        drop(held);
+        #[cfg(target_os = "macos")]
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert_eq!(probe(port), PortProbe::Free);
+    }
 }
 
 /// Ports for tests that need a range nobody else in this test binary touches: tests run
@@ -407,6 +470,10 @@ pub(crate) mod test_support {
         for _ in 0..40 {
             let start = NEXT.fetch_add(128, Ordering::SeqCst);
             if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
+                // On macOS, a concurrent `posix_spawn` in sibling tests briefly holds a
+                // kernel reference to recently closed probe sockets until CLOEXEC runs.
+                #[cfg(target_os = "macos")]
+                std::thread::sleep(std::time::Duration::from_millis(5));
                 return start;
             }
         }

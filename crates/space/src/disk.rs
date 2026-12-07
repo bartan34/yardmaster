@@ -12,11 +12,12 @@ use crate::model::Disk;
 /// so the user sees the name Finder shows.
 #[must_use]
 pub fn disk_for(path: &Path) -> Option<Disk> {
+    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let list = disks.list();
     let best = list
         .iter()
-        .filter(|d| path.starts_with(d.mount_point()))
+        .filter(|d| resolved.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())?;
     let own_name = best.name().to_string_lossy().into_owned();
     let root_name = list
@@ -48,10 +49,11 @@ mod tests {
     #[test]
     fn the_temp_folder_is_on_some_disk() {
         let dir = std::env::temp_dir();
+        let resolved = dir.canonicalize().unwrap_or_else(|_| dir.clone());
         if let Some(d) = disk_for(&dir) {
             assert!(d.total >= d.available);
             assert!(!d.name.is_empty(), "{:?}", d.name);
-            assert!(dir.starts_with(&d.mount));
+            assert!(resolved.starts_with(&d.mount));
         }
     }
 }
