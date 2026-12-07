@@ -332,7 +332,7 @@ fn reset_credits(block: &Value, now_ms: u64) -> Option<ResetCredits> {
         if !live {
             continue;
         }
-        if expiries.len() + left > MAX_RESETS {
+        if expiries.len().saturating_add(left) > MAX_RESETS {
             return None;
         }
         expiries.extend(std::iter::repeat_n(ends, left));
@@ -478,6 +478,21 @@ mod tests {
         assert_eq!(parse(r#"{"eligible": true, "grants": []}"#), None);
         assert_eq!(
             parse(r#"{"eligible": true, "grants": [{"resets_left": 51, "paused": false}]}"#),
+            None
+        );
+        // Huge `resets_left` after a non-empty grant must not overflow `expiries.len() + left`.
+        assert_eq!(
+            parse(&format!(
+                r#"{{"eligible": true, "grants": [{{"resets_left": 1, "paused": false}}, {{"resets_left": {}, "paused": false}}]}}"#,
+                u64::MAX
+            )),
+            None
+        );
+        assert_eq!(
+            parse(&format!(
+                r#"{{"eligible": true, "grants": [{{"resets_left": 1, "paused": false}}, {{"resets_left": {}, "paused": false}}]}}"#,
+                usize::MAX
+            )),
             None
         );
         let open = parse(r#"{"eligible": true, "grants": [{"resets_left": 1, "paused": false}]}"#)

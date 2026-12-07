@@ -367,7 +367,7 @@ pub(super) fn record_origin(
     );
     let text = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
     let path = data.join(RECORD);
-    let partial = data.join(format!(".{RECORD}.{}", std::process::id()));
+    let partial = crate::fsutil::unique_temp_path(data, RECORD);
     let written = fs::File::create(&partial)
         .and_then(|mut f| f.write_all(&text).and_then(|()| f.sync_all()))
         .and_then(|()| fs::rename(&partial, &path));
@@ -998,11 +998,8 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
             format!("{} exists; try again", backup.display()),
         );
     }
-    let partial = dir.join(format!(
-        ".{}.yardmaster-partial-{}",
-        plan.name,
-        std::process::id()
-    ));
+    let partial =
+        crate::fsutil::unique_temp_path(dir, &format!("{}.yardmaster-partial", plan.name));
     if let Err(e) = fs::create_dir(&partial) {
         return step.applied(
             Outcome::Failed,
@@ -1018,7 +1015,7 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
         let _ = fs::remove_dir_all(&partial);
         return refused;
     }
-    if let Err(e) = fs::rename(target, &backup) {
+    if let Err(e) = move_skill_dir(target, &backup, &plan.before) {
         let _ = fs::remove_dir_all(&partial);
         return step.applied(
             Outcome::Failed,
@@ -1029,7 +1026,7 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
         );
     }
     if let Err(e) = fs::rename(&partial, target) {
-        let restored = fs::rename(&backup, target).is_ok();
+        let restored = move_skill_dir(&backup, target, &plan.before).is_ok();
         let _ = fs::remove_dir_all(&partial);
         return step.applied(
             Outcome::Failed,
@@ -1043,6 +1040,12 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
             },
         );
     }
+    verify_or_rollback(plan, dir, &backup)
+}
+
+fn verify_or_rollback(plan: &SkillUpdatePlan, dir: &Path, backup: &Path) -> super::Applied {
+    let step = &plan.step;
+    let target = &plan.target;
     match verify(target, &plan.after) {
         Ok(()) => step.applied(
             Outcome::Done,
@@ -1054,14 +1057,58 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
                 backup.display()
             ),
         ),
-        Err(why) => step.applied(
-            Outcome::Failed,
-            format!(
-                "written to {} but not verified: {why}; the old version is at {}",
-                target.display(),
-                backup.display()
-            ),
-        ),
+        Err(why) => {
+            let failed_copy =
+                crate::fsutil::unique_temp_path(dir, &format!("{}.yardmaster-failed", plan.name));
+            let rolled_back = fs::rename(target, &failed_copy).is_ok()
+                && move_skill_dir(backup, target, &plan.before).is_ok()
+                && verify(target, &plan.before).is_ok();
+            if rolled_back {
+                let _ = fs::remove_dir_all(&failed_copy);
+                step.applied(
+                    Outcome::Failed,
+                    format!(
+                        "written to {} but not verified: {why}; restored the previous version",
+                        target.display()
+                    ),
+                )
+            } else {
+                if !target.exists() && failed_copy.exists() {
+                    let _ = fs::rename(&failed_copy, target);
+                }
+                step.applied(
+                    Outcome::Failed,
+                    format!(
+                        "written to {} but not verified: {why}; the old version is at {}",
+                        target.display(),
+                        backup.display()
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/// Move a plain skill folder to `dst`, falling back to a verified copy-then-remove
+/// when `src` and `dst` live on different filesystems (`EXDEV`).
+fn move_skill_dir(src: &Path, dst: &Path, expected: &[Content]) -> std::result::Result<(), String> {
+    match fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            fs::create_dir(dst).map_err(|err| format!("cannot create {}: {err}", dst.display()))?;
+            if let Err(why) = write_all(dst, expected).and_then(|()| verify(dst, expected)) {
+                let _ = fs::remove_dir_all(dst);
+                return Err(why);
+            }
+            fs::remove_dir_all(src).map_err(|err| {
+                format!(
+                    "copied to {}, but cannot remove {}: {err}",
+                    dst.display(),
+                    src.display()
+                )
+            })
+        }
+        Err(e) => Err(e.to_string()),
     }
 }
 

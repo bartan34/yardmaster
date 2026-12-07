@@ -32,6 +32,8 @@ use crate::prune::{Candidate, ItemKind, PruneRefusal, Roots, COPY_DEPTH};
 
 /// How long one git command may take before the worktree is left alone.
 const GIT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Most bytes read from a single git command's stdout.
+const MAX_GIT_OUTPUT: u64 = 4 * 1024 * 1024;
 
 /// Every agent worktree under `roots` and the repositories `sessions` ran in.
 pub(crate) fn find(roots: &Roots, sessions: &[Session]) -> Vec<Candidate> {
@@ -302,13 +304,19 @@ fn parse_status(out: &str) -> (bool, bool) {
 /// Run git read-only in `dir` and return its output. Our own child is ended when it
 /// takes longer than [`GIT_TIMEOUT`]; no other process is touched here.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let mut cmd = Command::new("git");
     // A repository's own config could name a program for `core.fsmonitor` (run by
-    // `git status`); turn it off, and ignore any GIT_* override from our environment
-    // (the same hardening as `yardmaster-space`'s `check-ignore`).
+    // `git status`) or `core.hooksPath`; turn both off, and ignore any GIT_* override
+    // from our environment (the same hardening as `yardmaster-space`'s `check-ignore`).
     cmd.arg("-C")
         .arg(dir)
-        .args(["-c", "core.fsmonitor=false"])
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={null}"),
+        ])
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -323,11 +331,11 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut child = cmd.spawn().map_err(|e| format!("cannot run git: {e}"))?;
     let stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        if let Some(mut out) = stdout {
-            let _ = out.read_to_string(&mut text);
+        let mut bytes = Vec::new();
+        if let Some(out) = stdout {
+            let _ = out.take(MAX_GIT_OUTPUT).read_to_end(&mut bytes);
         }
-        text
+        String::from_utf8_lossy(&bytes).into_owned()
     });
     let deadline = Instant::now() + GIT_TIMEOUT;
     let status = loop {
@@ -337,9 +345,15 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = reader.join();
                 return Err(format!("git {} took too long", args[0]));
             }
-            Err(e) => return Err(format!("git {}: {e}", args[0])),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(format!("git {}: {e}", args[0]));
+            }
         }
     };
     let text = reader

@@ -25,6 +25,7 @@
 //! The transcript sits inside a folder Kimi Code indexes, so Reclaim does not move
 //! Kimi Code sessions.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -121,13 +122,18 @@ struct IndexLine {
     work_dir: Option<String>,
 }
 
-fn read_index(root: &Path) -> Vec<IndexLine> {
-    let mut out = Vec::new();
-    let _ = for_each_line(&root.join("session_index.jsonl"), |line| {
-        serde_json::from_slice::<IndexLine>(line)
-            .map(|l| out.push(l))
-            .is_ok()
-    });
+fn read_index(root: &Path) -> HashMap<String, IndexLine> {
+    let mut out = HashMap::new();
+    let _ = for_each_line(
+        &root.join("session_index.jsonl"),
+        |line| match serde_json::from_slice::<IndexLine>(line) {
+            Ok(l) => {
+                out.insert(l.session_id.clone(), l);
+                true
+            }
+            Err(_) => false,
+        },
+    );
     out
 }
 
@@ -180,7 +186,10 @@ fn wires(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn read_session(dir: &Path, index: &[IndexLine]) -> std::io::Result<Option<Session>> {
+fn read_session(
+    dir: &Path,
+    index: &HashMap<String, IndexLine>,
+) -> std::io::Result<Option<Session>> {
     let wires = wires(dir);
     let Some(main) = wires.first().cloned() else {
         return Ok(None);
@@ -247,12 +256,7 @@ fn read_session(dir: &Path, index: &[IndexLine]) -> std::io::Result<Option<Sessi
     s.cwd = state
         .cwd
         .filter(|c| !c.is_empty())
-        .or_else(|| {
-            index
-                .iter()
-                .find(|l| l.session_id == id)
-                .and_then(|l| l.work_dir.clone())
-        })
+        .or_else(|| index.get(&id).and_then(|l| l.work_dir.clone()))
         .or(cwd)
         .map(PathBuf::from);
     s.modified_ms = wires.iter().filter_map(|w| modified_ms(w)).max();
@@ -301,8 +305,8 @@ impl Acc {
         };
         let at = r.get("time").and_then(time_ms);
         if let Some(ms) = at {
-            self.first_ms.get_or_insert(ms);
-            self.last_ms = Some(ms);
+            self.first_ms = Some(self.first_ms.map_or(ms, |cur| cur.min(ms)));
+            self.last_ms = Some(self.last_ms.map_or(ms, |cur| cur.max(ms)));
         }
         match r.get("type").and_then(Value::as_str).unwrap_or("") {
             "turn.prompt" => {
@@ -469,7 +473,7 @@ pub(crate) fn parse_line(bytes: &[u8], out: &mut Vec<Entry>) {
 pub(crate) fn newest_in(root: &Path, cwd: &Path, started_ms: Option<u64>) -> Option<LiveFound> {
     let sessions = root.join("sessions");
     let wires: Vec<(PathBuf, String)> = read_index(root)
-        .into_iter()
+        .into_values()
         .filter(|l| is_safe_id(&l.session_id))
         .filter(|l| {
             l.work_dir
@@ -606,5 +610,26 @@ mod tests {
             live_from_tail(format!("{REPLY}\n{ask}\n{done}").as_bytes()).0,
             LiveStatus::Working
         );
+    }
+
+    #[test]
+    fn index_last_line_wins_and_last_ms_takes_max() {
+        let dir = std::env::temp_dir().join(format!("ym-kimi-idx-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("session_index.jsonl"),
+            "{\"sessionId\":\"s1\",\"workDir\":\"/old\"}\n{\"sessionId\":\"s1\",\"workDir\":\"/new\"}\n",
+        )
+        .unwrap();
+        let idx = read_index(&dir);
+        assert_eq!(idx["s1"].work_dir.as_deref(), Some("/new"));
+        let _ = fs::remove_dir_all(&dir);
+
+        let mut acc = Acc::default();
+        acc.line(br#"{"type":"turn.ended","time":1762506009000}"#);
+        acc.line(br#"{"type":"turn.ended","time":1762506001000}"#);
+        assert_eq!(acc.first_ms, Some(1_762_506_001_000));
+        assert_eq!(acc.last_ms, Some(1_762_506_009_000));
     }
 }

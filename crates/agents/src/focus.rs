@@ -11,15 +11,20 @@
 //! then the emulator is brought to the front. Only a user's click runs this: it
 //! spawns `osascript`, `ps`, `tmux`, `xdotool`, or `powershell`, never in a poll.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use thiserror::Error;
 
 use crate::live::LiveSession;
-use crate::terminal::Terminal;
 #[cfg(target_os = "macos")]
 use crate::terminal::TerminalKind;
+use crate::terminal::{valid_tmux_pane, Terminal};
+
+/// How long any focus helper (`osascript`, `open`, `tmux`, `xdotool`, `powershell`)
+/// may run before being stopped.
+const RUN_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// What was brought to the front.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,7 +63,7 @@ pub enum FocusError {
 /// [`FocusError::Command`] when a helper program fails.
 pub fn focus_session(session: &LiveSession) -> Result<Focused, FocusError> {
     let terminal = session.terminal.as_ref().ok_or(FocusError::NoTerminal)?;
-    if let Some(pane) = &terminal.tmux_pane {
+    if let Some(pane) = terminal.tmux_pane.as_deref().filter(|p| valid_tmux_pane(p)) {
         // Best effort: a missing tmux client or server is not an error here.
         let _ = run("tmux", &["select-window", "-t", pane]);
         let _ = run("tmux", &["select-pane", "-t", pane]);
@@ -90,7 +95,7 @@ fn focus_platform(session: &LiveSession, terminal: &Terminal) -> Result<Focused,
         return Ok(window(terminal.kind.label()));
     }
     if let Some(bundle) = terminal.pid.and_then(app_bundle_of) {
-        run("open", &[bundle.as_str()])?;
+        run("open", &["--", bundle.as_str()])?;
         return Ok(window(&terminal.label));
     }
     Err(FocusError::Unsupported(format!(
@@ -154,12 +159,20 @@ fn window(label: &str) -> Focused {
     }
 }
 
-/// Run a helper and return its stdout; a non-zero exit is a [`FocusError::Command`].
+/// Run a helper with a bounded timeout and return its stdout; a non-zero exit or
+/// timeout is a [`FocusError::Command`].
 fn run(program: &str, args: &[&str]) -> Result<String, FocusError> {
+    run_with_timeout(program, args, RUN_TIMEOUT)
+}
+
+fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Result<String, FocusError> {
     let mut cmd = Command::new(program);
-    cmd.args(args);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     yardmaster_core::no_console_window(&mut cmd);
-    let output = cmd.output().map_err(|e| FocusError::Command {
+    let mut child = cmd.spawn().map_err(|e| FocusError::Command {
         program: program.to_owned(),
         message: if e.kind() == std::io::ErrorKind::NotFound {
             "not found".to_owned()
@@ -167,10 +180,42 @@ fn run(program: &str, args: &[&str]) -> Result<String, FocusError> {
             e.to_string()
         },
     })?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let stdout = crate::write::cli::drain(child.stdout.take());
+    let stderr = crate::write::cli::drain(child.stderr.take());
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout.join();
+                let _ = stderr.join();
+                return Err(FocusError::Command {
+                    program: program.to_owned(),
+                    message: "timed out".to_owned(),
+                });
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout.join();
+                let _ = stderr.join();
+                return Err(FocusError::Command {
+                    program: program.to_owned(),
+                    message: e.to_string(),
+                });
+            }
+        }
+    };
+    let out = stdout.join().unwrap_or_default();
+    let err = stderr.join().unwrap_or_default();
+    if status.success() {
+        Ok(out)
     } else {
-        let err = String::from_utf8_lossy(&output.stderr);
         Err(FocusError::Command {
             program: program.to_owned(),
             message: err.lines().next().unwrap_or("exit status").to_owned(),
@@ -207,6 +252,9 @@ fn app_bundle_of(pid: u32) -> Option<String> {
 
 #[cfg(any(target_os = "macos", test))]
 fn bundle_in_path(exe: &str) -> Option<String> {
+    if exe.starts_with('-') {
+        return None;
+    }
     let end = exe.find(".app/")?;
     Some(exe[..end + 4].to_owned())
 }
@@ -268,7 +316,20 @@ mod tests {
             Some("/Applications/iTerm.app".into())
         );
         assert_eq!(bundle_in_path("/usr/bin/zsh"), None);
+        assert_eq!(bundle_in_path("-a/Foo.app/Contents/MacOS/foo"), None);
         assert_eq!(window("iTerm2").what, "the iTerm2 window");
         assert!(exact("the Terminal tab").exact);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_times_out_and_stops_child() {
+        let started = Instant::now();
+        let err = run_with_timeout("sleep", &["5"], Duration::from_millis(150)).unwrap_err();
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(
+            matches!(err, FocusError::Command { ref message, .. } if message.contains("timed out")),
+            "{err:?}"
+        );
     }
 }

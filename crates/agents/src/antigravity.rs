@@ -101,26 +101,17 @@ impl Vendor for Antigravity {
             }
             let summary = summaries.get(&id).cloned().unwrap_or_default();
             match read_session(&self.root, &id, &path, &summary) {
-                Ok(s) => sessions.push((s, summary.parent)),
+                Ok(mut s) => {
+                    s.subagent = summary.parent.is_some();
+                    sessions.push((s, summary.parent));
+                }
                 Err(err) => scan.notes.push(format!(
                     "Antigravity: cannot read {}: {err}",
                     path.display()
                 )),
             }
         }
-        let (children, mut parents): (Vec<_>, Vec<_>) = sessions
-            .into_iter()
-            .partition(|(_, parent)| parent.as_deref().is_some_and(|p| !p.is_empty()));
-        for (mut child, parent) in children {
-            let parent = parent.unwrap_or_default();
-            if let Some((owner, _)) = parents.iter_mut().find(|(s, _)| s.id == parent) {
-                owner.absorb(child);
-            } else {
-                child.subagent = true;
-                scan.sessions.push(child);
-            }
-        }
-        scan.sessions.extend(parents.into_iter().map(|(s, _)| s));
+        scan.sessions = crate::codex::fold_subagents(sessions);
         note_skipped(&mut scan, "Antigravity");
         scan.sort_newest_first();
         Ok(scan)
@@ -455,5 +446,36 @@ mod tests {
         );
         assert_eq!(first_folder("[]"), None);
         assert_eq!(first_folder("not json"), None);
+    }
+
+    #[test]
+    fn folds_grandchild_subagents_into_root() {
+        let dir = std::env::temp_dir().join(format!("ym-agy-grand-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (id, tokens) in [("root", 10), ("child", 20), ("grand", 30)] {
+            let logs = dir.join("brain").join(id).join(".system_generated/logs");
+            std::fs::create_dir_all(&logs).unwrap();
+            let line = format!(
+                r#"{{"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-05T14:27:30Z","content":"ok","input_tokens":{tokens}}}"#
+            );
+            std::fs::write(logs.join("transcript.jsonl"), format!("{line}\n")).unwrap();
+        }
+        let db = dir.join(SUMMARIES);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, workspace_uris TEXT, parent_conversation_id TEXT);
+             INSERT INTO conversation_summaries VALUES ('root', 'Root', '[]', NULL);
+             INSERT INTO conversation_summaries VALUES ('child', 'Child', '[]', 'root');
+             INSERT INTO conversation_summaries VALUES ('grand', 'Grand', '[]', 'child');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let scan = Antigravity::at(&dir).sessions().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(scan.sessions.len(), 1);
+        assert_eq!(scan.sessions[0].id, "root");
+        assert!(!scan.sessions[0].subagent);
+        assert_eq!(scan.sessions[0].tokens.input, 60);
     }
 }

@@ -20,6 +20,8 @@ use yardmaster_core::redact::redact_text;
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Characters of output kept for a report.
 const MAX_OUTPUT: usize = 600;
+/// Most bytes captured from one pipe of a child process.
+const MAX_CAPTURE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// One command: the program, its arguments, and the environment changes that point it
 /// at the configuration Yardmaster reads.
@@ -130,6 +132,9 @@ impl Invocation {
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let grace = Instant::now() + Duration::from_millis(500);
+                    let _ = join_by(stdout, grace);
+                    let _ = join_by(stderr, grace);
                     return Err(format!(
                         "{name} did not finish within {} s and was stopped",
                         timeout.as_secs()
@@ -204,13 +209,13 @@ fn spawn_error(name: &str, program: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Read a pipe to the end on its own thread, so a chatty child never blocks on a full
-/// pipe while we wait for it.
+/// Read a pipe (capped at [`MAX_CAPTURE_BYTES`]) on its own thread, so a chatty
+/// child never blocks on a full pipe or exhausts memory while we wait for it.
 pub(crate) fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
+        if let Some(pipe) = pipe {
+            let _ = pipe.take(MAX_CAPTURE_BYTES).read_to_end(&mut bytes);
         }
         String::from_utf8_lossy(&bytes).into_owned()
     })

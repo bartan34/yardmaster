@@ -195,12 +195,25 @@ impl Acc {
         };
         let kind = line.get("type").and_then(Value::as_str).unwrap_or("");
         let ts = line.get("timestamp").and_then(Value::as_str);
-        if let Some(ts) = ts {
-            // Only the first and latest matter; keep the list short.
-            if self.times.len() < 2 {
+        if let Some(ts) = ts.filter(|t| !t.is_empty()) {
+            // Keep the earliest and latest timestamps seen.
+            if self.times.is_empty() {
                 self.times.push(ts.to_owned());
-            } else if let Some(last) = self.times.last_mut() {
-                ts.clone_into(last);
+            } else if self.times.len() == 1 {
+                if ts != self.times[0] {
+                    if is_later(ts, &self.times[0]) {
+                        self.times.push(ts.to_owned());
+                    } else {
+                        self.times.insert(0, ts.to_owned());
+                    }
+                }
+            } else {
+                if is_later(&self.times[0], ts) {
+                    ts.clone_into(&mut self.times[0]);
+                }
+                if is_later(ts, &self.times[1]) {
+                    ts.clone_into(&mut self.times[1]);
+                }
             }
         }
         let at = ts.and_then(rfc3339_ms);
@@ -255,6 +268,14 @@ impl Acc {
             _ => {}
         }
         true
+    }
+}
+
+/// True when `a` represents a strictly later instant than `b`.
+fn is_later(a: &str, b: &str) -> bool {
+    match (rfc3339_ms(a), rfc3339_ms(b)) {
+        (Some(a), Some(b)) => a > b,
+        _ => a > b,
     }
 }
 
@@ -456,6 +477,9 @@ mod tests {
         assert_eq!(total, 1170);
         assert_eq!(acc.usage[0].model.as_deref(), Some("deepseek-v4"));
         assert_eq!(acc.times.len(), 2);
+        // An out-of-order older line must not regress the latest timestamp.
+        acc.line(br#"{"type":"usage","timestamp":"2026-11-07T09:00:02.000Z"}"#);
+        assert_eq!(acc.times[1], "2026-11-07T09:00:07.000Z");
     }
 
     #[test]
