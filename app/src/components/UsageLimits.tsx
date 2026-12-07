@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t, useT } from "../i18n";
-import { refreshClaudeLimits, refreshVendorLimits, updateSettings } from "../lib/ipc";
+import { patchSettings, refreshClaudeLimits, refreshVendorLimits } from "../lib/ipc";
 import {
   BarMenu,
   CardMenu,
@@ -16,7 +16,7 @@ import { LimitGauge } from "./LimitGauge";
 import { ClaudeSignIn, GeminiConnect } from "./LimitsPanel";
 import { Icon } from "./icons";
 import { SectionLabel, Segmented, VendorDot, type SegmentOption } from "./ui";
-import type { AppSettings, LimitStyle, UsageLimits as Limits } from "../types";
+import { agentId, type AppSettings, type LimitStyle, type UsageLimits as Limits } from "../types";
 
 function limitStyles(): readonly SegmentOption<LimitStyle>[] {
   return [
@@ -39,7 +39,7 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
   const style = settings.usage_limit_style;
   const setStyle = (next: LimitStyle) => {
     setStyleError(null);
-    updateSettings({ ...settings, usage_limit_style: next }).catch((e: unknown) => setStyleError(String(e)));
+    patchSettings({ usage_limit_style: next }).catch((e: unknown) => setStyleError(String(e)));
   };
   return (
     <section aria-label={t("usage.limits.title")} className="mx-1 mt-1 mb-2">
@@ -55,7 +55,7 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
         className="grid gap-2 md:grid-cols-2 xl:grid-cols-3"
         items={layout.shown.map((l) => ({
           key: limitKey(l),
-          node: <LimitsCard limits={l} settings={settings} style={style} />,
+          node: <LimitsCard limits={l} style={style} />,
         }))}
         onReorder={layout.reorder}
         onHide={layout.hide}
@@ -66,9 +66,9 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
   );
 }
 
-function LimitsCard({ limits, settings, style }: { limits: Limits; settings: AppSettings; style: LimitStyle }) {
-  const agent = typeof limits.agent === "string" ? limits.agent : "other";
-  const bars = useBarLayout(limits, settings);
+function LimitsCard({ limits, style }: { limits: Limits; style: LimitStyle }) {
+  const agent = agentId(limits.agent);
+  const bars = useBarLayout(limits);
   const asBars = style === "bar";
   return (
     <section className="h-full rounded-row bg-wash px-3 py-2.5">

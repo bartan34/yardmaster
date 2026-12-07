@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { usePointerReorder } from "../hooks/usePointerReorder";
 import { useT } from "../i18n";
 import { Switch } from "./ui";
 
@@ -39,8 +40,6 @@ export function OrderList({
   label: string;
 }) {
   const { t: tr } = useT();
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
-  const dragRef = useRef<{ from: number; over: number } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const ids = items.map((t) => t.id);
 
@@ -49,37 +48,15 @@ export function OrderList({
     onMove(from, to);
   };
 
-  /** Pointer drag (not HTML drag and drop: the Tauri window intercepts that). */
-  const startDrag = (from: number) => (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
-    const set = (v: { from: number; over: number } | null) => {
-      dragRef.current = v;
-      setDrag(v);
-    };
-    set({ from, over: from });
-    const move = (ev: PointerEvent) => {
-      const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-order-row]");
+  const { drag, startHandle } = usePointerReorder({
+    count: ids.length,
+    targetAt: (x, y) => {
+      const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-order-row]");
       // Only rows of this list count: another list's rows are ignored.
-      const over = row && listRef.current?.contains(row) ? ids.indexOf(row.dataset.orderRow ?? "") : -1;
-      if (over >= 0 && dragRef.current && dragRef.current.over !== over) set({ from, over });
-    };
-    const end = (commit: boolean) => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", cancel);
-      const d = dragRef.current;
-      set(null);
-      if (commit && d) moveTo(d.from, d.over);
-    };
-    const up = () => end(true);
-    const cancel = () => end(false);
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", cancel);
-  };
+      return row && listRef.current?.contains(row) ? ids.indexOf(row.dataset.orderRow ?? "") : -1;
+    },
+    onCommit: moveTo,
+  });
 
   return (
     <ul ref={listRef} aria-label={label} className="flex flex-col gap-px">
@@ -95,7 +72,7 @@ export function OrderList({
             type="button"
             title={tr("shell.orderList.drag")}
             aria-label={tr("shell.orderList.dragItem", { title: t.title })}
-            onPointerDown={startDrag(i)}
+            onPointerDown={startHandle(i)}
             className={`${BTN} touch-none ${drag?.from === i ? "cursor-grabbing" : "cursor-grab"}`}
           >
             <svg {...SVG}>

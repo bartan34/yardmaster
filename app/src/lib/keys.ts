@@ -6,3 +6,8 @@ export const IS_MAC =
 export function keys(text: string): string {
   return IS_MAC ? text : text.replace(/⌘/g, "Ctrl+").replace(/⇧/g, "Shift+");
 }
+
+/** Single keycap label written with macOS symbols (`⌘` → `Ctrl`, `⇧` → `Shift`). */
+export function keyCap(symbol: string): string {
+  return keys(symbol).replace(/\+$/, "");
+}

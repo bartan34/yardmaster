@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
-import { useReclaimEvents } from "../hooks/useSpace";
+import type { SpaceState } from "../hooks/useSpace";
 import { useT } from "../i18n";
-import { spaceOverview } from "../lib/ipc";
-import type { ReclaimFocus, SpacePayload } from "../types";
+import type { ReclaimFocus } from "../types";
 import { ReclaimAgents } from "./ReclaimAgents";
 import { ReclaimGroup } from "./ReclaimGroup";
 import { ReclaimList } from "./ReclaimList";
@@ -23,14 +22,20 @@ export type ReclaimPage =
 
 /**
  * Reclaim: a list of what takes disk space on the left, the chosen page on the right.
- * The shell loads the space payload once, keeps it while pages change, and hands
- * `reload` to the pages; every size and sentence comes from Rust.
+ * Receives the window's shared `space` state from `Dashboard`, keeps it while pages
+ * change, and hands `reload` to the pages; every size and sentence comes from Rust.
  */
-export function ReclaimView({ sessions, focus = null }: { sessions: SessionsState; focus?: ReclaimFocus | null }) {
+export function ReclaimView({
+  sessions,
+  space: spaceState,
+  focus = null,
+}: {
+  sessions: SessionsState;
+  space: SpaceState;
+  focus?: ReclaimFocus | null;
+}) {
   const { t } = useT();
-  const [space, setSpace] = useState<SpacePayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { data: space, error, busy, reload: reloadSpace } = spaceState;
   const [page, setPage] = useState<ReclaimPage>({ kind: "overview" });
 
   // A notification's click asks for a page: a target's (checked in Rust), or the overview.
@@ -38,37 +43,9 @@ export function ReclaimView({ sessions, focus = null }: { sessions: SessionsStat
     if (focus) setPage(focus.target ? { kind: "target", id: focus.target } : { kind: "overview" });
   }, [focus]);
 
-  // Only the newest request may set state.
-  const seq = useRef(0);
-
-  // `busy` is a Measure again the user asked for; a plain reload is quick (Rust keeps
-  // the scan) and must not flash "Measuring…". A scan running anyway shows through
-  // `space.scanning`, and its end reloads through `useReclaimEvents`.
   const reload = useCallback((rescan: boolean) => {
-    const mine = ++seq.current;
-    setBusy(rescan);
-    spaceOverview(rescan)
-      .then((p) => {
-        if (seq.current !== mine) return;
-        setSpace(p);
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (seq.current === mine) setError(String(err));
-      })
-      .finally(() => {
-        if (seq.current === mine) setBusy(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    reload(false);
-  }, [reload]);
-
-  // Something moved in the background (Rust already dropped its cache), or a scan
-  // ended: without this a payload that said `scanning` would stay "Measuring…".
-  const again = useCallback(() => reload(false), [reload]);
-  useReclaimEvents(again);
+    void reloadSpace(rescan);
+  }, [reloadSpace]);
 
   if (!space) {
     return (

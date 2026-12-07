@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePointerReorder } from "../hooks/usePointerReorder";
 import { useT } from "../i18n";
-import { updateSettings } from "../lib/ipc";
-import type { AppSettings, UsageLimits } from "../types";
+import { patchSettings } from "../lib/ipc";
+import { agentId, type AppSettings, type UsageLimits } from "../types";
 
 /** The stable id the settings use for a tool: the agent id string the limits rows carry. */
 export function limitKey(l: UsageLimits): string {
-  return typeof l.agent === "string" ? l.agent : l.agent.other;
+  return agentId(l.agent);
 }
 
 /**
@@ -24,15 +25,10 @@ export function useLimitsLayout(limits: UsageLimits[] | null, settings: AppSetti
     };
   }, [limits, hiddenKeys]);
 
-  const save = useCallback(
-    (order: string[], hide: string[]) => {
-      setError(null);
-      updateSettings({ ...settings, limits_order: order, limits_hidden: hide }).catch((e: unknown) =>
-        setError(String(e)),
-      );
-    },
-    [settings],
-  );
+  const save = useCallback((patch: (cur: AppSettings) => Partial<AppSettings>) => {
+    setError(null);
+    patchSettings(patch).catch((e: unknown) => setError(String(e)));
+  }, []);
 
   /** Move the shown card at `from` to `to`; hidden tools keep their slots. */
   const reorder = useCallback(
@@ -46,17 +42,23 @@ export function useLimitsLayout(limits: UsageLimits[] | null, settings: AppSetti
       const order = (limits ?? []).map((l) =>
         hiddenKeys.includes(limitKey(l)) ? limitKey(l) : (next[i++] ?? limitKey(l)),
       );
-      save(order, hiddenKeys);
+      save(() => ({ limits_order: order }));
     },
     [shown, limits, hiddenKeys, save],
   );
   const hide = useCallback(
-    (key: string) => save((limits ?? []).map(limitKey), [...hiddenKeys.filter((k) => k !== key), key]),
-    [limits, hiddenKeys, save],
+    (key: string) => {
+      const order = (limits ?? []).map(limitKey);
+      save((cur) => ({ limits_order: order, limits_hidden: [...cur.limits_hidden.filter((k) => k !== key), key] }));
+    },
+    [limits, save],
   );
   const show = useCallback(
-    (key: string) => save((limits ?? []).map(limitKey), hiddenKeys.filter((k) => k !== key)),
-    [limits, hiddenKeys, save],
+    (key: string) => {
+      const order = (limits ?? []).map(limitKey);
+      save((cur) => ({ limits_order: order, limits_hidden: cur.limits_hidden.filter((k) => k !== key) }));
+    },
+    [limits, save],
   );
   return { shown, hidden, reorder, hide, show, error };
 }
@@ -66,22 +68,17 @@ export function useLimitsLayout(limits: UsageLimits[] | null, settings: AppSetti
  * applied it) and the hidden ones. Window ids are `<agent id>/<window key>`; a change
  * writes this card's whole order and leaves every other card's entries alone.
  */
-export function useBarLayout(limits: UsageLimits, settings: AppSettings) {
+export function useBarLayout(limits: UsageLimits) {
   const [error, setError] = useState<string | null>(null);
   const agent = limitKey(limits);
   const prefix = `${agent}/`;
   const shown = limits.windows;
   const hidden = limits.hidden_windows;
 
-  const save = useCallback(
-    (order: string[], hide: string[]) => {
-      setError(null);
-      updateSettings({ ...settings, limits_windows_order: order, limits_windows_hidden: hide }).catch((e: unknown) =>
-        setError(String(e)),
-      );
-    },
-    [settings],
-  );
+  const save = useCallback((patch: (cur: AppSettings) => Partial<AppSettings>) => {
+    setError(null);
+    patchSettings(patch).catch((e: unknown) => setError(String(e)));
+  }, []);
 
   /** Move the shown bar at `from` to `to`; hidden bars keep their slots. */
   const reorder = useCallback(
@@ -93,34 +90,33 @@ export function useBarLayout(limits: UsageLimits, settings: AppSettings) {
       next.splice(to, 0, moved);
       const visible = new Set(shown.map((m) => m.key));
       const known = new Set([...visible, ...hidden.map((h) => h.key)]);
-      // This card's current order: the saved entries still in use, then the rest.
-      const current: string[] = [];
-      for (const id of settings.limits_windows_order) {
-        const key = id.startsWith(prefix) ? id.slice(prefix.length) : null;
-        if (key !== null && known.has(key) && !current.includes(key)) current.push(key);
-      }
-      for (const key of [...visible, ...hidden.map((h) => h.key)]) if (!current.includes(key)) current.push(key);
-      let i = 0;
-      const mine = current.map((key) => (visible.has(key) ? (next[i++] ?? key) : key));
-      const others = settings.limits_windows_order.filter((id) => !id.startsWith(prefix));
-      save([...others, ...mine.map((key) => prefix + key)], settings.limits_windows_hidden);
+      save((cur) => {
+        // This card's current order: the saved entries still in use, then the rest.
+        const current: string[] = [];
+        for (const id of cur.limits_windows_order) {
+          const key = id.startsWith(prefix) ? id.slice(prefix.length) : null;
+          if (key !== null && known.has(key) && !current.includes(key)) current.push(key);
+        }
+        for (const key of [...visible, ...hidden.map((h) => h.key)]) if (!current.includes(key)) current.push(key);
+        let i = 0;
+        const mine = current.map((key) => (visible.has(key) ? (next[i++] ?? key) : key));
+        const others = cur.limits_windows_order.filter((id) => !id.startsWith(prefix));
+        return { limits_windows_order: [...others, ...mine.map((key) => prefix + key)] };
+      });
     },
-    [shown, hidden, prefix, settings.limits_windows_order, settings.limits_windows_hidden, save],
+    [shown, hidden, prefix, save],
   );
   const hide = useCallback(
     (key: string) => {
       const id = prefix + key;
-      save(settings.limits_windows_order, [...settings.limits_windows_hidden.filter((k) => k !== id), id]);
+      save((cur) => ({ limits_windows_hidden: [...cur.limits_windows_hidden.filter((k) => k !== id), id] }));
     },
-    [prefix, settings.limits_windows_order, settings.limits_windows_hidden, save],
+    [prefix, save],
   );
   const show = useCallback(
     (key: string) =>
-      save(
-        settings.limits_windows_order,
-        settings.limits_windows_hidden.filter((k) => k !== prefix + key),
-      ),
-    [prefix, settings.limits_windows_order, settings.limits_windows_hidden, save],
+      save((cur) => ({ limits_windows_hidden: cur.limits_windows_hidden.filter((k) => k !== prefix + key) })),
+    [prefix, save],
   );
   return { shown, hidden, reorder, hide, show, error };
 }
@@ -138,13 +134,6 @@ interface CardControls {
   hide: () => void;
 }
 const CardContext = createContext<CardControls | null>(null);
-
-/** Presses a list already took (a nested bar list, or a handle), so the card around it lets them be. */
-const claimed = new WeakSet<Event>();
-/** Elements that keep their own press: a drag never starts on them. */
-const INTERACTIVE = "button, a, input, select, textarea, label, [role=button], [role=tab], [role=menu], [contenteditable]";
-/** How far the pointer moves on a card before a press becomes a drag, in px. */
-const DRAG_THRESHOLD = 4;
 const BarContext = createContext<CardControls | null>(null);
 
 const SVG = {
@@ -311,8 +300,6 @@ export function SortableCards({
   const Context = level === "bar" ? BarContext : CardContext;
   const group = level === "bar" ? "group/bar" : "group/card";
   const refs = useRef<(HTMLDivElement | null)[]>([]);
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
-  const dragRef = useRef<{ from: number; over: number } | null>(null);
 
   /** The card the pointer is over, else the one whose centre is nearest. */
   const nearest = (x: number, y: number): number => {
@@ -331,80 +318,11 @@ export function SortableCards({
     return best;
   };
 
-  /**
-   * Follow one press from `from`: past `threshold` px (0 for the handle) the drag starts,
-   * the card under the pointer becomes the target, and release drops it there. Escape or
-   * a cancelled pointer drops nothing. Listens on the window, so a release outside works.
-   */
-  const track = (from: number, el: HTMLElement, pointerId: number, x0: number, y0: number, threshold: number) => {
-    let started = false;
-    const set = (v: { from: number; over: number } | null) => {
-      dragRef.current = v;
-      setDrag(v);
-    };
-    const userSelect = document.body.style.userSelect;
-    const begin = () => {
-      started = true;
-      if (el.isConnected) el.setPointerCapture(pointerId);
-      window.getSelection()?.removeAllRanges();
-      document.body.style.userSelect = "none";
-      set({ from, over: from });
-    };
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return;
-      if (!started) {
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < threshold) return;
-        begin();
-      }
-      const over = nearest(ev.clientX, ev.clientY);
-      if (dragRef.current && dragRef.current.over !== over) set({ from, over });
-    };
-    const end = (commit: boolean) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("keydown", key);
-      if (!started) return;
-      document.body.style.userSelect = userSelect;
-      const d = dragRef.current;
-      set(null);
-      if (commit && d && d.over !== d.from) onReorder(d.from, d.over);
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId === pointerId) end(true);
-    };
-    const cancel = (ev: PointerEvent) => {
-      if (ev.pointerId === pointerId) end(false);
-    };
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") end(false);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("keydown", key);
-    if (threshold === 0) begin();
-  };
-
-  /** The handle: the drag starts at once. */
-  const startDrag = (from: number) => (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    claimed.add(e.nativeEvent);
-    track(from, e.currentTarget, e.pointerId, e.clientX, e.clientY, 0);
-  };
-
-  /**
-   * Anywhere else on the card (not a button, link, or field): the drag starts after a
-   * short move, so a click or a text selection still works. A nested list claims the
-   * press first, so dragging a bar moves the bar, not its card.
-   */
-  const pressCard = (from: number) => (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || e.pointerType === "touch" || claimed.has(e.nativeEvent)) return;
-    if (e.target instanceof Element && e.target.closest(INTERACTIVE)) return;
-    claimed.add(e.nativeEvent);
-    track(from, e.currentTarget, e.pointerId, e.clientX, e.clientY, DRAG_THRESHOLD);
-  };
+  const { drag, startHandle, startSurface } = usePointerReorder({
+    count: items.length,
+    targetAt: nearest,
+    onCommit: onReorder,
+  });
 
   return (
     <div className={className}>
@@ -414,7 +332,7 @@ export function SortableCards({
           index: i,
           count: items.length,
           dragging: drag?.from === i,
-          onHandleDown: startDrag(i),
+          onHandleDown: startHandle(i),
           move: (d) => onReorder(i, i + d),
           hide: () => onHide(item.key),
         };
@@ -425,7 +343,7 @@ export function SortableCards({
             ref={(el) => {
               refs.current[i] = el;
             }}
-            onPointerDown={pressCard(i)}
+            onPointerDown={startSurface(i)}
             className={`${group} relative min-w-0 ${drag?.from === i ? "opacity-50" : ""} ${drag ? "cursor-grabbing" : ""}`}
           >
             {target && drag && (

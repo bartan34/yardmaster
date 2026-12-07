@@ -4,16 +4,18 @@ import { Icon } from "../components/icons";
 import { Badge, IconButton, Kbd, Segmented, SectionLabel, SkeletonRows, VendorDot } from "../components/ui";
 import { useT } from "../i18n";
 import { copyText, listCommands, listFiles, listPrompts } from "../lib/ipc";
-import type {
-  ActivityRequest,
-  Agent,
-  CommandRunRow,
-  CommandsPayload,
-  Facet,
-  FilesPayload,
-  FileRow,
-  PromptRow,
-  PromptsPayload,
+import { keys } from "../lib/keys";
+import {
+  agentId,
+  type ActivityRequest,
+  type Agent,
+  type CommandRunRow,
+  type CommandsPayload,
+  type Facet,
+  type FilesPayload,
+  type FileRow,
+  type PromptRow,
+  type PromptsPayload,
 } from "../types";
 
 /* Prompts, commands, and files from every agent's transcripts. Every label and every
@@ -23,10 +25,6 @@ export type ActivityKind = "prompts" | "commands" | "files";
 
 const ALL = "";
 const QUERY_DELAY_MS = 250;
-
-function agentKey(agent: Agent): string {
-  return typeof agent === "string" ? agent : agent.other;
-}
 
 interface Filters {
   query: string;
@@ -152,7 +150,7 @@ export function ActivityPanel({
             className="h-8 w-full rounded-control bg-field pr-9 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
           />
           <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
-            <Kbd>⌘F</Kbd>
+            <Kbd>{keys("⌘F")}</Kbd>
           </span>
         </label>
       </div>
@@ -286,7 +284,7 @@ function useSummary(onSummary: (s: string | null) => void, summary: string | und
 function Meta({ agent, label, parts, title }: { agent: Agent; label: string; parts: string[]; title?: string | undefined }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3" title={title}>
-      <VendorDot agent={agentKey(agent)} />
+      <VendorDot agent={agentId(agent)} />
       <span className="shrink-0 text-ink-2">{label}</span>
       <span className="truncate">{parts.filter(Boolean).map((p) => ` · ${p}`)}</span>
     </span>
@@ -525,7 +523,7 @@ function FileItem({ row, onOpen }: { row: FileRow; onOpen: (key: string) => void
           <span className="block truncate font-mono text-meta text-ink">{row.path}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-fine text-ink-3">
             {row.agents.map((a) => (
-              <VendorDot key={agentKey(a)} agent={agentKey(a)} />
+              <VendorDot key={agentId(a)} agent={agentId(a)} />
             ))}
             <span className="truncate">
               {row.agent_labels} · {row.kinds} · {row.changes}

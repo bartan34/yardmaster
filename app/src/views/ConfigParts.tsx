@@ -3,7 +3,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/icons";
 import { Button, VendorDot } from "../components/ui";
 import { t, useT } from "../i18n";
-import type { Agent, ConfigUsage } from "../types";
+import { agentId, type Agent, type ConfigUsage } from "../types";
 
 /* Pieces the Config sections share (`ConfigView`, `ConfigMcp`, `ConfigBudget`, `ConfigRules`, `ConfigHooks`). */
 
@@ -96,18 +96,13 @@ export function useOpenSet(): [ReadonlySet<string>, (key: string) => void] {
   return [open, toggle];
 }
 
-/** The id `VendorDot` keys its colour by: the serde id, or the name of an agent outside the list. */
-export function agentKey(agent: Agent): string {
-  return typeof agent === "string" ? agent : agent.other;
-}
-
 /** Each agent's dot beside its name: `● Claude Code  ● Codex`. Dots never stand alone. */
 export function AgentMarks({ ids, labels, className = "" }: { ids: Agent[]; labels: string[]; className?: string }) {
   return (
     <span className={`flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 ${className}`}>
       {labels.map((label, i) => (
         <span key={`${label}${i}`} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-          <VendorDot agent={ids[i] === undefined ? "" : agentKey(ids[i])} />
+          <VendorDot agent={agentId(ids[i])} />
           {label}
         </span>
       ))}

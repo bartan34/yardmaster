@@ -1,5 +1,5 @@
 import { t, useT } from "../i18n";
-import { updateSettings } from "../lib/ipc";
+import { patchSettings } from "../lib/ipc";
 import type { AppSettings, LimitStyle, LimitWindows, UsageLimits, UsageMeter } from "../types";
 import { Icon } from "./icons";
 import { LimitGauge } from "./LimitGauge";
@@ -137,7 +137,8 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
   useT();
   // Tools hidden everywhere stay out of this list: Usage is where they come back.
   const tools = (limits ?? []).filter((l) => !settings.limits_hidden.includes(limitKey(l)));
-  const save = (patch: Partial<AppSettings>) => void updateSettings({ ...settings, ...patch }).catch(() => undefined);
+  const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
+    void patchSettings(patch).catch(() => undefined);
   const toggle = (list: string[], id: string, on: boolean) => (on ? list.filter((x) => x !== id) : [...list.filter((x) => x !== id), id]);
   const paceHint = settings.show_pace ? t("usage.popover.paceHint") : t("usage.popover.paceHintOff");
 
@@ -178,7 +179,10 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
                     <input
                       type="checkbox"
                       checked={on}
-                      onChange={(e) => save({ popover_limits_hidden: toggle(settings.popover_limits_hidden, key, e.target.checked) })}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        save((cur) => ({ popover_limits_hidden: toggle(cur.popover_limits_hidden, key, checked) }));
+                      }}
                       className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
                     <VendorDot agent={key} />
@@ -195,9 +199,10 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
                           <input
                             type="checkbox"
                             checked={!settings.popover_windows_hidden.includes(id)}
-                            onChange={(e) =>
-                              save({ popover_windows_hidden: toggle(settings.popover_windows_hidden, id, e.target.checked) })
-                            }
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              save((cur) => ({ popover_windows_hidden: toggle(cur.popover_windows_hidden, id, checked) }));
+                            }}
                             className="h-3.5 w-3.5 accent-[var(--accent)]"
                           />
                           <span className="min-w-0 flex-1 truncate">{w.label}</span>

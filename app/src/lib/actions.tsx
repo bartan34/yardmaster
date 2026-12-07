@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { Icon, OpenerIcon } from "../components/icons";
 import type { MenuItem } from "../components/ContextMenu";
+import { keys } from "./keys";
 import {
   copyText,
   explainOpen,
@@ -33,14 +34,17 @@ export function rowActions(
       id: "open",
       label: t("shell.actions.openBrowser"),
       icon: <Icon.External />,
-      shortcut: "⌘O",
-      onSelect: () => void openInBrowser(url),
+      shortcut: keys("⌘O"),
+      onSelect: () => void openInBrowser(url).catch((err: unknown) => onFlash(String(err))),
     });
     items.push({
       id: "copy-url",
       label: t("shell.actions.copyUrl"),
       icon: <Icon.Copy />,
-      onSelect: () => void copyText(url).then(() => onFlash(t("shell.actions.copiedUrl"))),
+      onSelect: () =>
+        void copyText(url)
+          .then(() => onFlash(t("shell.actions.copiedUrl")))
+          .catch((err: unknown) => onFlash(String(err))),
     });
   }
   if (d.lan_url) {
@@ -49,15 +53,21 @@ export function rowActions(
       id: "copy-lan",
       label: t("shell.actions.copyLan"),
       icon: <Icon.Globe />,
-      onSelect: () => void copyText(lan).then(() => onFlash(t("shell.flash.copied", { value: lan }))),
+      onSelect: () =>
+        void copyText(lan)
+          .then(() => onFlash(t("shell.flash.copied", { value: lan })))
+          .catch((err: unknown) => onFlash(String(err))),
     });
   }
   items.push({
     id: "copy-port",
     label: t("shell.actions.copyPort"),
     icon: <Icon.Copy />,
-    shortcut: "⌘⇧C",
-    onSelect: () => void copyText(String(key.port)).then(() => onFlash(t("shell.flash.copied", { value: key.port }))),
+    shortcut: keys("⌘⇧C"),
+    onSelect: () =>
+      void copyText(String(key.port))
+        .then(() => onFlash(t("shell.flash.copied", { value: key.port })))
+        .catch((err: unknown) => onFlash(String(err))),
   });
 
   const hasFolder = Boolean(e.cwd) && e.cwd_exists;
@@ -110,14 +120,14 @@ export function rowActions(
     id: "pin",
     label: d.pinned ? t("shell.actions.unpin") : t("shell.actions.pin"),
     icon: <Icon.Star filled={d.pinned} />,
-    shortcut: "⌘P",
-    onSelect: () => void togglePin(key),
+    shortcut: keys("⌘P"),
+    onSelect: () => void togglePin(key).catch((err: unknown) => onFlash(String(err))),
   });
   items.push({
     id: "hide",
     label: d.user_hidden ? t("shell.actions.unhide") : t("shell.actions.hide"),
     icon: <Icon.Eye off={!d.user_hidden} />,
-    onSelect: () => void toggleHidden(key),
+    onSelect: () => void toggleHidden(key).catch((err: unknown) => onFlash(String(err))),
   });
 
   return items;

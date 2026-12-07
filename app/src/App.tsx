@@ -144,7 +144,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   const listRef = useRef<HTMLUListElement>(null);
 
   const showAll = showAllOverride ?? settings.show_hidden;
-  const command = query.match(COMMAND);
+  const command = useMemo(() => query.match(COMMAND), [query]);
 
   const visible = useMemo(() => {
     if (command?.[2]) {
@@ -237,13 +237,15 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
             .catch((e: unknown) => setFlash(String(e)));
         }
       } else if (v === "open" && target.display.url) {
-        void openInBrowser(target.display.url);
+        void openInBrowser(target.display.url).catch((e: unknown) => setFlash(String(e)));
       } else if (v === "copy") {
-        void copyText(String(port)).then(() => setFlash(t("shell.flash.copied", { value: port })));
+        void copyText(String(port))
+          .then(() => setFlash(t("shell.flash.copied", { value: port })))
+          .catch((e: unknown) => setFlash(String(e)));
       } else if (v === "pin") {
-        void togglePin(target.key);
+        void togglePin(target.key).catch((e: unknown) => setFlash(String(e)));
       } else if (v === "hide") {
-        void toggleHidden(target.key);
+        void toggleHidden(target.key).catch((e: unknown) => setFlash(String(e)));
       }
       setQuery("");
     },
@@ -353,13 +355,15 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         setExpanded((x) => (x === id ? null : id));
       } else if (mod && e.key.toLowerCase() === "o" && current?.display.url) {
         e.preventDefault();
-        void openInBrowser(current.display.url);
+        void openInBrowser(current.display.url).catch((err: unknown) => setFlash(String(err)));
       } else if (mod && e.shiftKey && e.key.toLowerCase() === "c" && current) {
         e.preventDefault();
-        void copyText(String(current.key.port)).then(() => setFlash(t("shell.flash.copied", { value: current.key.port })));
+        void copyText(String(current.key.port))
+          .then(() => setFlash(t("shell.flash.copied", { value: current.key.port })))
+          .catch((err: unknown) => setFlash(String(err)));
       } else if (mod && e.key.toLowerCase() === "p" && current) {
         e.preventDefault();
-        void togglePin(current.key);
+        void togglePin(current.key).catch((err: unknown) => setFlash(String(err)));
       }
     };
     window.addEventListener("keydown", onKey);

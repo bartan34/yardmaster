@@ -2,8 +2,8 @@ import { ConfigBox, ConfigSection } from "../components/ConfigBox";
 import { Icon } from "../components/icons";
 import { t, useT } from "../i18n";
 import { Button, VendorDot } from "../components/ui";
-import type { Agent, ConfigMcp, ConfigMcpUsage, ConfigUsage, HealthOutcome, HealthRow, McpCopyRequest } from "../types";
-import { Chevron, Empty, RowActions, usageNote, UsageBar, agentKey, useOpenSet } from "./ConfigParts";
+import { agentId, type Agent, type ConfigMcp, type ConfigMcpUsage, type ConfigUsage, type HealthOutcome, type HealthRow, type McpCopyRequest } from "../types";
+import { Chevron, Empty, RowActions, usageNote, UsageBar, useOpenSet } from "./ConfigParts";
 import { YardmasterMcp } from "./ConfigYardmasterMcp";
 
 export function checkNote(): string {
@@ -124,7 +124,7 @@ export function McpList({
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-meta text-ink-2">
                     {m.agents.map((a) => (
                       <span key={`${a.agent}${a.file}`} className="inline-flex items-center gap-1.5 whitespace-nowrap" title={a.detail}>
-                        <VendorDot agent={agentKey(a.agent_id)} />
+                        <VendorDot agent={agentId(a.agent_id)} />
                         <span className={a.enabled ? "" : "text-ink-3 line-through decoration-ink-3/60"}>{a.agent}</span>
                       </span>
                     ))}
@@ -184,7 +184,7 @@ export function McpList({
                   <div className="rise mt-1 flex flex-col gap-0.5 border-t border-line pt-1.5 pl-5 text-meta text-ink-3">
                     {m.agents.map((a) => (
                       <div key={`${a.agent}${a.file}`} className="flex min-w-0 items-center gap-1.5">
-                        <VendorDot agent={agentKey(a.agent_id)} />
+                        <VendorDot agent={agentId(a.agent_id)} />
                         <span className="shrink-0 text-ink-2">{a.agent}</span>
                         <span className="min-w-0 truncate" title={a.path}>
                           {a.detail}

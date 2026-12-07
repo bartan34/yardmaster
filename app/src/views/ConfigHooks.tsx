@@ -1,7 +1,7 @@
 import { VendorDot } from "../components/ui";
 import { useT } from "../i18n";
-import type { ConfigHook } from "../types";
-import { Empty, Row, WarnMark, agentKey } from "./ConfigParts";
+import { agentId, type ConfigHook } from "../types";
+import { Empty, Row, WarnMark } from "./ConfigParts";
 
 /**
  * Hooks: who runs what, when, and where, with quiet flags Rust read from the event and
@@ -26,7 +26,7 @@ export function Hooks({ rows }: { rows: ConfigHook[] }) {
                 </span>
               )}
               <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 self-center text-meta text-ink-2">
-                <VendorDot agent={agentKey(h.agent_id)} />
+                <VendorDot agent={agentId(h.agent_id)} />
                 {h.agent}
               </span>
             </div>

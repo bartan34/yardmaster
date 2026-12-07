@@ -3,38 +3,28 @@ import { Icon } from "../components/icons";
 import { Button, SectionLabel, Segmented, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
 import { auditSession, hygieneScanStatus, listRisks, onHygieneScan, previewPrune, runPrune, scanSecrets } from "../lib/ipc";
-import type {
-  ActionRow,
-  AuditPayload,
-  PrunePreview,
-  ReclaimResult,
-  RiskFacet,
-  RiskKind,
-  RiskRowView,
-  RisksPayload,
-  RisksRequest,
-  ScanStatus,
-  SecretGroupRow,
-  SecretsPayload,
-  SecretsRequest,
-  SessionRow,
+import {
+  KNOWN_AGENTS,
+  type ActionRow,
+  type AuditPayload,
+  type PrunePreview,
+  type ReclaimResult,
+  type RiskFacet,
+  type RiskKind,
+  type RiskRowView,
+  type RisksPayload,
+  type RisksRequest,
+  type ScanStatus,
+  type SecretGroupRow,
+  type SecretsPayload,
+  type SecretsRequest,
+  type SessionRow,
 } from "../types";
 import { useT } from "../i18n";
 import { ViewHeader } from "./ViewHeader";
 
 type Section = "secrets" | "risks" | "audit";
 type AgentChoice = "all" | NonNullable<SecretsRequest["agent"]>;
-
-const AGENT_CHOICES: { value: AgentChoice; label: string }[] = [
-  { value: "claude-code", label: "Claude Code" },
-  { value: "codex", label: "Codex" },
-  { value: "gemini-cli", label: "Gemini CLI" },
-  { value: "opencode", label: "OpenCode" },
-  { value: "antigravity", label: "Antigravity" },
-  { value: "pi", label: "Pi" },
-  { value: "qwen-code", label: "Qwen Code" },
-  { value: "kimi-code", label: "Kimi Code" },
-];
 
 /** Rows shown in the audit session picker. */
 const PICKER_ROWS = 50;
@@ -56,7 +46,7 @@ export function HygieneView({ sessions, onOpenHistory }: { sessions: SessionsSta
   ];
   const agents: { value: AgentChoice; label: string }[] = [
     { value: "all", label: t("hygiene.all") },
-    ...AGENT_CHOICES,
+    ...KNOWN_AGENTS,
   ];
 
   return (
@@ -67,16 +57,18 @@ export function HygieneView({ sessions, onOpenHistory }: { sessions: SessionsSta
         {section === "secrets" && <Segmented label={t("hygiene.agent")} value={agent} options={agents} onChange={setAgent} />}
       </div>
       <main className="scroll flex-1 overflow-y-auto px-4 pb-4">
-        {section === "secrets" ? (
-          <Secrets agent={agent} onOpenHistory={onOpenHistory} />
-        ) : section === "risks" ? (
+        <div className={section === "secrets" ? undefined : "hidden"}>
+          <Secrets agent={agent} onOpenHistory={onOpenHistory} onRefreshSessions={sessions.refresh} />
+        </div>
+        {section === "risks" && (
           <Risks
             onOpen={(key, index) => {
               setTarget({ key, index });
               setSection("audit");
             }}
           />
-        ) : (
+        )}
+        {section === "audit" && (
           <Audit sessions={sessions} target={target} onClearTarget={() => setTarget(null)} />
         )}
       </main>
@@ -92,7 +84,15 @@ type ScanState =
   | { status: "done"; agent: AgentChoice; payload: SecretsPayload }
   | { status: "error"; message: string };
 
-function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: (key: string) => void }) {
+function Secrets({
+  agent,
+  onOpenHistory,
+  onRefreshSessions,
+}: {
+  agent: AgentChoice;
+  onOpenHistory: (key: string) => void;
+  onRefreshSessions: () => void;
+}) {
   const [state, setState] = useState<ScanState>({ status: "idle" });
   const [preview, setPreview] = useState<PrunePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,7 +100,17 @@ function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: 
   const [failure, setFailure] = useState<string | null>(null);
   const [status, setStatus] = useState<ScanStatus | null>(null);
   const [finished, setFinished] = useState(false);
+  const scanSeq = useRef(0);
+  const mounted = useRef(true);
   const { t } = useT();
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      scanSeq.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,12 +121,15 @@ function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: 
       })
       .catch(() => undefined);
     void onHygieneScan((s) => {
+      if (cancelled) return;
       setStatus(s);
       if (!s.running) setFinished(true);
-    }).then((un) => {
-      if (cancelled) un();
-      else unlisten = un;
-    });
+    })
+      .then((un) => {
+        if (cancelled) un();
+        else unlisten = un;
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       unlisten?.();
@@ -129,38 +142,56 @@ function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: 
     setResult(null);
     setFailure(null);
     previewPrune({ what: "sessions", ids })
-      .then(setPreview)
-      .catch((e: unknown) => setFailure(String(e)))
-      .finally(() => setBusy(false));
+      .then((p) => {
+        if (mounted.current) setPreview(p);
+      })
+      .catch((e: unknown) => {
+        if (mounted.current) setFailure(String(e));
+      })
+      .finally(() => {
+        if (mounted.current) setBusy(false);
+      });
   };
 
   const move = (plan: PrunePreview) => {
     setBusy(true);
     runPrune(plan.plan_id)
       .then((r) => {
+        if (!mounted.current) return;
         setResult(r);
         setPreview(null);
+        onRefreshSessions();
         scan(true);
       })
-      .catch((e: unknown) => setFailure(String(e)))
-      .finally(() => setBusy(false));
+      .catch((e: unknown) => {
+        if (mounted.current) setFailure(String(e));
+      })
+      .finally(() => {
+        if (mounted.current) setBusy(false);
+      });
   };
 
   const scan = (keepResult = false) => {
+    const mine = ++scanSeq.current;
+    const targetAgent = agent;
     if (!keepResult) {
       setResult(null);
       setPreview(null);
       setFailure(null);
     }
     setState({ status: "scanning" });
-    const request: SecretsRequest = agent === "all" ? {} : { agent };
+    const request: SecretsRequest = targetAgent === "all" ? {} : { agent: targetAgent };
     scanSecrets(request)
       .then((payload) => {
+        if (!mounted.current || scanSeq.current !== mine) return;
         setStatus(payload.status);
         setFinished(false);
-        setState({ status: "done", agent, payload });
+        setState({ status: "done", agent: targetAgent, payload });
       })
-      .catch((e: unknown) => setState({ status: "error", message: String(e) }));
+      .catch((e: unknown) => {
+        if (!mounted.current || scanSeq.current !== mine) return;
+        setState({ status: "error", message: String(e) });
+      });
   };
 
   if (state.status === "scanning") return <SkeletonRows count={4} />;
@@ -186,7 +217,7 @@ function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: 
           <p className="rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{state.message}</p>
         )}
         <div className="mt-1">
-          <Button variant="accent" onClick={scan}>
+          <Button variant="accent" onClick={() => scan()}>
             {t("hygiene.scan.now")}
           </Button>
         </div>
@@ -215,7 +246,7 @@ function Secrets({ agent, onOpenHistory }: { agent: AgentChoice; onOpenHistory: 
             {t("hygiene.archive.all", { count: chats.ids.length })}
           </Button>
         )}
-        <Button size="sm" onClick={() => scan()} title={stale ? t("hygiene.scan.againAgentTitle") : t("hygiene.scan.again")}>
+        <Button size="sm" disabled={busy} onClick={() => scan()} title={stale ? t("hygiene.scan.againAgentTitle") : t("hygiene.scan.again")}>
           {stale ? t("hygiene.scan.againAgent") : t("hygiene.scan.again")}
         </Button>
       </div>

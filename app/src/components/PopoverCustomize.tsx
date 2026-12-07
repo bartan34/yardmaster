@@ -1,5 +1,5 @@
 import { useT } from "../i18n";
-import { updateSettings } from "../lib/ipc";
+import { patchSettings } from "../lib/ipc";
 import type { AppSettings } from "../types";
 import { Icon } from "./icons";
 import { AnchoredMenu } from "./NowMenu";
@@ -10,7 +10,8 @@ import { Button } from "./ui";
 /** The popover Now tab's Customize menu: which sections show, in what order, and Reset. */
 export function PopoverCustomize({ settings }: { settings: AppSettings }) {
   const { t } = useT();
-  const save = (patch: Partial<AppSettings>) => void updateSettings({ ...settings, ...patch }).catch(() => undefined);
+  const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
+    void patchSettings(patch).catch(() => undefined);
   const sections = arrangeSections(settings);
   const hidden = sections.filter((s) => s.hidden).length;
   const ids: string[] = sections.map((s) => s.def.id);
@@ -35,7 +36,9 @@ export function PopoverCustomize({ settings }: { settings: AppSettings }) {
             label={t("settings.popoverCustomize.sections")}
             items={sections.map((s) => ({ id: s.def.id, title: s.def.title, shown: !s.hidden }))}
             onMove={moveTo}
-            onShow={(id, on) => save({ popover_sections_hidden: toggled(settings.popover_sections_hidden, id, on) })}
+            onShow={(id, on) =>
+              save((cur) => ({ popover_sections_hidden: toggled(cur.popover_sections_hidden, id, on) }))
+            }
           />
           <div className="flex justify-between border-t border-line pt-1.5">
             <Button

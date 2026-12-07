@@ -3,7 +3,7 @@ import { Icon } from "../components/icons";
 import { Button, SectionLabel, SkeletonRows } from "../components/ui";
 import { useReclaimEvents } from "../hooks/useSpace";
 import { useT } from "../i18n";
-import { previewOwnerCommand, runOwnerCommand, spaceSizeLabel, spaceTarget } from "../lib/ipc";
+import { copyText, previewOwnerCommand, runOwnerCommand, spaceSizeLabel, spaceTarget } from "../lib/ipc";
 import type { ItemRow, OwnerPreview, OwnerResult, ReclaimResult, TargetDetail } from "../types";
 import { CleanSheet, ClassTag, ResultNote } from "./ReclaimClean";
 import { Paths, ViaTag } from "./ReclaimRows";
@@ -194,7 +194,11 @@ export function ReclaimTarget({
                 icon={copied ? <Icon.Check /> : <Icon.Copy />}
                 onClick={() => {
                   const command = handoff.command;
-                  if (command) void navigator.clipboard.writeText(command).then(() => setCopied(true));
+                  if (command) {
+                    void copyText(command)
+                      .then(() => setCopied(true))
+                      .catch((e: unknown) => setError(String(e)));
+                  }
                 }}
               >
                 {copied ? t("reclaim.target.copied") : t("reclaim.target.copy")}

@@ -1,5 +1,5 @@
 import { useT } from "../i18n";
-import { updateSettings } from "../lib/ipc";
+import { patchSettings } from "../lib/ipc";
 import type { AppSettings, LimitStyle, UsageLimits } from "../types";
 import { Icon } from "./icons";
 import { LimitGauge } from "./LimitGauge";
@@ -114,7 +114,8 @@ function LimitsMenu({
   ];
   // Tools hidden everywhere stay out of this list: Usage is where they come back.
   const tools = (limits ?? []).filter((l) => !settings.limits_hidden.includes(limitKey(l)));
-  const save = (patch: Partial<AppSettings>) => void updateSettings({ ...settings, ...patch }).catch(() => undefined);
+  const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
+    void patchSettings(patch).catch(() => undefined);
   const toggle = (list: string[], id: string, on: boolean) => (on ? list.filter((x) => x !== id) : [...list.filter((x) => x !== id), id]);
 
   return (
@@ -143,7 +144,10 @@ function LimitsMenu({
                     <input
                       type="checkbox"
                       checked={on}
-                      onChange={(e) => save({ now_limits_hidden: toggle(settings.now_limits_hidden, key, e.target.checked) })}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        save((cur) => ({ now_limits_hidden: toggle(cur.now_limits_hidden, key, checked) }));
+                      }}
                       className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
                     <VendorDot agent={key} />
@@ -160,7 +164,10 @@ function LimitsMenu({
                           <input
                             type="checkbox"
                             checked={!settings.now_windows_hidden.includes(id)}
-                            onChange={(e) => save({ now_windows_hidden: toggle(settings.now_windows_hidden, id, e.target.checked) })}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              save((cur) => ({ now_windows_hidden: toggle(cur.now_windows_hidden, id, checked) }));
+                            }}
                             className="h-3.5 w-3.5 accent-[var(--accent)]"
                           />
                           <span className="min-w-0 flex-1 truncate">{w.label}</span>

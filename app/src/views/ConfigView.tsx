@@ -25,25 +25,27 @@ import {
   checkSkillUpdates,
   readRuleFile,
 } from "../lib/ipc";
-import type {
-  AgentConfigPayload,
-  AgentConfigRequest,
-  ConfigFinding,
-  ConfigPermissionGroup,
-  ConfigPermissionSection,
-  ConfigUsage,
-  HealthRow,
-  Agent,
-  McpCopyRequest,
-  SkillLinkRequest,
-  SkillUpdateRow,
-  WritePreview,
-  PermissionEdit,
+import {
+  agentId,
+  KNOWN_AGENTS,
+  type AgentConfigPayload,
+  type AgentConfigRequest,
+  type ConfigFinding,
+  type ConfigPermissionGroup,
+  type ConfigPermissionSection,
+  type ConfigUsage,
+  type HealthRow,
+  type Agent,
+  type McpCopyRequest,
+  type SkillLinkRequest,
+  type SkillUpdateRow,
+  type WritePreview,
+  type PermissionEdit,
 } from "../types";
 import { Budget } from "./ConfigBudget";
 import { Hooks } from "./ConfigHooks";
 import { McpList } from "./ConfigMcp";
-import { Chevron, Empty, RowActions, WarnMark, agentKey, messageOf, useOpenSet } from "./ConfigParts";
+import { Chevron, Empty, RowActions, WarnMark, messageOf, useOpenSet } from "./ConfigParts";
 import { PermissionEditor, editableKind } from "./ConfigPermissionEditor";
 import { Rules } from "./ConfigRules";
 import { Footnotes } from "./ReclaimAgents";
@@ -67,18 +69,7 @@ function sections(): { value: Section; label: string; title: string }[] {
 }
 
 function agentChoices(): { value: AgentChoice; label: string }[] {
-  return [
-    { value: "all", label: t("config.agents.all") },
-    { value: "claude-code", label: "Claude Code" },
-    { value: "codex", label: "Codex" },
-    { value: "cursor", label: "Cursor" },
-    { value: "gemini-cli", label: "Gemini CLI" },
-    { value: "opencode", label: "OpenCode" },
-    { value: "antigravity", label: "Antigravity" },
-    { value: "pi", label: "Pi" },
-    { value: "qwen-code", label: "Qwen Code" },
-    { value: "kimi-code", label: "Kimi Code" },
-  ];
+  return [{ value: "all", label: t("config.agents.all") }, ...KNOWN_AGENTS];
 }
 
 /**
@@ -140,13 +131,21 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
    */
   const [focus, setFocus] = useState<{ section: Section; target: string | null; n: number } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const planSeq = useRef(0);
+  const agentRef = useRef(agent);
+  agentRef.current = agent;
   const busy = flow.phase === "planning" || flow.phase === "applying" || editor?.phase === "loading";
 
   const plan = (note: string, ask: () => Promise<WritePreview>, label?: string) => {
+    const mine = ++planSeq.current;
     setFlow(label ? { phase: "planning", label } : { phase: "planning" });
     ask()
-      .then((preview) => setFlow({ phase: "preview", preview, note }))
-      .catch((err: unknown) => setFlow({ phase: "failed", message: messageOf(err) }));
+      .then((preview) => {
+        if (planSeq.current === mine) setFlow({ phase: "preview", preview, note });
+      })
+      .catch((err: unknown) => {
+        if (planSeq.current === mine) setFlow({ phase: "failed", message: messageOf(err) });
+      });
   };
   const copyMcp = (request: McpCopyRequest) => plan(MCP_NOTE, () => planMcpCopy(request));
   const connectSelf = (to: Agent[]) => plan(MCP_NOTE, () => planMcpConnect(to));
@@ -182,6 +181,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
     plan(RULE_NOTE, () => planRuleEdit({ path: doc.path, text }));
   };
   const apply = (preview: WritePreview, note: string) => {
+    planSeq.current += 1;
     setFlow({ phase: "applying", preview, note });
     applyWrite(preview.plan_id)
       .then((result) => {
@@ -209,7 +209,10 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
             ? {
                 label: t("config.share.label"),
                 title: t("config.share.title", { name: extra.name }),
-                run: () => linkSkills({ names: [extra.name], agents: skillAgents, unlink: false }),
+                run: () => {
+                  const cur = agentRef.current;
+                  linkSkills({ names: [extra.name], agents: cur === "all" ? [] : [cur], unlink: false });
+                },
               }
             : undefined;
         setFlow(next ? { phase: "done", title: preview.title, result, next } : { phase: "done", title: preview.title, result });
@@ -217,7 +220,10 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
       })
       .catch((err: unknown) => setFlow({ phase: "failed", message: messageOf(err) }));
   };
-  const close = () => setFlow({ phase: "idle" });
+  const close = () => {
+    planSeq.current += 1;
+    setFlow({ phase: "idle" });
+  };
   /** Open the section a finding is about, at its row. */
   const goTo = (f: ConfigFinding) => {
     if (!f.section) return;
@@ -275,6 +281,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
   useEffect(() => {
     if (!data) return;
     let cancelled = false;
+    setConfigError(null);
     const request: AgentConfigRequest = agent === "all" ? {} : { agent };
     getAgentConfig(request)
       .then((c) => {
@@ -338,10 +345,23 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
 
       <main ref={mainRef} className="scroll flex-1 overflow-y-auto px-4 pb-4">
         {(error ?? configError ?? healthError ?? usageError) && (
-          <p className="mx-1 mb-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error ?? configError ?? healthError ?? usageError}</p>
+          <div className="mx-1 mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
+            <span className="mr-auto [text-wrap:pretty]">{error ?? configError ?? healthError ?? usageError}</span>
+            {(!data || !config) && (error ?? configError) && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!data) refresh();
+                  else setReload((n) => n + 1);
+                }}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
+          </div>
         )}
         {!data || !config ? (
-          <SkeletonRows count={5} />
+          error ?? configError ? null : <SkeletonRows count={5} />
         ) : (
           <div className={`transition-opacity duration-150 ${shownFor === agent ? "" : "opacity-60"}`}>
             {section === "overview" && <Overview config={config} onGo={goTo} />}
@@ -621,7 +641,7 @@ function PermissionBox({
         className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-wash focus-visible:bg-wash"
       >
         <Chevron open={open} />
-        <AgentTile agent={agentKey(g.agent_id)} label={g.agent} />
+        <AgentTile agent={agentId(g.agent_id)} label={g.agent} />
         <span className="shrink-0 text-title font-semibold text-ink">{g.agent}</span>
         <span className="min-w-0 truncate font-mono text-meta text-ink-2" title={g.summary}>
           {g.summary}
@@ -686,8 +706,6 @@ function PermissionPart({
   const { t } = useT();
   const [all, toggleAll] = useOpenSet();
   const canEdit = editableKind(agent, s.path) !== null;
-  /* Remounts after a save, so the editor starts from what the file now says. */
-  const shape = s.rows.map((r) => `${r.setting}=${r.values.join("\u0001")}`).join("\u0002");
   return (
     <div>
       <div className="flex min-w-0 items-center">
@@ -706,13 +724,13 @@ function PermissionPart({
         </button>
         {canEdit && !editing && (
           <span className="mr-2 shrink-0">
-            <Button size="sm" onClick={() => onEdit(true)} title={t("config.permissions.editTitle", { file: s.file })}>
+            <Button size="sm" disabled={busy} onClick={() => onEdit(true)} title={t("config.permissions.editTitle", { file: s.file })}>
               {t("config.permissions.edit")}
             </Button>
           </span>
         )}
       </div>
-      {editing && <PermissionEditor key={shape} agent={agent} section={s} busy={busy} onPreview={onPreview} onClose={() => onEdit(false)} />}
+      {editing && <PermissionEditor agent={agent} section={s} busy={busy} onPreview={onPreview} onClose={() => onEdit(false)} />}
       {open && !editing && (
         <ul className="flex flex-col gap-1.5 px-3 pb-2 pl-[34px]">
           {s.rows.map((p) => {

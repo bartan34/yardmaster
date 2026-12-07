@@ -1,14 +1,9 @@
 import { useEffect, useState } from "react";
 import { useT } from "../i18n";
 import { endAgentSession, focusSession, stopLeftovers } from "../lib/ipc";
-import type { AgentRow, AgentsPayload, EndedRow, LeftoverRow, StopSummary } from "../types";
+import { agentId, type AgentRow, type AgentsPayload, type EndedRow, type LeftoverRow, type StopSummary } from "../types";
 import { AgentTile, Icon } from "./icons";
 import { Badge, Button, SectionLabel } from "./ui";
-
-/** Serde name of an agent (`claude-code`, or the free text of `Other`). */
-function agentId(agent: AgentRow["live"]["agent"]): string {
-  return typeof agent === "string" ? agent : agent.other;
-}
 
 function hit(fields: string[], query: string): boolean {
   if (!query) return true;

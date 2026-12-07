@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/icons";
 import { Button } from "../components/ui";
 import { useT } from "../i18n";
@@ -43,6 +43,19 @@ export function CleanSheet({
   // The selection object is rebuilt on every parent render; key the dry run on its content.
   const key = JSON.stringify(selection);
   const recentKey = JSON.stringify(recentOk);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setRecentOk([]);
+    setAsking(null);
+  }, [key]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,14 +74,22 @@ export function CleanSheet({
 
   const confirmRecent = (confirm: RecentConfirm) => {
     setAsking(null);
-    setRecentOk((picks) => [...picks, { target: confirm.target, path: confirm.path }]);
+    setRecentOk((picks) =>
+      picks.some((p) => p.target === confirm.target && p.path === confirm.path)
+        ? picks
+        : [...picks, { target: confirm.target, path: confirm.path }],
+    );
   };
 
   const move = (preview: CleanPreview) => {
     setState({ phase: "moving", preview });
     runClean(preview.plan_id)
-      .then(onDone)
-      .catch((e: unknown) => onDone({ result: "nothing", message: String(e), accounting: null }));
+      .then((r) => {
+        if (mounted.current) onDone(r);
+      })
+      .catch((e: unknown) => {
+        if (mounted.current) setState({ phase: "failed", message: String(e) });
+      });
   };
 
   if (state.phase === "loading") {
