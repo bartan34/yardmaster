@@ -31,7 +31,7 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 # maintained by the rusqlite organisation; `bundled` compiles SQLite (public domain)
 # into the binary so every OS reads the same way, JSON functions included, with no
 # system library to find.
-rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 # Cursor 3.27+ encrypts its sign-in the way Chromium's safe storage does on macOS:
 # AES-128-CBC with a PBKDF2-HMAC-SHA1 key from a Keychain password. RustCrypto crates,
 # MIT/Apache-2.0, maintained; no default features beyond what the decryption needs.
