@@ -150,11 +150,10 @@ fn item_image(frame: &Frame) -> Image<'static> {
     }
 }
 
-/// Replace the item's image. On macOS `set_icon` alone clears the template flag
-/// (tray-icon 0.24 passes `false`), leaving black ink that vanishes on a dark menu bar,
-/// so the flag is set in the same call.
+/// Replace the item's image. On macOS `set_icon` alone draws the image as-is, leaving
+/// black ink that vanishes on a dark menu bar, so it is set as a template in the same call.
 fn set_image(tray: &tauri::tray::TrayIcon, frame: &Frame) {
-    let _ = tray.set_icon_with_as_template(Some(item_image(frame)), true);
+    let _ = tray.set_icon_templated(Some(item_image(frame)));
 }
 
 /// What the item draws for these settings and numbers. Off macOS only the mark is
@@ -430,8 +429,7 @@ pub fn build(app: &AppHandle, settings: &AppSettings) -> tauri::Result<()> {
     app.manage(state);
 
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
-        .icon_as_template(true)
+        .icon_templated(icon)
         .tooltip("Yardmaster")
         .menu(&menu)
         .show_menu_on_left_click(false)
