@@ -859,6 +859,27 @@ mod tests {
         Agent, AppSettings, BindScope, Category, Classification, OrphanReason, Protocol,
     };
 
+    /// Points `YARDMASTER_CONFIG_DIR` at a folder for one test and puts the previous value
+    /// back on drop.
+    struct ConfigDirGuard(Option<std::ffi::OsString>);
+
+    impl ConfigDirGuard {
+        fn set(dir: &str) -> Self {
+            let previous = std::env::var_os("YARDMASTER_CONFIG_DIR");
+            std::env::set_var("YARDMASTER_CONFIG_DIR", dir);
+            Self(previous)
+        }
+    }
+
+    impl Drop for ConfigDirGuard {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(value) => std::env::set_var("YARDMASTER_CONFIG_DIR", value),
+                None => std::env::remove_var("YARDMASTER_CONFIG_DIR"),
+            }
+        }
+    }
+
     fn entry(port: u16, pid: u32) -> PortEntry {
         PortEntry {
             port,
@@ -998,7 +1019,9 @@ mod tests {
 
     #[test]
     fn showing_the_popover_requests_a_full_scan() {
-        std::env::set_var("YARDMASTER_CONFIG_DIR", "/nonexistent/yardmaster-test");
+        // Restored on the way out: `set_var` is process-wide, and a test that leaves it
+        // set changes every test that runs after it.
+        let _env = ConfigDirGuard::set("/nonexistent/yardmaster-test");
         let s = Shared::new();
         s.full_next.store(false, Ordering::Relaxed);
         s.set_visible(true);
@@ -1012,7 +1035,9 @@ mod tests {
 
     #[test]
     fn main_window_counts_as_watched_but_not_as_popover_visible() {
-        std::env::set_var("YARDMASTER_CONFIG_DIR", "/nonexistent/yardmaster-test");
+        // Restored on the way out: `set_var` is process-wide, and a test that leaves it
+        // set changes every test that runs after it.
+        let _env = ConfigDirGuard::set("/nonexistent/yardmaster-test");
         let s = Shared::new();
         s.full_next.store(false, Ordering::Relaxed);
         s.set_dashboard_open(true);
@@ -1025,7 +1050,9 @@ mod tests {
 
     #[test]
     fn rescan_request_wakes_the_sleep_early() {
-        std::env::set_var("YARDMASTER_CONFIG_DIR", "/nonexistent/yardmaster-test");
+        // Restored on the way out: `set_var` is process-wide, and a test that leaves it
+        // set changes every test that runs after it.
+        let _env = ConfigDirGuard::set("/nonexistent/yardmaster-test");
         let s = Shared::new();
         s.request_scan();
         let t = Instant::now();
@@ -1120,7 +1147,9 @@ mod tests {
 
     #[test]
     fn try_apply_config_aborts_on_error_and_unlocks_config_during_save() {
-        std::env::set_var("YARDMASTER_CONFIG_DIR", "/nonexistent/yardmaster-test");
+        // Restored on the way out: `set_var` is process-wide, and a test that leaves it
+        // set changes every test that runs after it.
+        let _env = ConfigDirGuard::set("/nonexistent/yardmaster-test");
         let s = Shared::new();
         let mut save_called = false;
         let err = s

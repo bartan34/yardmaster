@@ -790,7 +790,9 @@ pub fn save_session_key(data_dir: &Path, input: Option<&str>) -> crate::Result<(
         .parent()
         .ok_or_else(|| io(std::io::Error::other("no folder")))?;
     private_dir(dir).map_err(io)?;
-    let tmp = dir.join(format!(".claude-session-key.{}.tmp", std::process::id()));
+    let tmp = dir.join(crate::fsutil::unique_tmp_name(
+        &dir.join("claude-session-key"),
+    ));
     write_private(&tmp, key.as_bytes()).map_err(io)?;
     std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);

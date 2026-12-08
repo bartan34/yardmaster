@@ -132,6 +132,8 @@ pub struct TrayState {
     autostart: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     last_count: Mutex<Option<usize>>,
     pulsing: AtomicBool,
+    /// The newest refresh ticket handed out; a refresh older than this makes no changes.
+    newest_ticket: std::sync::atomic::AtomicU64,
 }
 
 impl std::fmt::Debug for TrayState {
@@ -141,6 +143,18 @@ impl std::fmt::Debug for TrayState {
 }
 
 impl TrayState {
+    /// A fresh ticket for one refresh.
+    fn next_ticket(&self) -> u64 {
+        self.newest_ticket
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1
+    }
+
+    /// Whether no newer refresh has started since `ticket` was taken.
+    fn is_newest(&self, ticket: u64) -> bool {
+        self.newest_ticket.load(std::sync::atomic::Ordering::SeqCst) == ticket
+    }
+
     fn drawn(&self) -> Option<Frame> {
         self.drawn
             .lock()
@@ -402,7 +416,16 @@ fn sync_menu(app: &AppHandle, state: &TrayState, agents: &AgentsPayload, limits:
         limits: limits.iter().map(limit_line).collect(),
         waiting,
     };
-    let _rebuild = state
+    if *state.menu.lock().unwrap_or_else(PoisonError::into_inner) == content {
+        return;
+    }
+    // The menu is built and installed under the rebuild lock, but that lock is taken last
+    // and dropped before anything else: `set_menu` round-trips to the main thread, so
+    // holding a lock across it would deadlock a future main-thread `refresh` that wants
+    // the same one. Building outside the lock keeps the builder serial in
+    // `build_menu`'s own order (`menu_rebuild` is still what stops two refreshes from
+    // installing menus out of order).
+    let rebuild = state
         .menu_rebuild
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -412,7 +435,9 @@ fn sync_menu(app: &AppHandle, state: &TrayState, agents: &AgentsPayload, limits:
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    match build_menu(app, &content) {
+    let built = build_menu(app, &content);
+    drop(rebuild);
+    match built {
         Ok((menu, autostart)) => {
             if tray.set_menu(Some(menu)).is_ok() {
                 *state
@@ -607,12 +632,17 @@ pub fn refresh(
     } else {
         Some(menubar::text_line(&settings.menu_bar(), &readings)).filter(|t| !t.is_empty())
     };
+    // A slower refresh that computed an older title must not win over a newer one, so
+    // each refresh takes a ticket and only the newest ticket may write the item. The
+    // lock is released before `set_title`, which round-trips to the main thread; holding
+    // it across that call would deadlock a future main-thread `refresh`.
+    let ticket = state.next_ticket();
     let title_changed = {
-        let next = LastTitle::Set(title.clone());
         let mut last = state
             .last_title
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let next = LastTitle::Set(title.clone());
         if *last == next {
             false
         } else {
@@ -620,7 +650,7 @@ pub fn refresh(
             true
         }
     };
-    if title_changed {
+    if title_changed && state.is_newest(ticket) {
         let _ = tray.set_title(title);
     }
     let quota_text = shared
@@ -643,7 +673,7 @@ pub fn refresh(
             true
         }
     };
-    if tooltip_changed {
+    if tooltip_changed && state.is_newest(ticket) {
         let _ = tray.set_tooltip(Some(next_tooltip));
     }
     let limits = crate::usage_view::without_hidden(

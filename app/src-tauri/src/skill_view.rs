@@ -185,14 +185,12 @@ fn load(skill: &Skill, install: &SkillInstall, home: Option<&Path>) -> SkillLoad
 }
 
 fn read_capped(path: &Path) -> io::Result<(String, bool)> {
+    // A symlinked `SKILL.md` is legitimate (GNU stow and dotfile managers link files
+    // individually), so only the *shape* is checked, not the path: a link to a regular
+    // file is read, a link to a FIFO or a device is not (`File::open` follows links, so a
+    // post-open check cannot tell them apart).
     let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "refusing to read symlinked SKILL.md",
-        ));
-    }
-    if !meta.file_type().is_file() {
+    if !meta.file_type().is_file() && !meta.file_type().is_symlink() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "SKILL.md is not a regular file",
@@ -410,19 +408,35 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn symlinked_skill_md_is_refused() {
+    fn a_fifo_skill_md_is_refused_and_a_symlinked_file_is_read() {
         let dir = std::env::temp_dir().join(format!("ym-skill-symlink-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let canonical = dir.join(".agents/skills/evil");
         fs::create_dir_all(&canonical).unwrap();
-        let secret = dir.join("secret.txt");
-        fs::write(&secret, "sensitive data").unwrap();
-        std::os::unix::fs::symlink(&secret, canonical.join("SKILL.md")).unwrap();
+        // A FIFO would block `read_to_end` forever, so its shape is refused.
+        let fifo = canonical.join("SKILL.md");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .is_ok_and(|s| s.success());
+        if made {
+            let err = read_capped(&fifo).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+            assert!(!err.to_string().contains("symlink"), "{err}");
+            fs::remove_file(&fifo).unwrap();
+        }
 
-        let err = read_capped(&canonical.join("SKILL.md")).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-        assert!(err.to_string().contains("symlink"), "{err}");
-
+        // Per-file links are legitimate (GNU stow, dotfile managers): a link to a regular
+        // file is read.
+        let real = dir.join("real-skill.md");
+        fs::write(
+            &real,
+            "---\nname: evil\ndescription: Does evil things.\n---\n# evil\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, canonical.join("SKILL.md")).unwrap();
+        let (text, _) = read_capped(&canonical.join("SKILL.md")).expect("a linked file is read");
+        assert!(text.contains("Does evil things"));
         let inv = Inventory {
             skills: vec![Skill {
                 name: "evil".into(),
@@ -433,8 +447,7 @@ mod tests {
             }],
             ..Inventory::default()
         };
-        let detail_err = detail(&inv, "evil", Some(&dir)).unwrap_err();
-        assert!(detail_err.contains("symlink"), "{detail_err}");
+        assert!(detail(&inv, "evil", Some(&dir)).is_ok());
         let _ = fs::remove_dir_all(&dir);
     }
 

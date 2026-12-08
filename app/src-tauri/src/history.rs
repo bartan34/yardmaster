@@ -91,13 +91,28 @@ impl SessionCache {
         {
             return cached;
         }
-        let sessions = yardmaster_agents::scan_all().sessions;
-        self.store(sessions);
-        self.sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .map_or_else(|| Arc::new(Vec::new()), Arc::clone)
+        let scanned = Arc::new(yardmaster_agents::scan_all().sessions);
+        // The scanned `Arc` is returned, not looked up again: an `invalidate()` between
+        // the store and a second lookup used to hand back an empty vector for a scan that
+        // had just found sessions.
+        let live: Option<HashSet<String>> = {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            (!hooks.is_empty()).then(|| scanned.iter().map(sessions::key).collect())
+        };
+        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&scanned));
+        if let Some(live) = live {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for hook in hooks.iter() {
+                hook(&live);
+            }
+        }
+        scanned
     }
 }
 

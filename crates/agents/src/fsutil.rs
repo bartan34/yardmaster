@@ -37,6 +37,18 @@ fn walk_bytes(path: &Path, depth: usize, max_depth: usize) -> u64 {
         .fold(0u64, u64::saturating_add)
 }
 
+/// A sibling temporary file name for `path` that no two calls in this process share:
+/// `.<name>.<pid>-<seq>.tmp`. A name built only from the pid collides when two commands
+/// run at once (the app's blocking pool does), and one write then replaces the other's.
+#[must_use]
+pub(crate) fn unique_tmp_name(path: &Path) -> std::ffi::OsString {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("tmp");
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    format!(".{name}.{}-{seq}.tmp", std::process::id()).into()
+}
+
 /// Modification time in milliseconds since the Unix epoch.
 pub(crate) fn modified_ms(path: &Path) -> Option<u64> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;

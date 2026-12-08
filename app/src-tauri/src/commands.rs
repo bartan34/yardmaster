@@ -207,6 +207,16 @@ pub async fn toggle_hidden(
     blocking(move || shared.update_config(&app, |c| c.toggle_hidden(key.protocol, key.port))).await
 }
 
+/// Serialises the writers of one secret file each, so two saves of the same key (which
+/// can now overlap on the blocking pool) do not race on its temporary file. Different
+/// secrets use different locks and still run in parallel.
+static CLAUDE_KEY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static CURSOR_COOKIE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static GEMINI_COOKIE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Serialises [`update_settings`] transactions, which run on the blocking pool.
+static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Replace the app settings. The shortcut is registered first; if the OS rejects it the
 /// previous settings stay and the error is returned. Sizes are clamped, the window is
 /// resized when they changed, and the tray is redrawn on the next tick.
@@ -222,6 +232,14 @@ pub async fn update_settings(
 ) -> Result<(), String> {
     let shared = Arc::clone(shared.inner());
     blocking(move || {
+        // The whole transaction — read the previous settings, make the OS changes, save —
+        // runs under one lock. The UI sends the whole settings object, so two quick
+        // changes used to read the same "previous", and the older one could be saved
+        // last (and `config://changed` then pushed the UI back to it). The shortcut
+        // unregister/register pair interleaved the same way.
+        let _settings_guard = SETTINGS_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut settings = settings.clamped();
         let previous = shared.config().app;
         if settings.reclaim_roots != previous.reclaim_roots {
@@ -266,44 +284,18 @@ pub async fn update_settings(
             previous.reclaim_downloads,
             &previous.reclaim_exclude,
         );
-        let claude_limits_changed = (
-            settings.claude_limits_source,
-            settings.keychain_access,
-            settings.limits_refresh,
-        ) != (
-            previous.claude_limits_source,
-            previous.keychain_access,
-            previous.limits_refresh,
-        );
-        let vendor_limits_changed = (
-            settings.cursor_limits_source,
-            settings.keychain_access,
-            settings.codex_resets,
-            settings.gemini_local_limits,
-            settings.gemini_web_limits,
-            settings.gemini_cli_limits,
-            settings.limits_refresh,
-        ) != (
-            previous.cursor_limits_source,
-            previous.keychain_access,
-            previous.codex_resets,
-            previous.gemini_local_limits,
-            previous.gemini_web_limits,
-            previous.gemini_cli_limits,
-            previous.limits_refresh,
-        );
         let result = shared.update_config(&app, |c| c.app = settings.clone());
         if folders_changed {
             // In-memory folders changed even if saving to disk failed: rescan next time.
             app.state::<SpaceCache>().invalidate();
             let _ = app.emit(crate::reclaim_schedule::EVENT_CHANGED, ());
         }
-        if claude_limits_changed {
-            shared.claude_fetch().request(false);
-        }
-        if vendor_limits_changed {
-            shared.vendor_fetch().request(false);
-        }
+        // No wake on a settings change: both workers read the settings *before* they wait,
+        // so a wake would run one more request under the values the user just changed
+        // away from (turning Cursor off would still call cursor.com once, Off would still
+        // call api.anthropic.com, and Keychain Always -> Never would read once more under
+        // Always), and it skips the documented 5- and 30-minute refresh floors. They
+        // notice a change on their own tick (5 s).
         tray::refresh(
             &app,
             &shared.rows(),
@@ -893,6 +885,9 @@ pub async fn set_claude_session_key(
     blocking(move || {
         let dir = yardmaster_core::config::data_dir()
             .ok_or_else(|| "No data folder to keep the key in.".to_owned())?;
+        let _one = CLAUDE_KEY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         yardmaster_agents::claude_limits::save_session_key(&dir, key.as_deref())
             .map_err(|e| e.to_string())?;
         shared.claude_fetch().request(false);
@@ -934,6 +929,9 @@ pub async fn set_cursor_cookie(
     blocking(move || {
         let dir = yardmaster_core::config::data_dir()
             .ok_or_else(|| "No data folder to keep the cookie in.".to_owned())?;
+        let _one = CURSOR_COOKIE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         yardmaster_agents::cursor_limits::save_cookie(&dir, cookie.as_deref())
             .map_err(|e| e.to_string())?;
         shared.vendor_fetch().request(false);
@@ -957,6 +955,9 @@ pub async fn set_gemini_cookie(
     blocking(move || {
         let dir = yardmaster_core::config::data_dir()
             .ok_or_else(|| "No data folder to keep the cookie in.".to_owned())?;
+        let _one = GEMINI_COOKIE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         yardmaster_agents::gemini_limits::save_cookie(&dir, cookie.as_deref())
             .map_err(|e| e.to_string())?;
         shared.vendor_fetch().request(false);
