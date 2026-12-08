@@ -333,7 +333,7 @@ pub fn clean_safely(plan: &CleanPlan, trash: &Trash) -> CleanReport {
     execute_with(plan, trash, None)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
     execute_with(plan, trash, Some(busy))
 }

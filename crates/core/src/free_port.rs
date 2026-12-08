@@ -469,12 +469,20 @@ pub(crate) mod test_support {
         static NEXT: AtomicU16 = AtomicU16::new(20_000);
         for _ in 0..40 {
             let start = NEXT.fetch_add(128, Ordering::SeqCst);
-            if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
-                // On macOS, a concurrent `posix_spawn` in sibling tests briefly holds a
-                // kernel reference to recently closed probe sockets until CLOEXEC runs.
-                #[cfg(target_os = "macos")]
-                std::thread::sleep(std::time::Duration::from_millis(5));
-                return start;
+            let mut tries = 0;
+            // Probing `[::1]` too made the macOS port-reuse race in this helper show up
+            // more often (a port freed a moment ago is briefly still bound), so a block
+            // is re-probed a few times before it is given up on.
+            while tries < 5 {
+                if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
+                    // On macOS, a concurrent `posix_spawn` in sibling tests briefly holds
+                    // a kernel reference to recently closed probe sockets until CLOEXEC.
+                    #[cfg(target_os = "macos")]
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    return start;
+                }
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(2));
             }
         }
         panic!("no free block of ports below 25000");

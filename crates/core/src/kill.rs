@@ -529,7 +529,9 @@ fn outcome_for(
         } else {
             KillOutcome::StillRunning
         }
-    } else if forced_pids.contains(&pid) {
+    } else if forced_pids.contains(&pid) && forced_sig.get(&pid) == Some(&true) {
+        // Only a SIGKILL that was actually delivered: a process that exits during the
+        // grace period is `Terminated`, and one the signal never reached is not `Forced`.
         KillOutcome::Forced
     } else {
         KillOutcome::Terminated
@@ -1201,6 +1203,16 @@ mod tests {
         assert_eq!(
             outcome_for(12, &survivors, &graceful, &forced_pids, &forced_sig),
             KillOutcome::PermissionDenied
+        );
+        // A process recorded for escalation whose SIGKILL was never delivered (it exited
+        // on its own between the two waits) is `Terminated`, not `Forced`.
+        let exited = BTreeSet::new();
+        let g3 = BTreeMap::from([(14, true)]);
+        let fp3 = BTreeSet::from([14]);
+        let fs3 = BTreeMap::from([(14, false)]);
+        assert_eq!(
+            outcome_for(14, &exited, &g3, &fp3, &fs3),
+            KillOutcome::Terminated
         );
         // Surviving PID whose SIGTERM succeeded (or SIGKILL succeeded) is StillRunning.
         let still = BTreeSet::from([13]);

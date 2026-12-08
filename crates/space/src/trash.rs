@@ -978,6 +978,24 @@ fn is_strictly_inside(path: &Path, root: &Path) -> bool {
         && !path.components().any(|c| matches!(c, Component::ParentDir))
         && path.starts_with(root)
         && path != root
+        && !follows_a_link(path, root)
+}
+
+/// Whether any component of `path` below `root` is a symlink. A journal is a file a user
+/// can edit, so a record pointing through a link would take `remove_file` or a rename
+/// outside the Trash. Checked with `symlink_metadata`, which does not follow.
+fn follows_a_link(path: &Path, root: &Path) -> bool {
+    let Ok(rest) = path.strip_prefix(root) else {
+        return true;
+    };
+    let mut at = root.to_path_buf();
+    for part in rest.components() {
+        at.push(part);
+        if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_gone(path: &Path) -> bool {
@@ -1127,6 +1145,26 @@ mod tests {
     fn file(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_path_through_a_link_is_not_inside_the_bin() {
+        let (tmp, _env, trash) = setup(Os::Linux);
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::create_dir_all(&trash.bin).unwrap();
+        let link = trash.bin.join("link");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        // A journal is a file a user can edit: a record pointing through a link must
+        // not let restore reach outside the bin.
+        assert!(!is_strictly_inside(
+            &link.join("keep.trashinfo"),
+            &trash.bin
+        ));
+        assert!(is_strictly_inside(
+            &trash.bin.join("plain/keep.trashinfo"),
+            &trash.bin
+        ));
     }
 
     #[test]

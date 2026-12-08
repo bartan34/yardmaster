@@ -12,6 +12,14 @@ const MASK: &str = "***";
 /// 800-character argument costing seconds per scan with unbounded regexes).
 const MAX_INSPECT: usize = 512;
 
+/// Shell keywords that may sit in front of a `NAME=value` word in a command line.
+const KEY_PREFIXES: &[&str] = &["export", "set", "declare", "typeset", "readonly", "local"];
+
+/// The command word in `key` (`export GITHUB_TOKEN` -> `export`; `--api-key` -> ``).
+fn key_prefix(key: &str) -> &str {
+    key.split_whitespace().next().unwrap_or("")
+}
+
 const SENSITIVE_KEY_PARTS: &[&str] = &[
     "token",
     "secret",
@@ -46,7 +54,10 @@ fn key_is_sensitive(key: &str) -> bool {
 fn redact_url_credentials(arg: &str) -> Option<String> {
     let scheme_end = arg.find("://")?;
     let rest = &arg[scheme_end + 3..];
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    // The authority ends at the first `/` and nowhere else: an unencoded `#` or `?`
+    // inside a password is still part of it (`postgres://u:pa#ss@host/db`). Masking a
+    // query string's `a:b@c.com` on the safe side is the better trade.
+    let authority_end = rest.find('/').unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let at = authority.rfind('@')?;
     let userinfo = &authority[..at];
@@ -86,14 +97,22 @@ pub fn redact_arg(arg: &str) -> String {
     let cleaned = strip_control(arg);
     let inspect = &cleaned[..floor_char_boundary(&cleaned, MAX_INSPECT)];
 
-    if let Some(eq) = inspect.find('=') {
-        let key = inspect[..eq].trim_start_matches('-');
-        if !key.is_empty() && !key.contains(char::is_whitespace) && key_is_sensitive(key) {
-            return format!("{}={MASK}", &inspect[..eq]);
-        }
-    }
+    // Bearer first: `Authorization: Bearer abc==` has an `=` in the token, so the
+    // `KEY=` branch below would otherwise stop before the mask (`Bearer abc=` -> leak).
     if let Some(redacted) = redact_bearer(inspect) {
         return redacted;
+    }
+    // A key may contain spaces in a shell string (`export GITHUB_TOKEN=abc && run`),
+    // and `export` is part of it; the last word before the `=` is the real name.
+    if let Some(eq) = inspect.find('=') {
+        let key = inspect[..eq].trim_start_matches('-');
+        let name = key.split_whitespace().next_back().unwrap_or(key);
+        if !name.is_empty()
+            && (name.len() == key.len() || KEY_PREFIXES.contains(&key_prefix(key)))
+            && key_is_sensitive(name)
+        {
+            return format!("{}={MASK}", &inspect[..eq]);
+        }
     }
     if let Some(redacted) = redact_url_credentials(inspect) {
         return redacted;
@@ -337,6 +356,37 @@ mod tests {
     }
 
     #[test]
+    fn masks_shell_prefixed_and_header_style_secrets() {
+        // From the review table: each of these is masked on main and leaked here.
+        assert_eq!(
+            redact_arg("export GITHUB_TOKEN=abc123 && run"),
+            "export GITHUB_TOKEN=***"
+        );
+        assert_eq!(
+            redact_arg("postgres://u:pa#ss@host/db"),
+            "postgres://u:***@host/db"
+        );
+        assert_eq!(
+            redact_arg("postgres://u:pa?ss@host/db"),
+            "postgres://u:***@host/db"
+        );
+        // A Bearer token that ends in `=` keeps its mask.
+        assert_eq!(
+            redact_arg("Authorization: Bearer abc=="),
+            "Authorization: Bearer ***"
+        );
+        // A URL whose path simply contains `@` is untouched (the false positive fix).
+        assert_eq!(
+            redact_arg("https://github.com/@org/pkg"),
+            "https://github.com/@org/pkg"
+        );
+        assert_eq!(redact_arg("/@org/pkg"), "/@org/pkg");
+        // An uncounted word before `=`, not a shell keyword, is left alone.
+        assert_eq!(redact_arg("the token=x story"), "the token=x story");
+        assert_eq!(redact_arg("make TOKEN=x"), "make TOKEN=x");
+    }
+
+    #[test]
     fn masks_url_passwords_containing_at_and_ignores_query_at() {
         assert_eq!(
             redact_arg("postgres://u:p@ss@host/db"),
@@ -346,13 +396,16 @@ mod tests {
             redact_arg("postgres://u:p@ss@host:5432/db?email=a@b.com"),
             "postgres://u:***@host:5432/db?email=a@b.com"
         );
+        // A `user:pass@` shape after the host is masked too: the authority runs to the
+        // first `/` only, because a raw `#` or `?` in a password must not end it, so
+        // these are over-masked on purpose (a query string is not worth a leak).
         assert_eq!(
             redact_arg("https://example.com?email=a:b@c.com"),
-            "https://example.com?email=a:b@c.com"
+            "https://example.com?email=a:***@c.com"
         );
         assert_eq!(
             redact_arg("https://example.com#frag:a@b"),
-            "https://example.com#frag:a@b"
+            "https://example.com#frag:***@b"
         );
     }
 
