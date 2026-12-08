@@ -389,8 +389,10 @@ fn confidence_label(c: Confidence) -> &'static str {
 }
 
 fn mask_clean(text: &str) -> String {
-    let clean = yardmaster_core::redact::strip_control(text);
-    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&clean))
+    // Control characters become spaces before masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    let spaced = yardmaster_core::redact::control_to_space(text);
+    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&spaced))
 }
 
 fn mask_clean_segments(text: &str) -> String {
@@ -405,7 +407,9 @@ fn mask_clean_segments(text: &str) -> String {
 fn sanitize_audit(audit: &mut Audit, risky_only: bool) {
     for action in &mut audit.actions {
         if let Some(detail) = &mut action.detail {
-            *detail = mask_clean(detail);
+            // Per path segment as well as whole, so a credential inside a written file
+            // name is masked in `target` like it is in `files_written`.
+            *detail = mask_clean_segments(detail);
         }
     }
     for cmd in &mut audit.commands {
@@ -422,6 +426,11 @@ fn sanitize_audit(audit: &mut Audit, risky_only: bool) {
     }
     if risky_only {
         audit.actions.retain(|a| !a.risks.is_empty());
+        // `Audit::risky` names positions in `actions`; after the retain those positions
+        // have moved, so renumber to keep the field meaning what `audit.rs` documents.
+        for (at, action) in audit.actions.iter_mut().enumerate() {
+            action.index = at;
+        }
         audit.commands.clear();
         audit.files_written.clear();
         audit.files_read.clear();
@@ -573,6 +582,32 @@ mod tests {
         assert_eq!(clock("2026-10-10T14:05:09Z").as_deref(), Some("14:05"));
         assert_eq!(clock("nonsense"), None);
         assert_eq!(clock("2026-10-10T1"), None);
+    }
+
+    #[test]
+    fn a_token_on_its_own_line_is_still_masked() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let mut audit = Audit {
+            actions: vec![Action {
+                index: 0,
+                at: None,
+                kind: ActionKind::Command,
+                tool: "Bash".into(),
+                detail: Some(format!("line one.\n{token}")),
+                risks: vec![Risk::Network],
+            }],
+            commands: Vec::new(),
+            files_written: Vec::new(),
+            files_read: Vec::new(),
+            urls: Vec::new(),
+            counts: Counts::default(),
+            turns: 0,
+            risky: Vec::new(),
+        };
+        sanitize_audit(&mut audit, false);
+        let detail = audit.actions[0].detail.as_deref().unwrap_or_default();
+        assert!(!detail.contains(token), "{detail}");
+        assert!(!detail.contains("ghp_"), "{detail}");
     }
 
     #[test]

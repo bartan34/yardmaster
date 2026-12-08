@@ -528,7 +528,12 @@ Agent policy (`policy.rs`, pure and unit-tested) runs before the core's own refu
 3. **Other live agent sessions are off limits.** At startup the server attributes its own
    process (`Discovery::self_owner`), which is the calling agent's session when launched by
    Claude Code, Codex, etc. A target owned by a different session that is still alive is
-   refused; the agent's own servers, ended sessions, and editor terminals are allowed.
+   refused; the agent's own servers and ended sessions are allowed, and so is anything an
+   editor terminal or a launcher only *looks* like an agent for (`Confidence::Agent` is
+   required to count as an owner, so a non-dev process behind such a hint is refused).
+   Liveness of `Some(false)` means the session is over, so its leftover is allowed;
+   `None` (no session pid, i.e. an env-only attribution whose agent is gone) is not
+   treated as dead, because a detached server would otherwise be stoppable by anyone.
    The core still refuses other users and system PIDs.
 4. **Only dev servers.** A process no agent started is stopped only when it is a dev
    server (`Category::Dev`: a project folder or a dev runtime). Anything else, such as a

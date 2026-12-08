@@ -1035,9 +1035,9 @@ Arguments:
   <NAME>  The server's name, as `yardmaster config --what mcp` shows it
 
 Options:
-      --from <FROM>  Copy this agent's entry when agents use the name for different servers [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+      --from <FROM>  Copy this agent's entry when agents use the name for different servers [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
       --json         Emit JSON instead of human-readable output
-      --to <TO>      Add it to these agents (comma-separated; default: every installed agent that does not have it) [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+      --to <TO>      Add it to these agents (comma-separated; default: every installed agent that does not have it) [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
       --yes          Actually make the changes; without this flag only a dry run is printed
   -h, --help         Print help
 ```
@@ -1065,7 +1065,7 @@ Options:
       --agent <AGENT>
           Only this agent's entries
           
-          [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+          [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
 
   -h, --help
           Print help (see a summary with '-h')
@@ -1087,7 +1087,7 @@ Options:
       --to <TO>
           Only these agents (comma-separated; default: every installed agent that is not connected)
           
-          [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+          [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
 
       --program <PROGRAM>
           The server binary agents should start: `yardmaster-mcp`, or the Yardmaster app binary (started with --mcp). Default: yardmaster-mcp on PATH
@@ -1112,7 +1112,7 @@ Options:
       --from <FROM>
           Only these agents (comma-separated; default: every agent that has it)
           
-          [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+          [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
 
       --json
           Emit JSON instead of human-readable output
@@ -1304,7 +1304,7 @@ Arguments:
 Options:
       --all      Every skill in ~/.agents/skills
       --json     Emit JSON instead of human-readable output
-      --to <TO>  Link into these agents (comma-separated; default: every agent that already has a skills folder) [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+      --to <TO>  Link into these agents (comma-separated; default: every agent that already has a skills folder) [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
       --yes      Actually make the links; without this flag only a dry run is printed
   -h, --help     Print help
 ```
@@ -1322,7 +1322,7 @@ Arguments:
 Options:
       --all          Every skill in ~/.agents/skills
       --json         Emit JSON instead of human-readable output
-      --from <FROM>  Remove the links from these agents (comma-separated; default: every agent that has a skills folder) [possible values: claude, codex, opencode, cursor, gemini, qwen, pi, kimi, antigravity]
+      --from <FROM>  Remove the links from these agents (comma-separated; default: every agent that has a skills folder) [possible values: claude, codex, gemini, opencode, cursor, antigravity, pi, qwen, kimi]
       --yes          Actually remove the links; without this flag only a dry run is printed
   -h, --help         Print help
 ```

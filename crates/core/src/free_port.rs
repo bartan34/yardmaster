@@ -406,10 +406,34 @@ pub(crate) mod test_support {
         static NEXT: AtomicU16 = AtomicU16::new(20_000);
         for _ in 0..40 {
             let start = NEXT.fetch_add(128, Ordering::SeqCst);
-            if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
-                return start;
+            // A port a sibling test probed a moment ago is briefly still bound on macOS,
+            // and probing `[::1]` too made that race show up more often, so a candidate is
+            // re-probed before it is given up on.
+            for _ in 0..5 {
+                if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
+                    return start;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
             }
         }
         panic!("no free block of ports below 25000");
+    }
+
+    /// A listener on a port of its own, retried: `probe` said the port was free, but the
+    /// kernel on macOS can still refuse the bind for a moment after a sibling test's
+    /// probe socket closed.
+    pub(crate) fn bind_listener() -> std::net::TcpListener {
+        let mut last = None;
+        for _ in 0..20 {
+            let port = free_block(1);
+            match std::net::TcpListener::bind(("127.0.0.1", port)) {
+                Ok(l) => return l,
+                Err(e) => {
+                    last = Some(e);
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        panic!("no bindable listener port: {last:?}");
     }
 }

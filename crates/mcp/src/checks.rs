@@ -22,7 +22,7 @@ use yardmaster_agents::hygiene::{Confidence, ScanLog, SecretGroup, SecretReport}
 use yardmaster_agents::usage::{ms_rfc3339, window_label};
 use yardmaster_agents::write::{plan_drift_fix, DiffLine, DiffTag, PlanKind, RuleChange};
 use yardmaster_agents::{AgentLimits, LeftoverReason, LiveScan, SearchResult, Session};
-use yardmaster_core::redact::strip_control;
+use yardmaster_core::redact::{control_to_space, strip_control};
 use yardmaster_core::Agent;
 
 use crate::{LimitsOutput, WindowOutput};
@@ -66,7 +66,9 @@ const TITLE_CHARS: usize = 120;
 
 /// Mask credentials (the hygiene scanner's shapes), drop control characters, and cut to `max` characters.
 fn clean(text: &str, max: usize) -> String {
-    let text = strip_control(&mask_secrets(&strip_control(text)));
+    // Control characters become spaces *before* masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    let text = strip_control(&mask_secrets(&control_to_space(text)));
     let text = text.trim();
     if text.chars().count() <= max {
         return text.to_owned();

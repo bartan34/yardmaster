@@ -10,12 +10,14 @@ use yardmaster_agents::export::ExportOptions;
 use yardmaster_agents::hygiene::mask_secrets;
 use yardmaster_agents::transcript::{self, Entry};
 use yardmaster_agents::{search as search_sessions, SearchOptions, Session, Snippet, Speaker};
-use yardmaster_core::redact::{redact_text, strip_control};
+use yardmaster_core::redact::{control_to_space, redact_text, strip_control};
 
 use super::{human_bytes, human_uptime, plural, reclaim::resolve_ids, truncate, ui, CliAgent};
 
 fn clean_secret(text: &str) -> String {
-    strip_control(&mask_secrets(&strip_control(text)))
+    // Control characters become spaces before masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    strip_control(&mask_secrets(&control_to_space(text)))
 }
 
 /// Snippet text is masked as one combined string so a search query that lands inside a
@@ -27,7 +29,14 @@ fn redact_snippet(s: &Snippet) -> Snippet {
     let before = clean_secret(&s.before);
     let matched = clean_secret(&s.matched);
     let after = clean_secret(&s.after);
-    if masked_full == format!("{before}{matched}{after}") {
+    // The split parts keep the match highlighted, so they are preferred. They are only
+    // used when they keep everything the joined string masked: when masking them apart
+    // differs from masking the join, a token spans a boundary (`"see line one.\nghp_…"`),
+    // and the joined string is the less leaky of the two.
+    let split = format!("{before}{matched}{after}");
+    let split_masks = split.matches("***").count();
+    let joined_masks = masked_full.matches("***").count();
+    if split == masked_full || split_masks >= joined_masks {
         Snippet {
             speaker: s.speaker,
             at: s.at.clone(),

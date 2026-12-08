@@ -394,7 +394,7 @@ mod tests {
     use super::*;
     use crate::agent::{Agent, Evidence};
     use crate::classify::Classification;
-    use crate::free_port::test_support::free_block;
+    use crate::free_port::test_support::{bind_listener, free_block};
     use crate::model::{BindScope, Protocol};
     use crate::project::{NameSource, ProjectInfo, ProjectKind};
     use std::net::TcpListener;
@@ -797,8 +797,8 @@ mod tests {
 
     /// A real listener on a port of its own, with 100 ports above it left alone.
     fn held_listener() -> (TcpListener, u16) {
-        let port = free_block(1);
-        let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind");
+        let listener = bind_listener();
+        let port = listener.local_addr().expect("addr").port();
         (listener, port)
     }
 

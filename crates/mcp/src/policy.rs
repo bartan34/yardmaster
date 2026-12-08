@@ -72,6 +72,8 @@ pub fn check(
     if let Some(matched) = kill::protected_match(target, extra_protected) {
         return Some(Refusal::Protected { matched });
     }
+    // Only a real agent attribution counts as an owner: an editor terminal or a launcher
+    // that merely looks like one must not unlock a non-dev process.
     let agent_owner = target
         .agent
         .as_ref()
@@ -84,6 +86,9 @@ pub fn check(
             process: target.process_name.clone(),
         });
     };
+    // An ended session stays stoppable, which is the point of leftovers. Liveness is
+    // `Some(false)` for a session known to be over; `None` (no pid, so every env-only
+    // attribution once the agent is gone) keeps main's behaviour: not known to be dead.
     if owner.session_alive == Some(false) {
         return None;
     }

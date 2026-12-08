@@ -37,6 +37,18 @@ pub fn strip_control(text: &str) -> String {
         .collect()
 }
 
+/// Turn ASCII control characters and C1 escapes into a space each, keeping the text on
+/// one line without gluing words together. Use this before scanning for credentials:
+/// [`strip_control`] deletes a newline, so `"note\nghp_…"` becomes `"noteghp_…"` and a
+/// detector that anchors on a word boundary no longer sees the token. Pass the result to
+/// [`strip_control`] once the masking is done.
+#[must_use]
+pub fn control_to_space(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 fn key_is_sensitive(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     SENSITIVE_KEY_PARTS.iter().any(|part| lower.contains(part))
@@ -294,5 +306,18 @@ mod tests {
     #[test]
     fn strips_control_characters() {
         assert_eq!(strip_control("evil\r\nname\x1b[31m"), "evilname[31m");
+    }
+
+    #[test]
+    fn control_to_space_keeps_the_text_on_one_line_without_gluing_it() {
+        assert_eq!(
+            control_to_space("note\nghp_abcdef\tend\u{9b}"),
+            "note ghp_abcdef end "
+        );
+        // Masking after this conversion sees the token that `strip_control` hid.
+        assert_ne!(
+            strip_control("note\nghp_x"),
+            control_to_space("note\nghp_x")
+        );
     }
 }

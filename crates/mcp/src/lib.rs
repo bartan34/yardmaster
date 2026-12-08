@@ -1679,8 +1679,10 @@ const NO_OWN_SESSION: &str = "No running agent session launched this MCP server;
 
 /// Mask credentials and strip control characters from text returned over MCP.
 fn clean_secret(text: &str) -> String {
-    let clean = yardmaster_core::redact::strip_control(text);
-    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&clean))
+    // Mask first, with control characters turned into spaces: `strip_control` deletes a
+    // newline, and `"note\nghp_…"` then reads as one word to the detector.
+    let spaced = yardmaster_core::redact::control_to_space(text);
+    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&spaced))
 }
 
 /// Mask credentials in a `/`-separated path or URL path segment by segment as well as as
@@ -1735,7 +1737,9 @@ fn audit_output(
                 at: a.at.clone(),
                 kind: a.kind.label().into(),
                 tool: a.tool.clone(),
-                target: a.detail.as_deref().map(clean_secret),
+                // Per segment as well as whole: a credential embedded in a written
+                // file name is masked in `files_written` and must be here too.
+                target: a.detail.as_deref().map(clean_path_segments),
                 risks: a.risks.iter().map(|r| r.label().into()).collect(),
             })
             .collect(),
@@ -2024,13 +2028,36 @@ fn transport_label(t: &yardmaster_agents::config::Transport) -> String {
         let no_query = url.split(['?', '#']).next().unwrap_or(url);
         let stripped = match no_query.split_once("://") {
             Some((scheme, rest)) => {
-                // Strip userinfo (`user:pass@`) only inside the authority component
-                // (before the first `/`), preserving `@` in URL paths.
-                let (authority, path) = match rest.find('/') {
-                    Some(i) => (&rest[..i], &rest[i..]),
-                    None => (rest, ""),
+                // Strip userinfo (`user:pass@`) when there is one. The delimiter is an
+                // `@` that does not sit at the edge of a path segment (`github.com/@org`
+                // has no userinfo), preferring one whose following segment looks like a
+                // host, because a base64 password may itself contain `/`
+                // (`user:pa/ss@host.example.com`). Falling back to the last valid `@`
+                // over-masks, which is the safe side here.
+                let candidates: Vec<usize> = rest
+                    .match_indices('@')
+                    .map(|(i, _)| i)
+                    .filter(|&i| {
+                        let next = rest.as_bytes().get(i + 1).copied();
+                        let prev = rest.as_bytes().get(i.wrapping_sub(1)).copied();
+                        next.is_some_and(|b| b != b'/') && prev.is_some_and(|b| b != b'/')
+                    })
+                    .collect();
+                let host_like = |from: usize| {
+                    let tail = &rest[from..];
+                    let segment = tail.split('/').next().unwrap_or(tail);
+                    segment.contains('.')
                 };
-                let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+                let delimiter = candidates
+                    .iter()
+                    .rev()
+                    .find(|&&at| host_like(at + 1))
+                    .or(candidates.last());
+                let tail = delimiter.map_or(rest, |&at| &rest[at + 1..]);
+                let (host, path) = match tail.find('/') {
+                    Some(i) => (&tail[..i], &tail[i..]),
+                    None => (tail, ""),
+                };
                 let masked_path = clean_path_segments(path);
                 format!("{scheme}://{host}{masked_path}")
             }
@@ -2703,6 +2730,22 @@ mod tests {
                 url: "https://user:p@ss@mcp.example.com/@org/pkg#frag".into(),
             }),
             "http https://mcp.example.com/@org/pkg"
+        );
+        // A base64 password with `/` in it must not reach the client, and a token on its
+        // own line must still be seen after control characters become spaces.
+        assert_eq!(
+            transport_label(&Transport::Http {
+                url: "https://user:pa/ss@host.example.com/mcp".into(),
+            }),
+            "http https://host.example.com/mcp"
+        );
+        assert_eq!(
+            clean_secret("line one.\nghp_abcdefghijklmnopqrstuvwxyz0123456789"),
+            "line one. ***"
+        );
+        assert_eq!(
+            clean_secret("note\nghp_abcdefghijklmnopqrstuvwxyz0123456789\nend"),
+            "note *** end"
         );
         let url_with_token = transport_label(&Transport::Http {
             url: format!("https://mcp.example.com/{token}"),
