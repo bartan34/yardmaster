@@ -1483,9 +1483,8 @@ fn restore_session(dir: &Path, session: &ArchivedSession) -> std::result::Result
     {
         return Err("the recorded folder is not a plain absolute path".into());
     }
-    if fs::symlink_metadata(&session.root).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err("the recorded folder is a symlink".into());
-    }
+    // The recorded folder itself may be a symlink (a dotfiles-managed `~/.claude`, which
+    // prune accepted); every component below it is checked for links and escapes.
     if session.kind == ItemKind::Worktree && !worktrees::looks_like_container(&session.root) {
         return Err("the recorded folder is not a worktree folder".into());
     }

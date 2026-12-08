@@ -192,8 +192,10 @@ fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Result<S
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = stdout.join();
-                let _ = stderr.join();
+                // Bounded: a program the helper started may still hold the pipes.
+                let grace = Instant::now() + Duration::from_millis(500);
+                let _ = crate::write::cli::join_by(stdout, grace);
+                let _ = crate::write::cli::join_by(stderr, grace);
                 return Err(FocusError::Command {
                     program: program.to_owned(),
                     message: "timed out".to_owned(),
@@ -202,8 +204,10 @@ fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Result<S
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = stdout.join();
-                let _ = stderr.join();
+                // Bounded: a program the helper started may still hold the pipes.
+                let grace = Instant::now() + Duration::from_millis(500);
+                let _ = crate::write::cli::join_by(stdout, grace);
+                let _ = crate::write::cli::join_by(stderr, grace);
                 return Err(FocusError::Command {
                     program: program.to_owned(),
                     message: e.to_string(),
@@ -211,8 +215,9 @@ fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Result<S
             }
         }
     };
-    let out = stdout.join().unwrap_or_default();
-    let err = stderr.join().unwrap_or_default();
+    let until = Instant::now() + Duration::from_secs(2);
+    let out = crate::write::cli::join_by(stdout, until).unwrap_or_default();
+    let err = crate::write::cli::join_by(stderr, until).unwrap_or_default();
     if status.success() {
         Ok(out)
     } else {

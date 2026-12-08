@@ -489,8 +489,10 @@ pub fn take_dashboard_tab(
 pub async fn list_sessions(app: AppHandle) -> Result<SessionsPayload, String> {
     blocking(move || {
         let started = Instant::now();
+        let generation = app.state::<SessionCache>().generation();
         let scan = yardmaster_agents::scan_all();
-        app.state::<SessionCache>().store(scan.sessions.clone());
+        app.state::<SessionCache>()
+            .store_from(generation, scan.sessions.clone());
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)

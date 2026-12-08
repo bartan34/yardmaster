@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -40,6 +41,9 @@ type EvictHook = Box<dyn Fn(&HashSet<String>) + Send + Sync>;
 pub struct SessionCache {
     sessions: Mutex<Option<Arc<Vec<Session>>>>,
     evict_hooks: Mutex<Vec<EvictHook>>,
+    /// Bumped by [`Self::invalidate`] (under the `sessions` lock), so a scan that started
+    /// before a prune or restore cannot put the deleted sessions back in the cache.
+    generation: AtomicU64,
 }
 
 impl SessionCache {
@@ -55,6 +59,22 @@ impl SessionCache {
     /// Replace the cached sessions and evict deleted keys from any registered derived
     /// caches.
     pub fn store(&self, sessions: Vec<Session>) {
+        self.publish(None, Arc::new(sessions));
+    }
+
+    /// The current generation; pass it to [`Self::store_from`] with a scan started after
+    /// reading it.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// [`Self::store`] a scan started at `generation`, unless the cache was invalidated
+    /// since (the scan may then hold sessions that were just moved away). True when stored.
+    pub fn store_from(&self, generation: u64, sessions: Vec<Session>) -> bool {
+        self.publish(Some(generation), Arc::new(sessions))
+    }
+
+    fn publish(&self, generation: Option<u64>, sessions: Arc<Vec<Session>>) -> bool {
         let live: Option<HashSet<String>> = {
             let hooks = self
                 .evict_hooks
@@ -62,7 +82,13 @@ impl SessionCache {
                 .unwrap_or_else(PoisonError::into_inner);
             (!hooks.is_empty()).then(|| sessions.iter().map(sessions::key).collect())
         };
-        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(sessions));
+        {
+            let mut slot = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+            if generation.is_some_and(|g| g != self.generation()) {
+                return false;
+            }
+            *slot = Some(sessions);
+        }
         if let Some(live) = live {
             let hooks = self
                 .evict_hooks
@@ -72,11 +98,14 @@ impl SessionCache {
                 hook(&live);
             }
         }
+        true
     }
 
     /// Drop the cached sessions so the next [`Self::get`] rescans from disk.
     pub fn invalidate(&self) {
-        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let mut slot = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        *slot = None;
+        self.generation.fetch_add(1, Ordering::SeqCst);
     }
 
     /// The cached sessions; scans once when nothing is cached yet (an empty machine stays
@@ -91,28 +120,18 @@ impl SessionCache {
         {
             return cached;
         }
-        let scanned = Arc::new(yardmaster_agents::scan_all().sessions);
-        // The scanned `Arc` is returned, not looked up again: an `invalidate()` between
-        // the store and a second lookup used to hand back an empty vector for a scan that
-        // had just found sessions.
-        let live: Option<HashSet<String>> = {
-            let hooks = self
-                .evict_hooks
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            (!hooks.is_empty()).then(|| scanned.iter().map(sessions::key).collect())
-        };
-        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&scanned));
-        if let Some(live) = live {
-            let hooks = self
-                .evict_hooks
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            for hook in hooks.iter() {
-                hook(&live);
+        // The scanned `Arc` is returned, not looked up again (an `invalidate()` right after
+        // the store would hand back an empty vector). A scan overtaken by an `invalidate()`
+        // is not cached and is taken again, a few times at most.
+        let mut attempts = 0;
+        loop {
+            let generation = self.generation();
+            let scanned = Arc::new(yardmaster_agents::scan_all().sessions);
+            attempts += 1;
+            if self.publish(Some(generation), Arc::clone(&scanned)) || attempts == 3 {
+                return scanned;
             }
         }
-        scanned
     }
 }
 
@@ -1078,5 +1097,23 @@ mod tests {
         // Invalidate clears the cached Arc.
         sessions.invalidate();
         assert!(sessions.sessions.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn session_cache_drops_a_scan_overtaken_by_invalidate() {
+        let sessions = SessionCache::default();
+        let before = sessions.generation();
+        let stale = vec![Session::new(
+            Agent::ClaudeCode,
+            "pruned".into(),
+            PathBuf::from("pruned"),
+        )];
+        // A prune lands while the scan runs: the scan's result is not cached.
+        sessions.invalidate();
+        assert!(!sessions.store_from(before, stale.clone()));
+        assert!(sessions.sessions.lock().unwrap().is_none());
+        // A scan started after the prune is.
+        assert!(sessions.store_from(sessions.generation(), stale));
+        assert!(sessions.sessions.lock().unwrap().is_some());
     }
 }

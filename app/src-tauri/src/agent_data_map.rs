@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -171,11 +172,16 @@ pub fn compute(home: Option<&Path>) -> AgentDataMapPayload {
 /// The last result, kept for the page. One at a time; a view that asks without
 /// `rescan` gets it at any age.
 static CACHE: Mutex<Option<Arc<AgentDataMapPayload>>> = Mutex::new(None);
+/// Bumped by [`invalidate`] under the cache lock, so a measurement that started before a
+/// clean cannot cache the sizes from before it.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Drop the cached map so the next [`cached`] or `agent_data_map` call measures fresh
 /// from disk.
 pub fn invalidate() {
-    *CACHE.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    let mut slot = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    *slot = None;
+    GENERATION.fetch_add(1, Ordering::SeqCst);
 }
 
 /// The cached payload, or a fresh one when `rescan` is set or nothing is cached.
@@ -186,9 +192,22 @@ pub fn cached(rescan: bool, home: Option<&Path>) -> Arc<AgentDataMapPayload> {
             return found;
         }
     }
-    let fresh = Arc::new(compute(home));
-    *CACHE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&fresh));
-    fresh
+    // A measurement overtaken by an `invalidate()` is not cached and is taken again, a
+    // few times at most.
+    let mut attempts = 0;
+    loop {
+        let generation = GENERATION.load(Ordering::SeqCst);
+        let fresh = Arc::new(compute(home));
+        attempts += 1;
+        let mut slot = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if GENERATION.load(Ordering::SeqCst) == generation {
+            *slot = Some(Arc::clone(&fresh));
+            return fresh;
+        }
+        if attempts == 3 {
+            return fresh;
+        }
+    }
 }
 
 /// What each agent keeps on disk, by category. Measuring runs off the UI thread; the

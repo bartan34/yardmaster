@@ -173,7 +173,7 @@ pub(crate) const OUTPUT_CUT: &str = "(output cut short: a program it started sti
 
 /// A drain thread's text, or `None` when it is still reading at `until` (the thread
 /// is left to end when the pipe closes).
-fn join_by(handle: std::thread::JoinHandle<String>, until: Instant) -> Option<String> {
+pub(crate) fn join_by(handle: std::thread::JoinHandle<String>, until: Instant) -> Option<String> {
     while !handle.is_finished() {
         if Instant::now() >= until {
             return None;
