@@ -187,10 +187,9 @@ fn load(skill: &Skill, install: &SkillInstall, home: Option<&Path>) -> SkillLoad
 fn read_capped(path: &Path) -> io::Result<(String, bool)> {
     // A symlinked `SKILL.md` is legitimate (GNU stow and dotfile managers link files
     // individually), so only the *shape* is checked, not the path: a link to a regular
-    // file is read, a link to a FIFO or a device is not (`File::open` follows links, so a
-    // post-open check cannot tell them apart).
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.file_type().is_file() && !meta.file_type().is_symlink() {
+    // file is read, a link to a FIFO or a device is not. The check follows the link and
+    // runs before `File::open`, because opening a FIFO blocks until a writer appears.
+    if !fs::metadata(path)?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "SKILL.md is not a regular file",
@@ -423,7 +422,14 @@ mod tests {
             let err = read_capped(&fifo).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
             assert!(!err.to_string().contains("symlink"), "{err}");
+            // A link to a FIFO is refused too, before `open` (which would block on it).
+            let parked = dir.join("parked-fifo");
+            fs::rename(&fifo, &parked).unwrap();
+            std::os::unix::fs::symlink(&parked, &fifo).unwrap();
+            let err = read_capped(&fifo).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
             fs::remove_file(&fifo).unwrap();
+            fs::remove_file(&parked).unwrap();
         }
 
         // Per-file links are legitimate (GNU stow, dotfile managers): a link to a regular

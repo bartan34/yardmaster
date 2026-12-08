@@ -116,9 +116,13 @@ pub(super) fn replace(
     };
     // The last check is the one immediately before the rename: a vendor edit made while
     // the backup was being written and synced (or between the checks) must not be
-    // overwritten. The backup made a moment ago is the same bytes, so it stays.
+    // overwritten. The backup this call made a moment ago is removed with it, so a
+    // refused write leaves nothing of its own behind.
     if !matches!(read_current(), Ok(now) if now.as_deref() == before) {
         let _ = fs::remove_file(&tmp);
+        if let Some(own) = &backup {
+            let _ = fs::remove_file(own);
+        }
         return step.applied(
             Outcome::Refused,
             format!("{label} changed while writing; nothing replaced"),

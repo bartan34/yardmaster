@@ -643,14 +643,16 @@ pub fn refresh(
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let next = LastTitle::Set(title.clone());
-        if *last == next {
+        // An older refresh must not touch the cache either, or a newer one that computed
+        // the same title as the cache would skip `set_title` and leave the older text up.
+        if !state.is_newest(ticket) || *last == next {
             false
         } else {
             *last = next;
             true
         }
     };
-    if title_changed && state.is_newest(ticket) {
+    if title_changed {
         let _ = tray.set_title(title);
     }
     let quota_text = shared
@@ -666,14 +668,14 @@ pub fn refresh(
             .last_tooltip
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if last.as_ref() == Some(&next_tooltip) {
+        if !state.is_newest(ticket) || last.as_ref() == Some(&next_tooltip) {
             false
         } else {
             *last = Some(next_tooltip.clone());
             true
         }
     };
-    if tooltip_changed && state.is_newest(ticket) {
+    if tooltip_changed {
         let _ = tray.set_tooltip(Some(next_tooltip));
     }
     let limits = crate::usage_view::without_hidden(

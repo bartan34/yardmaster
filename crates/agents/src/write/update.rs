@@ -1058,8 +1058,13 @@ fn verify_or_rollback(plan: &SkillUpdatePlan, dir: &Path, backup: &Path) -> supe
             ),
         ),
         Err(why) => {
-            let failed_copy =
-                crate::fsutil::unique_temp_path(dir, &format!("{}.yardmaster-failed", plan.name));
+            // Kept next to the backup, not in the skills folder, where an agent would load
+            // it as one more skill. Same volume: the backup got there by a rename.
+            let failed_copy = backup.parent().unwrap_or(dir).join(format!(
+                "{}-{}.unverified",
+                now_ms(),
+                plan.name
+            ));
             let rolled_back = fs::rename(target, &failed_copy).is_ok()
                 && move_skill_dir(backup, target).is_ok()
                 && verify(target, &plan.before).is_ok();

@@ -667,9 +667,13 @@ impl Guard {
             // Two different folders: the PID registry lives under Qwen's home
             // (`$QWEN_HOME`), its transcripts under the runtime root (`$QWEN_RUNTIME_DIR`,
             // which `roots.qwen` holds). Reading the registry from the runtime path made
-            // a live but idle Qwen session look prunable when the two differ.
-            .with_root(&Agent::QwenCode, paths::qwen_root())
-            .with_qwen_runtime(paths::qwen_runtime_root())
+            // a live but idle Qwen session look prunable when the two differ; the roots
+            // given (tests pass temporary ones) still decide where transcripts are.
+            .with_root(
+                &Agent::QwenCode,
+                paths::qwen_root().or_else(|| roots.qwen.clone()),
+            )
+            .with_qwen_runtime(roots.qwen.clone())
             .scan(None);
         let mut guard = Self::from_live(&live, now_ms());
         guard.roots = roots.clone();
