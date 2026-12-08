@@ -17,7 +17,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Read;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -329,11 +329,27 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .stderr(Stdio::null());
     yardmaster_core::no_console_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("cannot run git: {e}"))?;
+    // Drained, not merely capped: `take(MAX).read_to_end` stops reading at the cap, so a
+    // descendant of git holding the pipe would block it and make the join below
+    // unbounded, even after the timeout killed git.
     let stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(out) = stdout {
-            let _ = out.take(MAX_GIT_OUTPUT).read_to_end(&mut bytes);
+        if let Some(mut out) = stdout {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match std::io::Read::read(&mut out, &mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let room = usize::try_from(MAX_GIT_OUTPUT)
+                            .unwrap_or(usize::MAX)
+                            .saturating_sub(bytes.len());
+                        if room > 0 {
+                            bytes.extend_from_slice(&chunk[..n.min(room)]);
+                        }
+                    }
+                }
+            }
         }
         String::from_utf8_lossy(&bytes).into_owned()
     });

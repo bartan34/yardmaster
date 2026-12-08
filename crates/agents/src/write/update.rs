@@ -1015,7 +1015,7 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
         let _ = fs::remove_dir_all(&partial);
         return refused;
     }
-    if let Err(e) = move_skill_dir(target, &backup, &plan.before) {
+    if let Err(e) = move_skill_dir(target, &backup) {
         let _ = fs::remove_dir_all(&partial);
         return step.applied(
             Outcome::Failed,
@@ -1026,7 +1026,7 @@ fn update(plan: &SkillUpdatePlan, data: &Path) -> super::Applied {
         );
     }
     if let Err(e) = fs::rename(&partial, target) {
-        let restored = move_skill_dir(&backup, target, &plan.before).is_ok();
+        let restored = move_skill_dir(&backup, target).is_ok();
         let _ = fs::remove_dir_all(&partial);
         return step.applied(
             Outcome::Failed,
@@ -1061,15 +1061,18 @@ fn verify_or_rollback(plan: &SkillUpdatePlan, dir: &Path, backup: &Path) -> supe
             let failed_copy =
                 crate::fsutil::unique_temp_path(dir, &format!("{}.yardmaster-failed", plan.name));
             let rolled_back = fs::rename(target, &failed_copy).is_ok()
-                && move_skill_dir(backup, target, &plan.before).is_ok()
+                && move_skill_dir(backup, target).is_ok()
                 && verify(target, &plan.before).is_ok();
             if rolled_back {
-                let _ = fs::remove_dir_all(&failed_copy);
+                // The unverified copy stays: someone else may have edited it, and nothing
+                // a user or a tool made is ever hard-deleted here.
                 step.applied(
                     Outcome::Failed,
                     format!(
-                        "written to {} but not verified: {why}; restored the previous version",
-                        target.display()
+                        "written to {} but not verified: {why}; restored the previous version, \
+                         the unverified copy is at {}",
+                        target.display(),
+                        failed_copy.display()
                     ),
                 )
             } else {
@@ -1089,25 +1092,22 @@ fn verify_or_rollback(plan: &SkillUpdatePlan, dir: &Path, backup: &Path) -> supe
     }
 }
 
-/// Move a plain skill folder to `dst`, falling back to a verified copy-then-remove
-/// when `src` and `dst` live on different filesystems (`EXDEV`).
-fn move_skill_dir(src: &Path, dst: &Path, expected: &[Content]) -> std::result::Result<(), String> {
+/// Move a plain skill folder to `dst` with a rename, and only a rename.
+///
+/// A cross-device move is refused rather than emulated: the destination would have to be
+/// rebuilt from the `expected` snapshot, which skips `.git` and empty folders and keeps
+/// only the exec bit, and `src` would then have to be deleted — a user's folder hard
+/// deleted, which violates the deletion invariant. The caller reports the error and
+/// leaves both folders where they are.
+fn move_skill_dir(src: &Path, dst: &Path) -> std::result::Result<(), String> {
     match fs::rename(src, dst) {
         Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
-            fs::create_dir(dst).map_err(|err| format!("cannot create {}: {err}", dst.display()))?;
-            if let Err(why) = write_all(dst, expected).and_then(|()| verify(dst, expected)) {
-                let _ = fs::remove_dir_all(dst);
-                return Err(why);
-            }
-            fs::remove_dir_all(src).map_err(|err| {
-                format!(
-                    "copied to {}, but cannot remove {}: {err}",
-                    dst.display(),
-                    src.display()
-                )
-            })
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => Err(format!(
+            "cannot move {} to {}: they are on different volumes. Move the folder yourself \
+             (`mv`), or install the skill in a folder on the same volume",
+            src.display(),
+            dst.display()
+        )),
         Err(e) => Err(e.to_string()),
     }
 }

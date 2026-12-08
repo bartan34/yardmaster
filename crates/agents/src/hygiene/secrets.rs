@@ -43,6 +43,9 @@ const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_DEPTH: usize = 4;
 /// Hits kept per line (a dump of an environment can hold hundreds).
 const MAX_HITS_PER_LINE: usize = 8;
+/// How many of a line's hits its mask is built from; beyond that the first ones are used,
+/// so the mask is computed once per line, not once per hit.
+const PREVIEW_SPANS: usize = 64;
 /// Hits kept per file.
 const MAX_HITS_PER_FILE: usize = 2_000;
 /// Upper bound on worker threads.
@@ -566,15 +569,61 @@ fn classify_line(line: &str) -> Where {
     Where::Other
 }
 
-/// Every hit on one line.
+#[cfg(test)]
+mod timing {
+    use super::*;
+
+    #[test]
+    fn a_line_of_many_key_blocks_stays_fast() {
+        // 480 KB of back-to-back key blocks, one line: this took 6.7 s before the cap
+        // and the single masking pass.
+        let block = "-----BEGIN RSA PRIVATE KEY-----\nMIIEabcdef\n-----END RSA PRIVATE KEY-----";
+        let line = block.repeat(40_000 / block.len());
+        let started = std::time::Instant::now();
+        let location = Location {
+            file: std::path::PathBuf::from("line.txt"),
+            line: 1,
+            session: None,
+            r#where: Where::Other,
+        };
+        let mut out = Vec::new();
+        scan_line(&line, &location, &mut out);
+        let took = started.elapsed();
+        assert!(out.len() <= MAX_HITS_PER_LINE, "{} hits", out.len());
+        assert!(took.as_secs_f64() < 1.0, "took {took:?}");
+    }
+}
+
+/// Every hit on one line: at most [`MAX_HITS_PER_LINE`] of them, and the masked line is
+/// built once for all of them.
+///
+/// A line of repeated private-key blocks used to emit one hit per block and sort every
+/// span again for each hit, which is quadratic: a single 480 KB transcript line took
+/// several seconds. Transcript lines are tool output with no length cap, so the cap and
+/// the single masking pass both matter.
 fn scan_line(text: &str, location: &Location, out: &mut Vec<RawHit>) {
     let start = out.len();
     scan_private_key(text, location, out);
-    scan_words(text, location, Some(MAX_HITS_PER_LINE), out);
-    let spans: Vec<(usize, usize)> = out[start..].iter().map(|h| h.span).collect();
+    // `scan_words` counts its own hits; the keys found above count against the same cap.
+    let left = MAX_HITS_PER_LINE.saturating_sub(out.len() - start);
+    if left == 0 {
+        out.truncate(start + MAX_HITS_PER_LINE);
+        return;
+    }
+    scan_words(text, location, Some(left), out);
+    let spans = spans_for_selection(out, start);
     for hit in &mut out[start..] {
         hit.hit.preview = preview(text, hit.span, &spans);
     }
+}
+
+/// The spans of the first [`PREVIEW_SPANS`] hits on this line, merged and sorted once.
+fn spans_for_selection(out: &[RawHit], start: usize) -> Vec<(usize, usize)> {
+    let end = (start + PREVIEW_SPANS).min(out.len());
+    let mut spans: Vec<(usize, usize)> = out[start..end].iter().map(|h| h.span).collect();
+    spans.sort_unstable();
+    spans.dedup();
+    spans
 }
 
 /// Every `-----BEGIN … PRIVATE KEY-----` block on one line (its first 64 body
@@ -1215,7 +1264,9 @@ fn preview(line: &str, own: (usize, usize), spans: &[(usize, usize)]) -> String 
         .iter()
         .map(|&(s, e)| (floor_char(line, s), floor_char(line, e.max(s))))
         .collect();
-    spans.sort_unstable();
+    if !spans.is_sorted() {
+        spans.sort_unstable();
+    }
     let mut merged: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
     for (s, e) in spans {
         if let Some(last) = merged.last_mut() {

@@ -831,8 +831,10 @@ fn is_temp(normalized: &str) -> bool {
 pub fn outside_project(path: &str, cwd: Option<&str>) -> bool {
     let raw = path.trim().trim_matches(['"', '\'']);
     let norm = normalize(raw);
-    if !is_absolute(raw) {
-        return norm == ".." || norm.starts_with("../");
+    // A relative path is left to the caller's working folder: without one it says nothing,
+    // and flagging it made every `cd ..` a risk. Same as main; absolute paths below.
+    if !is_absolute(norm.as_str()) {
+        return false;
     }
     // The agent's own folders (memory, session files, skills) are where it is meant
     // to write; they are not a surprise.
@@ -1200,12 +1202,9 @@ mod tests {
     }
 
     #[test]
-    fn outside_project_catches_dotdot_traversal() {
+    fn outside_project_catches_absolute_dotdot_traversal_and_leaves_relative_alone() {
         let cwd = Some("/Users/me/app");
         for yes in [
-            "../../../etc/passwd",
-            "..",
-            "src/../../etc/passwd",
             "/Users/me/app/../etc/passwd",
             "/Users/me/app/sub/../../other/file.rs",
         ] {
@@ -1216,9 +1215,15 @@ mod tests {
             "./src/./main.rs",
             "/Users/me/app/./src/../Cargo.toml",
             "..notdotdot/file",
+            // Relative paths are the caller's working folder's business: flagging them
+            // made every `cd ..` a risk, and `../app/src` inside `/x/app` a false one.
+            "..",
+            "../../../etc/passwd",
+            "src/../../etc/passwd",
         ] {
             assert!(!outside_project(no, cwd), "{no}");
         }
+        assert!(!outside_project("../../../etc/passwd", None));
     }
 
     #[test]

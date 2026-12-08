@@ -32,6 +32,8 @@ use super::{Applied, PlanKind, Planned, WriteReport};
 use crate::config::Inventory;
 use crate::error::{Error, Result};
 
+/// What `mask_secrets` puts in place of a credential.
+const MASK: &str = "***";
 /// The largest settings file Yardmaster edits.
 const MAX_BYTES: u64 = 1024 * 1024;
 /// The most rules one Claude Code list may hold after an edit.
@@ -113,6 +115,18 @@ pub fn plan_permission_edit(inv: &Inventory, edit: &PermissionEdit) -> Result<Pe
     let values = checked_values(format, &edit.setting, &edit.values)
         .map_err(|why| settings_err(&edit.path, &why))?;
     let before = read_plain(&edit.path)?;
+    // The editor's lists come from the inventory, which masks credentials, so a rule the
+    // user never touched can come back as `Bearer ***`. Writing that would put the mask
+    // into the user's file, so a list holding one is refused with the file named: the
+    // value itself is never carried to a client, by design.
+    if let Some(masked) = edit.values.iter().find(|v| v.contains(MASK)) {
+        return Ok(
+            build(edit, values, before.clone(), before, None).refuse(&format!(
+                "a rule on this list holds a masked credential ({masked}); edit that rule in the \
+             file itself, where the value is readable"
+            )),
+        );
+    }
     let Ok(text) = std::str::from_utf8(&before) else {
         return Ok(
             build(edit, values, before.clone(), before, None).refuse("the file is not UTF-8")
@@ -807,6 +821,43 @@ mod tests {
     fn json_after(text: &str, setting: &str, values: &[&str]) -> Edit {
         let values: Vec<String> = values.iter().map(|v| (*v).to_owned()).collect();
         plan_json(text, setting, &values)
+    }
+
+    #[test]
+    fn a_masked_rule_is_refused_instead_of_written_back() {
+        let dir = tmp("masked");
+        let path = dir.join("settings.json");
+        let text = "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(curl -H Authorization: Bearer ***)\"\n    ]\n  }\n}\n";
+        fs::write(&path, text).unwrap();
+        let inv = inv_with(Agent::ClaudeCode, &path);
+        let plan = plan_permission_edit(
+            &inv,
+            &edit(
+                Agent::ClaudeCode,
+                &path,
+                "permissions.allow",
+                &["Bash(curl -H Authorization: Bearer ***)", "Read"],
+            ),
+        )
+        .expect("a plan");
+        assert!(!plan.writes(), "a masked rule must never be written back");
+        let refused = format!("{:?}", plan.step);
+        assert!(refused.contains("masked credential"), "{refused}");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text,
+            "the file is untouched"
+        );
+
+        // Dropping the masked rule and writing a clean one is allowed: nothing masked is
+        // written, and the file the user edits by hand is the one that held it.
+        let plan = plan_permission_edit(
+            &inv,
+            &edit(Agent::ClaudeCode, &path, "permissions.allow", &["Read"]),
+        )
+        .expect("a plan");
+        assert!(plan.writes(), "{plan:?}");
+        assert!(!String::from_utf8_lossy(&plan.after).contains("***"));
     }
 
     #[test]

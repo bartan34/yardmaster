@@ -101,15 +101,6 @@ pub(super) fn replace(
             format!("cannot write {}: {e}", tmp.display()),
         );
     }
-    // Checked again right before backing up and renaming, so a concurrent change is
-    // never lost and a refused write leaves no orphan backup.
-    if !matches!(read_current(), Ok(now) if now.as_deref() == before) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Refused,
-            format!("{label} changed while writing; nothing replaced"),
-        );
-    }
     let backup = match before {
         Some(bytes) => match back_up(path, bytes, backups) {
             Ok(backup) => Some(backup),
@@ -123,6 +114,16 @@ pub(super) fn replace(
         },
         None => None,
     };
+    // The last check is the one immediately before the rename: a vendor edit made while
+    // the backup was being written and synced (or between the checks) must not be
+    // overwritten. The backup made a moment ago is the same bytes, so it stays.
+    if !matches!(read_current(), Ok(now) if now.as_deref() == before) {
+        let _ = fs::remove_file(&tmp);
+        return step.applied(
+            Outcome::Refused,
+            format!("{label} changed while writing; nothing replaced"),
+        );
+    }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return step.applied(Outcome::Failed, format!("cannot replace the file: {e}"));

@@ -209,13 +209,28 @@ fn spawn_error(name: &str, program: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Read a pipe (capped at [`MAX_CAPTURE_BYTES`]) on its own thread, so a chatty
-/// child never blocks on a full pipe or exhausts memory while we wait for it.
+/// Read a pipe on its own thread, so a chatty child never blocks on a full pipe or
+/// exhausts memory while we wait for it. The first [`MAX_CAPTURE_BYTES`] are kept and the
+/// rest is read and thrown away: `take(...).read_to_end` stops *reading* at the cap, which
+/// leaves the child blocked on a full pipe and joins forever.
 pub(crate) fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(pipe) = pipe {
-            let _ = pipe.take(MAX_CAPTURE_BYTES).read_to_end(&mut bytes);
+        if let Some(mut pipe) = pipe {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let room = usize::try_from(MAX_CAPTURE_BYTES)
+                            .unwrap_or(usize::MAX)
+                            .saturating_sub(bytes.len());
+                        if room > 0 {
+                            bytes.extend_from_slice(&chunk[..n.min(room)]);
+                        }
+                    }
+                }
+            }
         }
         String::from_utf8_lossy(&bytes).into_owned()
     })
