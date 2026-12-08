@@ -7,10 +7,15 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::app_icon;
+
+/// How long [`available`] reuses its detected openers and icons.
+const AVAILABLE_TTL: Duration = Duration::from_secs(60);
 
 /// One installed app that can open a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -170,9 +175,26 @@ const CANDIDATES: &[Candidate] = &[
     },
 ];
 
-/// Installed openers, editors first, in a stable preferred order.
+/// Installed openers, editors first, in a stable preferred order. Cached for
+/// [`AVAILABLE_TTL`] so repeated context-menu opens do not rescan `/Applications`,
+/// `PATH`, and `.icns` bundles on every click.
 #[must_use]
 pub fn available() -> Vec<Opener> {
+    static CACHE: Mutex<Option<(Instant, Vec<Opener>)>> = Mutex::new(None);
+    {
+        let guard = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, list)) = guard.as_ref() {
+            if at.elapsed() < AVAILABLE_TTL {
+                return list.clone();
+            }
+        }
+    }
+    let found = scan_available();
+    *CACHE.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), found.clone()));
+    found
+}
+
+fn scan_available() -> Vec<Opener> {
     let path_dirs = path_dirs();
     CANDIDATES
         .iter()
@@ -267,12 +289,20 @@ fn binary_command(candidate: &Candidate, bin: &str, program: &Path, dir: &Path) 
 }
 
 fn spawn(cmd: &mut Command) -> Result<(), String> {
-    cmd.stdin(Stdio::null())
+    let mut child = cmd
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map(drop)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Reap the launcher on exit so short-lived processes (`open -a` on macOS, etc.) do
+    // not linger as `<defunct>` zombies until Yardmaster exits.
+    let _ = std::thread::Builder::new()
+        .name("yardmaster-opener-reap".into())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+    Ok(())
 }
 
 fn is_installed(c: &Candidate, path_dirs: &[PathBuf]) -> bool {

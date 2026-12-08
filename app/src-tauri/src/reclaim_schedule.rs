@@ -40,14 +40,14 @@
 //! Every scan the app makes also records its day's point ([`record_history`]).
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use yardmaster_core::config::{AppSettings, AutoClean, ReclaimScan};
 use yardmaster_space::history::{History, Point};
 use yardmaster_space::{
@@ -151,13 +151,27 @@ pub struct AutoState {
 /// Auto batches remembered.
 const MAX_BATCHES: usize = 50;
 
-/// The schedule state in `state`; empty when the file is missing or unreadable.
-#[must_use]
-pub fn load_state(state: &Path) -> AutoState {
+/// Serialises reads and writes of `auto-armed.json` so `auto_clean_include` and
+/// `auto_tick` never race or lose updates.
+static STATE_LOCK: Mutex<()> = Mutex::new(());
+
+fn load_state_unlocked(state: &Path) -> AutoState {
     fs::read_to_string(state.join(ARMED_FILE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
+}
+
+fn save_state_unlocked(state: &Path, auto: &AutoState) -> io::Result<()> {
+    let text = serde_json::to_string(auto).map_err(io::Error::other)?;
+    crate::util::write_atomic_private(&state.join(ARMED_FILE), text.as_bytes())
+}
+
+/// The schedule state in `state`; empty when the file is missing or unreadable.
+#[must_use]
+pub fn load_state(state: &Path) -> AutoState {
+    let _guard = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    load_state_unlocked(state)
 }
 
 /// The schedule state from the default location.
@@ -166,14 +180,10 @@ pub fn current_state() -> AutoState {
     state_dir().map(|s| load_state(&s)).unwrap_or_default()
 }
 
+#[cfg(test)]
 fn save_state(state: &Path, auto: &AutoState) -> io::Result<()> {
-    fs::create_dir_all(state)?;
-    let text = serde_json::to_string(auto).map_err(io::Error::other)?;
-    let tmp = state.join(format!(".{ARMED_FILE}.{}.tmp", std::process::id()));
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, state.join(ARMED_FILE)).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+    let _guard = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    save_state_unlocked(state, auto)
 }
 
 /// Write `auto` when it differs from `saved` (what this tick loaded), then remember it as
@@ -183,11 +193,12 @@ fn persist(state: &Path, saved: &mut AutoState, auto: &AutoState) {
     if auto == saved {
         return;
     }
-    let on_disk = load_state(state);
+    let _guard = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let on_disk = load_state_unlocked(state);
     let mut out = auto.clone();
     out.skipped
         .retain(|t| on_disk.skipped.contains(t) || !saved.skipped.contains(t));
-    if let Err(e) = save_state(state, &out) {
+    if let Err(e) = save_state_unlocked(state, &out) {
         eprintln!("yardmaster: auto clean state: {e}");
         return;
     }
@@ -239,13 +250,14 @@ fn back_off(auto: &mut AutoState, batches: &[yardmaster_space::TrashBatch]) -> b
 ///
 /// Returns a message when the state cannot be written.
 pub fn include_again_in(state: &Path, id: &str) -> Result<bool, String> {
-    let mut auto = load_state(state);
+    let _guard = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut auto = load_state_unlocked(state);
     let before = auto.skipped.len();
     auto.skipped.retain(|t| t != id);
     if auto.skipped.len() == before {
         return Ok(false);
     }
-    save_state(state, &auto).map_err(|e| e.to_string())?;
+    save_state_unlocked(state, &auto).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -255,10 +267,12 @@ pub fn include_again_in(state: &Path, id: &str) -> Result<bool, String> {
 ///
 /// Returns a message when no state folder is known or it cannot be written.
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value)] // Tauri hands a command its arguments by value.
-pub fn auto_clean_include(id: String) -> Result<(), String> {
-    let state = state_dir().ok_or_else(|| "No data folder is known.".to_owned())?;
-    include_again_in(&state, &id).map(|_| ())
+pub async fn auto_clean_include(id: String) -> Result<(), String> {
+    crate::util::blocking(move || {
+        let state = state_dir().ok_or_else(|| "No data folder is known.".to_owned())?;
+        include_again_in(&state, &id).map(|_| ())
+    })
+    .await
 }
 
 /// The preview of the plan's `items`, per target biggest first.
@@ -302,16 +316,8 @@ pub fn last_run() -> Option<AutoRun> {
 }
 
 fn save_last(state: &Path, run: &AutoRun) -> io::Result<()> {
-    fs::create_dir_all(state)?;
     let text = serde_json::to_string(run).map_err(io::Error::other)?;
-    let tmp = state.join(format!(".{AUTO_FILE}.{}.tmp", std::process::id()));
-    let mut file = fs::File::create(&tmp)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&tmp, state.join(AUTO_FILE)).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+    crate::util::write_atomic_private(&state.join(AUTO_FILE), text.as_bytes())
 }
 
 /// The local day of `ms`, `YYYY-MM-DD`.
@@ -535,6 +541,10 @@ fn auto_tick(
             persist(state, &mut before, &auto);
             if run.moved > 0 {
                 cache.patch(&moved, yardmaster_space::disk::disk_for(&env.home).as_ref());
+                if let Some(sessions) = app.try_state::<crate::history::SessionCache>() {
+                    sessions.invalidate();
+                }
+                crate::agent_data_map::invalidate();
                 poller::notify(app, &auto_notice(&run));
                 if let Err(e) = app.emit(EVENT_CHANGED, ()) {
                     eprintln!("yardmaster: emit {EVENT_CHANGED} failed: {e}");

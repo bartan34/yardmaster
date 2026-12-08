@@ -6,12 +6,12 @@
 //! redacted here, before they reach the WebView. Exports are written to the Downloads
 //! folder with a fresh name: an existing file is never overwritten.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -29,30 +29,90 @@ use yardmaster_agents::{SearchOptions, Session, Snippet, Speaker};
 use yardmaster_core::redact::{redact_text, strip_control};
 use yardmaster_core::Agent;
 
-use crate::sessions::{self, project_label, size_label, tilde};
+use crate::sessions::{self, agent_slug, project_label, size_label, tilde};
+use crate::util::{blocking, SessionDerivedCache};
 use crate::view::human_age;
+
+type EvictHook = Box<dyn Fn(&HashSet<String>) + Send + Sync>;
 
 /// Sessions from the latest scan, shared by search and export.
 #[derive(Default)]
-pub struct SessionCache(Mutex<Arc<Vec<Session>>>);
+pub struct SessionCache {
+    sessions: Mutex<Option<Arc<Vec<Session>>>>,
+    evict_hooks: Mutex<Vec<EvictHook>>,
+}
 
 impl SessionCache {
-    /// Replace the cached sessions.
+    /// Register a hook run with the live session keys whenever [`Self::store`] updates the
+    /// cache, so derived caches evict deleted sessions.
+    pub fn on_store(&self, hook: impl Fn(&HashSet<String>) + Send + Sync + 'static) {
+        self.evict_hooks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Box::new(hook));
+    }
+
+    /// Replace the cached sessions and evict deleted keys from any registered derived
+    /// caches.
     pub fn store(&self, sessions: Vec<Session>) {
-        if let Ok(mut guard) = self.0.lock() {
-            *guard = Arc::new(sessions);
+        let live: Option<HashSet<String>> = {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            (!hooks.is_empty()).then(|| sessions.iter().map(sessions::key).collect())
+        };
+        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(sessions));
+        if let Some(live) = live {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for hook in hooks.iter() {
+                hook(&live);
+            }
         }
     }
 
-    /// The cached sessions; scans once when nothing is cached yet.
+    /// Drop the cached sessions so the next [`Self::get`] rescans from disk.
+    pub fn invalidate(&self) {
+        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// The cached sessions; scans once when nothing is cached yet (an empty machine stays
+    /// cached as `Some([])` rather than rescanning on every call).
     pub fn get(&self) -> Arc<Vec<Session>> {
-        let cached = self.0.lock().map(|g| Arc::clone(&g)).unwrap_or_default();
-        if !cached.is_empty() {
+        if let Some(cached) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(Arc::clone)
+        {
             return cached;
         }
-        let sessions = yardmaster_agents::scan_all().sessions;
-        self.store(sessions.clone());
-        Arc::new(sessions)
+        let scanned = Arc::new(yardmaster_agents::scan_all().sessions);
+        // The scanned `Arc` is returned, not looked up again: an `invalidate()` between
+        // the store and a second lookup used to hand back an empty vector for a scan that
+        // had just found sessions.
+        let live: Option<HashSet<String>> = {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            (!hooks.is_empty()).then(|| scanned.iter().map(sessions::key).collect())
+        };
+        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&scanned));
+        if let Some(live) = live {
+            let hooks = self
+                .evict_hooks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for hook in hooks.iter() {
+                hook(&live);
+            }
+        }
+        scanned
     }
 }
 
@@ -429,62 +489,7 @@ pub struct FileRowView {
 }
 
 /// Per-session activity, keyed by row key; reused while the session's file is unchanged.
-#[derive(Default)]
-pub struct ActivityCache(Mutex<HashMap<String, CachedActivity>>);
-
-struct CachedActivity {
-    modified_ms: Option<u64>,
-    bytes: u64,
-    activity: Arc<SessionActivity>,
-}
-
-impl ActivityCache {
-    /// Activity of `indices` (into `sessions`): from the cache when the session is
-    /// unchanged, else read (in parallel) and stored. Unreadable sessions are counted.
-    fn read(
-        &self,
-        sessions: &[Session],
-        indices: &[usize],
-    ) -> (Vec<(usize, Arc<SessionActivity>)>, usize) {
-        let mut out = Vec::with_capacity(indices.len());
-        let mut missing = Vec::new();
-        if let Ok(cache) = self.0.lock() {
-            for &i in indices {
-                let s = &sessions[i];
-                match cache.get(&sessions::key(s)) {
-                    Some(c) if c.modified_ms == s.modified_ms && c.bytes == s.bytes => {
-                        out.push((i, Arc::clone(&c.activity)));
-                    }
-                    _ => missing.push(i),
-                }
-            }
-        } else {
-            missing.extend_from_slice(indices);
-        }
-        let mut unreadable = 0;
-        let fresh = read_many(sessions, &missing);
-        if let Ok(mut cache) = self.0.lock() {
-            for (i, activity) in fresh {
-                let Some(activity) = activity else {
-                    unreadable += 1;
-                    continue;
-                };
-                let s = &sessions[i];
-                let activity = Arc::new(activity);
-                cache.insert(
-                    sessions::key(s),
-                    CachedActivity {
-                        modified_ms: s.modified_ms,
-                        bytes: s.bytes,
-                        activity: Arc::clone(&activity),
-                    },
-                );
-                out.push((i, activity));
-            }
-        }
-        (out, unreadable)
-    }
-}
+pub type ActivityCache = SessionDerivedCache<SessionActivity>;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -522,10 +527,7 @@ fn age_label(at_ms: Option<u64>, now_ms: u64) -> String {
 
 fn agent_facet(agent: &Agent) -> Facet {
     Facet {
-        value: serde_json::to_value(agent)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| agent.label()),
+        value: agent_slug(agent),
         label: agent.label(),
         detail: None,
     }
@@ -688,7 +690,7 @@ pub fn commands_payload(
     let home = yardmaster_agents::paths::home();
     let mut options = activity_options(request, now);
     let picked = select(sessions, &options);
-    let (read, unreadable) = cache.read(sessions, &picked);
+    let (read, unreadable) = cache.read(sessions, &picked, read_many);
     let refs: Vec<(usize, &SessionActivity)> = read.iter().map(|(i, a)| (*i, a.as_ref())).collect();
     options.limit = MAX_ROWS;
     let report = command_report(sessions, &refs, &options);
@@ -759,7 +761,7 @@ pub fn files_payload(
     let mut options = activity_options(request, now);
     options.risky_only = false;
     let picked = select(sessions, &options);
-    let (read, unreadable) = cache.read(sessions, &picked);
+    let (read, unreadable) = cache.read(sessions, &picked, read_many);
     let refs: Vec<(usize, &SessionActivity)> = read.iter().map(|(i, a)| (*i, a.as_ref())).collect();
     options.limit = MAX_FILES_PER_PROJECT;
     let report = file_report(sessions, &refs, &options);
@@ -904,12 +906,15 @@ pub async fn list_prompts(
     app: AppHandle,
     request: ActivityRequest,
 ) -> Result<PromptsPayload, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking(move || {
         let sessions = app.state::<SessionCache>().get();
-        prompts_payload(&sessions, &request, &PromptRoots::from_env())
+        Ok(prompts_payload(
+            &sessions,
+            &request,
+            &PromptRoots::from_env(),
+        ))
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 /// Shell commands agents ran, newest first, with risk flags.
@@ -922,12 +927,15 @@ pub async fn list_commands(
     app: AppHandle,
     request: ActivityRequest,
 ) -> Result<CommandsPayload, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking(move || {
         let sessions = app.state::<SessionCache>().get();
-        commands_payload(&sessions, &request, &app.state::<ActivityCache>())
+        Ok(commands_payload(
+            &sessions,
+            &request,
+            &app.state::<ActivityCache>(),
+        ))
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 /// Files agents wrote or edited, per project.
@@ -937,12 +945,15 @@ pub async fn list_commands(
 /// Returns a message when the task fails to run.
 #[tauri::command]
 pub async fn list_files(app: AppHandle, request: ActivityRequest) -> Result<FilesPayload, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking(move || {
         let sessions = app.state::<SessionCache>().get();
-        files_payload(&sessions, &request, &app.state::<ActivityCache>())
+        Ok(files_payload(
+            &sessions,
+            &request,
+            &app.state::<ActivityCache>(),
+        ))
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1036,5 +1047,36 @@ mod tests {
         assert_eq!(first.file_name().unwrap(), "codex-abcd1234.md");
         assert_eq!(second.file_name().unwrap(), "codex-abcd1234-2.md");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn session_cache_caches_empty_list_invalidates_and_evicts_derived_keys() {
+        let sessions = SessionCache::default();
+        let derived = SessionDerivedCache::<u32>::default();
+        let derived_hook = derived.clone();
+        sessions.on_store(move |live| derived_hook.retain_keys(live));
+
+        // Storing an empty list caches `Some([])` rather than looking empty/uncached.
+        sessions.store(Vec::new());
+        let empty = sessions.get();
+        assert!(empty.is_empty());
+        assert!(Arc::ptr_eq(&empty, &sessions.get()));
+
+        let s1 = Session::new(Agent::Codex, "keep".into(), PathBuf::from("keep"));
+        let s2 = Session::new(Agent::ClaudeCode, "gone".into(), PathBuf::from("gone"));
+        let both = vec![s1.clone(), s2];
+        sessions.store(both.clone());
+        let _ = derived.read(&both, &[0, 1], |_, idxs| {
+            idxs.iter().map(|&i| (i, Some(1))).collect()
+        });
+        assert_eq!(derived.len(), 2);
+
+        // Next store drops s2: derived cache evicts it.
+        sessions.store(vec![s1]);
+        assert_eq!(derived.len(), 1);
+
+        // Invalidate clears the cached Arc.
+        sessions.invalidate();
+        assert!(sessions.sessions.lock().unwrap().is_none());
     }
 }

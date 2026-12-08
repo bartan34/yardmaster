@@ -30,6 +30,7 @@ use yardmaster_mcp::{tool_catalog, ToolInfo};
 use crate::health_view;
 use crate::poller::Shared;
 use crate::sessions::tilde;
+use crate::util::blocking;
 use crate::write_view::{self, PendingWrite, WritePlan, WritePreview};
 
 /// The binary agents are pointed at: the AppImage file on Linux when the app runs from
@@ -231,7 +232,7 @@ fn roots() -> Result<ConfigRoots, String> {
 #[tauri::command]
 pub async fn get_mcp_overview(shared: State<'_, Arc<Shared>>) -> Result<McpOverview, String> {
     let settings = shared.config().mcp;
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking(move || {
         let server = self_command()?;
         let roots = roots()?;
         let home = yardmaster_agents::paths::home();
@@ -247,7 +248,6 @@ pub async fn get_mcp_overview(shared: State<'_, Arc<Shared>>) -> Result<McpOverv
         })
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The dry run of adding Yardmaster's server to the agents in `to` (every installed
@@ -264,14 +264,12 @@ pub async fn plan_mcp_connect(
     to: Vec<Agent>,
 ) -> Result<WritePreview, String> {
     let shown_to = to.clone();
-    let plan = tauri::async_runtime::spawn_blocking(move || {
-        plan_connect(&roots()?, &self_command()?, &to).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let plan =
+        blocking(move || plan_connect(&roots()?, &self_command()?, &to).map_err(|e| e.to_string()))
+            .await?;
     let plan_id = write_view::next_plan_id();
     let shown = write_view::preview(plan_id, &title("Connect", &shown_to), plan.steps());
-    pending.store(plan_id, WritePlan::Mcp(Box::new(plan)))?;
+    pending.store(plan_id, WritePlan::Mcp(Box::new(plan)));
     Ok(shown)
 }
 
@@ -289,14 +287,10 @@ pub async fn plan_mcp_disconnect(
     to: Vec<Agent>,
 ) -> Result<WritePreview, String> {
     let shown_to = to.clone();
-    let plan = tauri::async_runtime::spawn_blocking(move || {
-        Ok::<_, String>(plan_disconnect(&roots()?, &to))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let plan = blocking(move || Ok(plan_disconnect(&roots()?, &to))).await?;
     let plan_id = write_view::next_plan_id();
     let shown = write_view::preview(plan_id, &title("Disconnect", &shown_to), plan.steps());
-    pending.store(plan_id, WritePlan::McpDisconnect(Box::new(plan)))?;
+    pending.store(plan_id, WritePlan::McpDisconnect(Box::new(plan)));
     Ok(shown)
 }
 
@@ -307,15 +301,19 @@ pub async fn plan_mcp_disconnect(
 ///
 /// Returns a message when no tool has that name or the config cannot be saved.
 #[tauri::command]
-pub fn set_mcp_tool_enabled(
+pub async fn set_mcp_tool_enabled(
     app: AppHandle,
     shared: State<'_, Arc<Shared>>,
     tool: String,
     enabled: bool,
 ) -> Result<Vec<McpToolRow>, String> {
-    let catalog = tool_catalog();
-    shared.update_config(&app, |c| set_tool(&mut c.mcp, &catalog, &tool, enabled))??;
-    Ok(tool_rows(catalog, &shared.config().mcp))
+    let shared = Arc::clone(shared.inner());
+    blocking(move || {
+        let catalog = tool_catalog();
+        shared.try_update_config(&app, |c| set_tool(&mut c.mcp, &catalog, &tool, enabled))?;
+        Ok(tool_rows(catalog, &shared.config().mcp))
+    })
+    .await
 }
 
 /// Start the server once (this app's binary with `--mcp`), ask for its tools, stop it.
@@ -327,7 +325,7 @@ pub fn set_mcp_tool_enabled(
 /// task fails.
 #[tauri::command]
 pub async fn test_mcp_server() -> Result<McpTestResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking(move || {
         let server = self_command()?;
         let home = yardmaster_agents::paths::home();
         let opts = CheckOptions::new(roots()?.home);
@@ -344,7 +342,6 @@ pub async fn test_mcp_server() -> Result<McpTestResult, String> {
         })
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

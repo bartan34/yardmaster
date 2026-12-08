@@ -40,6 +40,7 @@ pub mod space_cache;
 pub mod space_view;
 pub mod tray;
 pub mod usage_view;
+pub mod util;
 pub mod vendor_archive_view;
 pub mod vendor_fetch;
 pub mod view;
@@ -86,6 +87,17 @@ pub fn run() {
     lifecycle::on_start();
     let shared = Arc::new(poller::Shared::new());
     let space = space_cache::SpaceCache::default();
+    let sessions = history::SessionCache::default();
+    let activity = history::ActivityCache::default();
+    let risks = hygiene_view::RiskCache::default();
+    {
+        let activity = activity.clone();
+        let risks = risks.clone();
+        sessions.on_store(move |live| {
+            activity.retain_keys(live);
+            risks.retain_keys(live);
+        });
+    }
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -102,9 +114,9 @@ pub fn run() {
         .manage(space_cache::PendingClean::default())
         .manage(space_cache::PendingOwner::default())
         .manage(write_view::PendingWrite::default())
-        .manage(history::SessionCache::default())
-        .manage(history::ActivityCache::default())
-        .manage(hygiene_view::RiskCache::default())
+        .manage(sessions)
+        .manage(activity)
+        .manage(risks)
         .invoke_handler(handlers())
         .setup(move |app| setup(app, &shared, space))
         .on_window_event(|window, event| {

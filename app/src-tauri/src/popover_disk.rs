@@ -42,15 +42,25 @@ fn note_text(run: &AutoRun, ago: i64, weekday: &str) -> Option<String> {
 
 /// The last auto clean as one quiet line, only when it moved something in the last 7
 /// days. Reads the small run record; never scans.
+///
+/// # Errors
+///
+/// Returns a message when the blocking task fails to run.
 #[tauri::command]
-#[must_use]
-pub fn popover_disk_note() -> Option<String> {
-    let run = crate::reclaim_schedule::last_run()?;
-    let now = now_ms();
-    let fmt = |ms: u64| yardmaster_agents::usage::local_format(ms, "%Y-%m-%d");
-    let ago = days_ago(&fmt(run.at_ms), &fmt(now))?;
-    let weekday = yardmaster_agents::usage::local_format(run.at_ms, "%A");
-    note_text(&run, ago, &weekday)
+pub async fn popover_disk_note() -> Result<Option<String>, String> {
+    crate::util::blocking(|| {
+        let Some(run) = crate::reclaim_schedule::last_run() else {
+            return Ok(None);
+        };
+        let now = now_ms();
+        let fmt = |ms: u64| yardmaster_agents::usage::local_format(ms, "%Y-%m-%d");
+        let Some(ago) = days_ago(&fmt(run.at_ms), &fmt(now)) else {
+            return Ok(None);
+        };
+        let weekday = yardmaster_agents::usage::local_format(run.at_ms, "%A");
+        Ok(note_text(&run, ago, &weekday))
+    })
+    .await
 }
 
 /// Open the main window on Reclaim, on `target`'s page when the catalog has it, else on
@@ -60,17 +70,20 @@ pub fn popover_disk_note() -> Option<String> {
 ///
 /// Returns a message when no home folder is known or the window cannot be shown.
 #[tauri::command]
-pub fn open_reclaim_target(
+pub async fn open_reclaim_target(
     app: AppHandle,
     shared: State<'_, Arc<Shared>>,
     target: Option<String>,
 ) -> Result<(), String> {
     let settings = shared.config().app;
-    let env = yardmaster_agents::reclaim::reclaim_env(&settings)
-        .ok_or_else(|| "no home folder known".to_owned())?;
-    let targets = yardmaster_space::catalog(&env);
-    let known: Vec<&str> = targets.iter().map(|t| t.id).collect();
-    let request = dashboard::reclaim_request(target.as_deref(), &known);
+    let request = crate::util::blocking(move || {
+        let env = yardmaster_agents::reclaim::reclaim_env(&settings)
+            .ok_or_else(|| "no home folder known".to_owned())?;
+        let targets = yardmaster_space::catalog(&env);
+        let known: Vec<&str> = targets.iter().map(|t| t.id).collect();
+        Ok(dashboard::reclaim_request(target.as_deref(), &known))
+    })
+    .await?;
     dashboard::open_with(&app, Some(request)).map_err(|e| e.to_string())
 }
 
