@@ -295,8 +295,9 @@ pub struct CleanRow {
     pub class_label: String,
     /// `1.2 GB`.
     pub size: String,
-    /// The user confirmed it although it was written in the last ten minutes.
-    pub recent_ok: bool,
+    /// The user confirmed it although it is in use: `Xcode is running`, … (empty
+    /// otherwise).
+    pub in_use: Vec<String>,
 }
 
 /// One item the plan leaves in place.
@@ -310,20 +311,21 @@ pub struct RefusedRow {
     pub reason: String,
     /// `1.2 GB`.
     pub size: String,
-    /// Set when the user may still move it by confirming (a recent write in a clean
-    /// picked by hand); sent back to `preview_clean` in `recent_ok`.
-    pub confirm: Option<RecentConfirm>,
+    /// Set when the user may still move it by confirming (it is in use and passes
+    /// every other check); sent back to `preview_clean` in `confirmed`.
+    pub confirm: Option<InUseConfirm>,
 }
 
-/// What the page needs to ask before moving an item written in the last ten minutes.
+/// What the page needs to ask before moving an item that is in use.
 #[derive(Debug, Clone, Serialize)]
-pub struct RecentConfirm {
+pub struct InUseConfirm {
     /// The target id.
     pub target: String,
     /// The item's main path as the plan has it (not shortened).
     pub path: PathBuf,
-    /// `Written 3 minutes ago. Whatever wrote it may still be using it.`
-    pub warning: String,
+    /// Every reason it is in use: `Xcode is running`, `cargo (pid 7) works inside it`,
+    /// `Written 3 minutes ago`.
+    pub reasons: Vec<String>,
 }
 
 /// A clean dry run.
@@ -977,8 +979,9 @@ pub fn target_detail(
             runnable: yardmaster_agents::owner::OwnerCommand::for_target(t.id).is_some(),
         }),
         roots: t.roots.iter().map(|r| tilde(r, home)).collect(),
-        busy: owner_running
-            .map(|name| format!("{name} is running. Nothing here moves until it quits.")),
+        busy: owner_running.map(|name| {
+            format!("{name} is running. Quit it first, or confirm each item when you clean.")
+        }),
         items: rows.into_iter().take(ITEM_CAP).collect(),
         more,
         movable,
@@ -1011,7 +1014,11 @@ pub fn clean_preview(
                 detail: detail_text(&i.paths, home),
                 class_label: i.class.label().to_owned(),
                 size: size_label(i.measure.bytes),
-                recent_ok: i.recent_ok,
+                in_use: if i.confirmed {
+                    in_use_lines(&i.in_use, plan.planned_at_ms())
+                } else {
+                    Vec::new()
+                },
             })
             .collect(),
         more: items.len().saturating_sub(PREVIEW_CAP),
@@ -1023,7 +1030,7 @@ pub fn clean_preview(
                 label: r.label.clone(),
                 reason: r.reason.label().to_owned(),
                 size: size_label(r.bytes),
-                confirm: recent_confirm(r, plan.planned_at_ms()),
+                confirm: in_use_confirm(r, plan.planned_at_ms()),
             })
             .collect(),
         refused_more: refused.len().saturating_sub(PREVIEW_CAP),
@@ -1037,21 +1044,32 @@ pub fn clean_preview(
 }
 
 /// The question for a refusal the user may overrule, `None` for every other.
-fn recent_confirm(r: &CleanRefused, now_ms: u64) -> Option<RecentConfirm> {
-    let CleanRefusal::RecentlyWritten { modified_ms } = r.reason else {
-        return None;
-    };
-    if !r.confirmable {
+fn in_use_confirm(r: &CleanRefused, now_ms: u64) -> Option<InUseConfirm> {
+    if !r.confirmable || r.in_use.is_empty() {
         return None;
     }
-    Some(RecentConfirm {
+    Some(InUseConfirm {
         target: r.target.clone(),
         path: r.paths.first()?.clone(),
-        warning: format!(
-            "{}. Whatever wrote it may still be using it.",
-            written_ago(modified_ms, now_ms)
-        ),
+        reasons: in_use_lines(&r.in_use, now_ms),
     })
+}
+
+/// One line per in-use reason, for the warning and the confirmed row.
+fn in_use_lines(found: &[CleanRefusal], now_ms: u64) -> Vec<String> {
+    found
+        .iter()
+        .filter_map(|r| match r {
+            CleanRefusal::OwnerRunning { name, .. } => Some(format!("{name} is running")),
+            CleanRefusal::InUse { pid, name } => {
+                Some(format!("{name} (pid {pid}) works inside it"))
+            }
+            CleanRefusal::RecentlyWritten { modified_ms } => {
+                Some(written_ago(*modified_ms, now_ms))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// `Written 3 minutes ago`, `Written less than a minute ago`.
@@ -2699,7 +2717,7 @@ mod tests {
             .expect("detail");
         assert_eq!(
             d.busy.as_deref(),
-            Some("Xcode is running. Nothing here moves until it quits.")
+            Some("Xcode is running. Quit it first, or confirm each item when you clean.")
         );
         assert_eq!(d.movable, 2);
         assert_eq!(d.safe_items, 1);
@@ -3211,6 +3229,7 @@ mod tests {
             bytes: 1,
             reason: yardmaster_space::CleanRefusal::Gone,
             confirmable: false,
+            in_use: vec![],
         };
         let failure = CleanFailure {
             target: "npm".to_owned(),
@@ -3341,38 +3360,51 @@ mod tests {
     }
 
     #[test]
-    fn only_a_confirmable_recent_write_asks() {
-        let refused = |reason: CleanRefusal, confirmable: bool| CleanRefused {
+    fn only_a_confirmable_item_in_use_asks() {
+        let refused = |in_use: Vec<CleanRefusal>, confirmable: bool| CleanRefused {
             target: "project-output".to_owned(),
             target_name: "Recent projects".to_owned(),
             label: "portkit/target".to_owned(),
             paths: vec![PathBuf::from("/home/u/portkit/target")],
             bytes: 1,
-            reason,
+            reason: in_use.first().cloned().unwrap_or(CleanRefusal::Gone),
             confirmable,
+            in_use,
         };
         let now = 10 * 60_000;
         let recent = |at: u64| CleanRefusal::RecentlyWritten { modified_ms: at };
+        let inside = CleanRefusal::InUse {
+            pid: 7,
+            name: "cargo".to_owned(),
+        };
+        let owner = CleanRefusal::OwnerRunning {
+            pid: 9,
+            name: "Xcode".to_owned(),
+        };
 
-        let ask = recent_confirm(&refused(recent(now - 3 * 60_000 - 5), true), now).unwrap();
+        let ask = in_use_confirm(
+            &refused(vec![owner, inside, recent(now - 3 * 60_000 - 5)], true),
+            now,
+        )
+        .unwrap();
         assert_eq!(ask.target, "project-output");
         assert_eq!(ask.path, PathBuf::from("/home/u/portkit/target"));
         assert_eq!(
-            ask.warning,
-            "Written 3 minutes ago. Whatever wrote it may still be using it."
+            ask.reasons,
+            [
+                "Xcode is running",
+                "cargo (pid 7) works inside it",
+                "Written 3 minutes ago"
+            ]
         );
-        let just = recent_confirm(&refused(recent(now + 5), true), now).unwrap();
-        assert!(just.warning.starts_with("Written less than a minute ago."));
-        let one = recent_confirm(&refused(recent(now - 60_000), true), now).unwrap();
-        assert!(one.warning.starts_with("Written 1 minute ago."));
+        let just = in_use_confirm(&refused(vec![recent(now + 5)], true), now).unwrap();
+        assert_eq!(just.reasons, ["Written less than a minute ago"]);
+        let one = in_use_confirm(&refused(vec![recent(now - 60_000)], true), now).unwrap();
+        assert_eq!(one.reasons, ["Written 1 minute ago"]);
 
-        // Quick clean and auto clean, and every other reason: no question.
-        assert!(recent_confirm(&refused(recent(now), false), now).is_none());
-        let in_use = CleanRefusal::InUse {
-            pid: 1,
-            name: "cargo".to_owned(),
-        };
-        assert!(recent_confirm(&refused(in_use, true), now).is_none());
+        // The CLI and auto clean, and every other reason: no question.
+        assert!(in_use_confirm(&refused(vec![recent(now)], false), now).is_none());
+        assert!(in_use_confirm(&refused(vec![], true), now).is_none());
     }
 
     #[test]

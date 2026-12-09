@@ -3,7 +3,7 @@ import { Icon } from "../components/icons";
 import { Button } from "../components/ui";
 import { useT } from "../i18n";
 import { previewClean, runClean } from "../lib/ipc";
-import type { CleanPreview, CleanSelection, ReclaimResult, RecentConfirm, SpaceClass, SpacePick } from "../types";
+import type { CleanPreview, CleanSelection, InUseConfirm, ReclaimResult, SpaceClass, SpacePick } from "../types";
 
 /**
  * The one way dev data leaves its folder in the UI: a dry run (`previewClean`) of
@@ -12,10 +12,11 @@ import type { CleanPreview, CleanSelection, ReclaimResult, RecentConfirm, SpaceC
  * item again before it moves (owner running, a process inside, a write in the last 10
  * minutes, the path still the one the catalog resolves).
  *
- * A write in the last 10 minutes is the one refusal the user may overrule, and only in a
- * clean picked by hand (Rust marks those rows with `confirm`): "Move anyway…" asks once
- * with the warning, then the dry run runs again with the item confirmed, and the Move
- * button is the second yes. Quick clean and auto clean never offer it.
+ * "In use" (its app is running, a process works inside it, a write in the last 10
+ * minutes) is the one refusal the user may overrule, item by item (Rust marks those rows
+ * with `confirm`): "Move anyway…" asks once with every reason, then the dry run runs again
+ * with the item confirmed, and the Move button is the second yes. Auto clean and the CLI
+ * never offer it.
  *
  * Mounted where the user asked to clean (overview, a target page, the popover); it
  * unmounts through `onClose` (Cancel) or after `onDone` (with the result to show).
@@ -36,18 +37,18 @@ export function CleanSheet({
   const [state, setState] = useState<
     { phase: "loading" } | { phase: "ready"; preview: CleanPreview } | { phase: "moving"; preview: CleanPreview } | { phase: "failed"; message: string }
   >({ phase: "loading" });
-  // Items the user confirmed although they were written in the last 10 minutes.
-  const [recentOk, setRecentOk] = useState<SpacePick[]>([]);
-  // The first yes for a recently written item: the warning, waiting for "Move anyway".
-  const [asking, setAsking] = useState<{ label: string; confirm: RecentConfirm } | null>(null);
+  // Items the user chose to move although they are in use.
+  const [confirmed, setConfirmed] = useState<SpacePick[]>([]);
+  // The first yes for an item in use: the warning, waiting for "Move anyway".
+  const [asking, setAsking] = useState<{ label: string; confirm: InUseConfirm } | null>(null);
   // The selection object is rebuilt on every parent render; key the dry run on its content.
   const key = JSON.stringify(selection);
-  const recentKey = JSON.stringify(recentOk);
+  const confirmedKey = JSON.stringify(confirmed);
 
   useEffect(() => {
     let cancelled = false;
     setState({ phase: "loading" });
-    previewClean(JSON.parse(key) as CleanSelection, JSON.parse(recentKey) as SpacePick[])
+    previewClean(JSON.parse(key) as CleanSelection, JSON.parse(confirmedKey) as SpacePick[])
       .then((preview) => {
         if (!cancelled) setState({ phase: "ready", preview });
       })
@@ -57,11 +58,11 @@ export function CleanSheet({
     return () => {
       cancelled = true;
     };
-  }, [key, recentKey]);
+  }, [key, confirmedKey]);
 
-  const confirmRecent = (confirm: RecentConfirm) => {
+  const confirmInUse = (confirm: InUseConfirm) => {
     setAsking(null);
-    setRecentOk((picks) => [...picks, { target: confirm.target, path: confirm.path }]);
+    setConfirmed((picks) => [...picks, { target: confirm.target, path: confirm.path }]);
   };
 
   const move = (preview: CleanPreview) => {
@@ -105,7 +106,9 @@ export function CleanSheet({
                 </div>
                 <div className="truncate text-fine text-ink-3" title={item.detail}>
                   {item.detail}
-                  {item.recent_ok && <span className="text-accent-ink"> · {t("reclaim.clean.recent")}</span>}
+                  {item.in_use.length > 0 && (
+                    <span className="text-accent-ink"> · {t("reclaim.clean.inUse", { reasons: item.in_use.join(", ") })}</span>
+                  )}
                 </div>
               </div>
               <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
@@ -143,14 +146,17 @@ export function CleanSheet({
       {asking && !moving && (
         <div className="rise mt-1.5 flex flex-col gap-1.5 rounded-control bg-wash-2 px-2 py-1.5">
           <p className="text-ui text-ink [text-wrap:pretty]">{t("reclaim.clean.askTitle", { label: asking.label })}</p>
-          <p className="text-fine text-ink-2 [text-wrap:pretty]">
-            {t("reclaim.clean.askBody", { warning: asking.confirm.warning })}
-          </p>
+          <ul className="flex flex-col text-fine text-ink">
+            {asking.confirm.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+          <p className="text-fine text-ink-2 [text-wrap:pretty]">{t("reclaim.clean.askBody")}</p>
           <div className="flex justify-end gap-1.5">
             <Button size="sm" onClick={() => setAsking(null)} autoFocus>
               {t("reclaim.clean.keep")}
             </Button>
-            <Button size="sm" variant="danger" onClick={() => confirmRecent(asking.confirm)}>
+            <Button size="sm" variant="danger" onClick={() => confirmInUse(asking.confirm)}>
               {t("reclaim.clean.moveAnyway")}
             </Button>
           </div>

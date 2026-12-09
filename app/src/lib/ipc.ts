@@ -235,11 +235,10 @@ interface Backend {
   /** One target with its items. */
   spaceTarget(id: string): Promise<TargetDetail>;
   /**
-   * Dry run; nothing moves until `runClean` with its `plan_id`. `recentOk` are items the
-   * user confirmed after the warning that they were written in the last ten minutes
-   * (ignored for a `safe` selection).
+   * Dry run; nothing moves until `runClean` with its `plan_id`. `confirmed` are items the
+   * user chose to move after the warning that they are in use.
    */
-  previewClean(selection: CleanSelection, recentOk?: SpacePick[]): Promise<CleanPreview>;
+  previewClean(selection: CleanSelection, confirmed?: SpacePick[]): Promise<CleanPreview>;
   /** Move the previewed items to the system Trash; the result says what free space really did. */
   runClean(planId: number): Promise<ReclaimResult>;
   /** Plan how to reach `goalBytes` free, safest items first; `unticked` picks stay listed but leave the totals. Moves nothing. */
@@ -394,7 +393,7 @@ const tauriBackend: Backend = {
   emptyArchive: (ids) => invoke<ReclaimResult>("empty_archive", { ids }),
   spaceOverview: (rescan) => invoke<SpacePayload>("space_overview", { rescan }),
   spaceTarget: (id) => invoke<TargetDetail>("space_target", { id }),
-  previewClean: (selection, recentOk = []) => invoke<CleanPreview>("preview_clean", { selection, recentOk }),
+  previewClean: (selection, confirmed = []) => invoke<CleanPreview>("preview_clean", { selection, confirmed }),
   runClean: (planId) => invoke<ReclaimResult>("run_clean", { planId }),
   spaceMakeRoom: (goalBytes, unticked) => invoke<MakeRoom>("space_make_room", { goalBytes, unticked }),
   spaceSizeLabel: (bytes) => invoke<string>("space_size_label", { bytes }),

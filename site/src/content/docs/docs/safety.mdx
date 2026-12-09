@@ -104,9 +104,9 @@ way. Each re-checks every item right before it moves and verifies afterwards.
 - **Dev data** (package caches, Xcode, Android, toolchains, test browsers, editor caches,
   local models, project build output, Downloads), through Reclaim's clean plan. It refuses
   an item when its owner app is running, a process works inside it, or it was written in
-  the last 10 minutes. The recent write is the one refusal you can overrule, and only for
-  items you picked by hand in the app: after a warning and a second confirmation; Quick
-  clean and auto clean never do. Project build output moves only when a marker file names it
+  the last 10 minutes. "In use" is the one refusal you can overrule, item by item and only
+  in the app: after a warning that names what uses it and a second confirmation; auto
+  clean and the CLI never do. Project build output moves only when a marker file names it
   (`Cargo.toml` for `target`, `package.json` for `node_modules`, and so on) and, inside a
   git repository, git ignores it. Reclaim looks for it only in the folders agents were
   started in and folders you add, never by crawling your home folder. Old installers in

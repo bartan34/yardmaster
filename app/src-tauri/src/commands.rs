@@ -1472,9 +1472,9 @@ pub async fn space_target(
 }
 
 /// The clean dry run: what `selection` would move to the Trash and what stays, kept so
-/// `run_clean` moves exactly what was shown. `recent_ok` are items the user confirmed
-/// after the page warned they were written in the last ten minutes (only a clean picked
-/// by hand takes them; Quick clean and auto clean never do).
+/// `run_clean` moves exactly what was shown. `confirmed` are items the user chose to move
+/// after the page warned they are in use (owner running, a process inside, a recent
+/// write); auto clean and the CLI never take any.
 ///
 /// # Errors
 ///
@@ -1484,7 +1484,7 @@ pub async fn preview_clean(
     shared: State<'_, Arc<Shared>>,
     pending: State<'_, PendingClean>,
     selection: yardmaster_space::Selection,
-    recent_ok: Option<Vec<yardmaster_space::Pick>>,
+    confirmed: Option<Vec<yardmaster_space::Pick>>,
 ) -> Result<CleanPreview, String> {
     let reclaim = shared.config().app;
     let trash = trash()?;
@@ -1492,8 +1492,8 @@ pub async fn preview_clean(
     let (plan, shown) = blocking(move || {
         let env = space_env(&reclaim)?;
         let targets = yardmaster_space::catalog(&env);
-        let recent_ok = recent_ok.unwrap_or_default();
-        let plan = yardmaster_space::plan_clean_confirmed(&targets, &env, &selection, &recent_ok);
+        let confirmed = confirmed.unwrap_or_default();
+        let plan = yardmaster_space::plan_clean_confirmed(&targets, &env, &selection, &confirmed);
         let shown = space_view::clean_preview(&plan, plan_id, trash.bin(), Some(&env.home));
         Ok((plan, shown))
     })

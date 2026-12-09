@@ -955,7 +955,8 @@ mod tests {
     #[test]
     fn a_preview_adds_up_plan_items_per_target_biggest_first() {
         let item = |target: &str, name: &str, bytes| CleanItem {
-            recent_ok: false,
+            confirmed: false,
+            in_use: vec![],
             target: target.to_owned(),
             target_name: name.to_owned(),
             label: "x".to_owned(),
