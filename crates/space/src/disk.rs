@@ -17,7 +17,9 @@ pub fn disk_for(path: &Path) -> Option<Disk> {
     let list = disks.list();
     let best = list
         .iter()
-        .filter(|d| resolved.starts_with(resolve(d.mount_point())))
+        // Mount points are compared as listed: resolving each one would touch every
+        // volume, and a stalled network mount would hang the scan.
+        .filter(|d| resolved.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())?;
     let own_name = best.name().to_string_lossy().into_owned();
     let root_name = list
@@ -42,15 +44,22 @@ pub fn disk_for(path: &Path) -> Option<Disk> {
     })
 }
 
-/// `path` with symlinks resolved, as the mount points are listed. On Windows the
+/// `path` with symlinks resolved (macOS lists `/private/var/…`, not `/var/…`), in the
+/// form the mount points are listed in. On Windows the
 /// `\\?\` verbatim prefix that `canonicalize` adds is removed, because `sysinfo`'s
 /// mount points are ordinary (`C:\\`), and a verbatim path never matches one.
 fn resolve(path: &Path) -> PathBuf {
     let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     #[cfg(windows)]
     {
-        if let Some(rest) = resolved.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-            return PathBuf::from(rest);
+        if let Some(text) = resolved.to_str() {
+            // `\\?\UNC\server\share` is the verbatim form of `\\server\share`.
+            if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{rest}"));
+            }
+            if let Some(rest) = text.strip_prefix(r"\\?\") {
+                return PathBuf::from(rest);
+            }
         }
     }
     resolved
