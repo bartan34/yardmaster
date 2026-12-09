@@ -89,6 +89,20 @@ fn is_secret_header(core: &str) -> bool {
     core.eq_ignore_ascii_case("cookie") || core.eq_ignore_ascii_case("set-cookie")
 }
 
+/// Whether `core` names a header whose value is a credential: a cookie, or a name that
+/// reads as one (`Authorization`, `Proxy-Authorization`, `X-Api-Key`, `X-Auth-Token`).
+fn is_credential_header(core: &str) -> bool {
+    is_secret_header(core) || key_is_sensitive(core)
+}
+
+/// An HTTP authentication scheme, kept in front of the masked credential
+/// (`Authorization: Basic ***`).
+fn is_auth_scheme(core: &str) -> bool {
+    ["bearer", "basic", "digest", "negotiate", "ntlm"]
+        .iter()
+        .any(|s| core.eq_ignore_ascii_case(s))
+}
+
 /// Redact one argument (`KEY=value`, `--flag=value`, `Bearer` tokens, URL credentials).
 /// An argument with spaces is a shell string or a header (`sh -c "cd app &&
 /// GITHUB_TOKEN=… npm start"`, `Authorization: Bearer …`, `Cookie: …`): each of its
@@ -108,6 +122,12 @@ fn redact_word(cleaned: &str) -> String {
     let inspect = &cleaned[..floor_char_boundary(cleaned, MAX_INSPECT)];
     if let Some(eq) = sensitive_assignment(inspect) {
         return format!("{}={MASK}", &inspect[..eq]);
+    }
+    // A header with no space after its colon (`Cookie:sid=…`, `X-Api-Key:abc`).
+    if let Some((name, value)) = inspect.split_once(':') {
+        if !value.is_empty() && is_credential_header(name) {
+            return format!("{name}:{MASK}");
+        }
     }
     if let Some(redacted) = redact_url_credentials(inspect) {
         return redacted;
@@ -229,9 +249,16 @@ fn redact_words(text: &str, shell: bool) -> String {
             .max(lead);
         let (head, core, tail) = (&word[..lead], &word[lead..core_end], &word[core_end..]);
         out.push_str(&strip_control(head));
-        if (mask_next || mask_line) && !core.is_empty() {
+        if (mask_next || mask_line) && is_auth_scheme(core) {
+            // `Authorization: Basic …`: the scheme stays, the credential after it goes.
+            out.push_str(core);
+        } else if (mask_next || mask_line) && !core.is_empty() {
             out.push_str(MASK);
             mask_next = false;
+            // A quoted header (`-H 'Cookie: a=b' && next`) ends at its closing quote.
+            if tail.contains(['"', '\'', '`']) {
+                mask_line = false;
+            }
         } else if looks_like_token(core) {
             out.push_str(MASK);
         } else if let Some(eq) = sensitive_assignment(core).filter(|_| shell) {
@@ -247,8 +274,14 @@ fn redact_words(text: &str, shell: bool) -> String {
             {
                 mask_next = true;
             }
-            if is_secret_header(core) && tail.starts_with(':') {
-                mask_line = true;
+            if tail.starts_with(':') && is_credential_header(core) {
+                // In a shell string or for a cookie, the whole value goes; in free text
+                // (`Token: see the docs`) only the next word, which keeps prose readable.
+                if shell || is_secret_header(core) {
+                    mask_line = true;
+                } else {
+                    mask_next = true;
+                }
             }
             out.push_str(&redact_word(core));
         }
@@ -452,6 +485,27 @@ mod tests {
             "Cookie: ***; ***\nnext line"
         );
         assert_eq!(redact_text("API_KEY=abc and more"), "API_KEY=*** and more");
+        // Other credential headers, with or without a space after the colon.
+        assert_eq!(
+            redact_arg("Authorization: Basic dXNlcjpwYXNz"),
+            "Authorization: Basic ***"
+        );
+        assert_eq!(redact_arg("X-Api-Key: abc123"), "X-Api-Key: ***");
+        assert_eq!(
+            redact_arg("Proxy-Authorization: Basic dXNlcjpwYXNz"),
+            "Proxy-Authorization: Basic ***"
+        );
+        assert_eq!(redact_arg("Cookie:\nsession=abc"), "Cookie:***");
+        assert_eq!(redact_arg("X-Api-Key:abc123"), "X-Api-Key:***");
+        assert_eq!(
+            redact_text("Authorization: Basic dXNlcjpwYXNz then more"),
+            "Authorization: Basic *** then more"
+        );
+        // URLs are not headers.
+        assert_eq!(
+            redact_arg("https://auth.example.com/login"),
+            "https://auth.example.com/login"
+        );
         // Harmless shell strings are untouched.
         assert_eq!(
             redact_arg("npm run dev -- --port 3000"),
