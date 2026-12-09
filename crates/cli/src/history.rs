@@ -20,23 +20,18 @@ fn clean_secret(text: &str) -> String {
     strip_control(&mask_secrets(&control_to_space(text)))
 }
 
-/// Snippet text is masked as one combined string so a search query that lands inside a
-/// credential (e.g. `"sk-ant"`, `"ghp_"`) cannot split it across `before`/`matched`/`after`
-/// and slip past the detector.
+/// A snippet with every credential masked. Its three parts are masked apart, which keeps
+/// the match highlighted; then their join is masked once more, because a search query
+/// that lands inside a credential (`"sk-ant"`, `"ghp_"`) splits it across `before`,
+/// `matched`, and `after`, and no part alone looks like one. When that second pass finds
+/// something, the snippet is returned whole in `before`, without a highlight.
 fn redact_snippet(s: &Snippet) -> Snippet {
-    let full = format!("{}{}{}", s.before, s.matched, s.after);
-    let masked_full = clean_secret(&full);
     let before = clean_secret(&s.before);
     let matched = clean_secret(&s.matched);
     let after = clean_secret(&s.after);
-    // The split parts keep the match highlighted, so they are preferred. They are only
-    // used when they keep everything the joined string masked: when masking them apart
-    // differs from masking the join, a token spans a boundary (`"see line one.\nghp_…"`),
-    // and the joined string is the less leaky of the two.
     let split = format!("{before}{matched}{after}");
-    let split_masks = split.matches("***").count();
-    let joined_masks = masked_full.matches("***").count();
-    if split == masked_full || split_masks >= joined_masks {
+    let joined = clean_secret(&split);
+    if joined == split {
         Snippet {
             speaker: s.speaker,
             at: s.at.clone(),
@@ -48,7 +43,7 @@ fn redact_snippet(s: &Snippet) -> Snippet {
         Snippet {
             speaker: s.speaker,
             at: s.at.clone(),
-            before: masked_full,
+            before: joined,
             matched: String::new(),
             after: String::new(),
         }
@@ -305,6 +300,31 @@ mod tests {
         assert_eq!(kept.before, "check ");
         assert_eq!(kept.matched, "database");
         assert_eq!(kept.after, " settings");
+    }
+
+    #[test]
+    fn redact_snippet_masks_a_split_credential_even_when_the_parts_mask_more() {
+        // The match masks a second credential on its own (`sk-…` glued to `é` is not one
+        // in the joined text), so counting masks would pick the parts and leak `ghp_…`.
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let snippet = Snippet {
+            speaker: Speaker::User,
+            at: None,
+            before: "use ghp_abcdefghij".into(),
+            matched: "klmnopqrstuvwxyz0123456789 sk-ant-api03-abcdefghijklmnopqrstuv".into(),
+            after: "\u{e9} now".into(),
+        };
+        let clean = redact_snippet(&snippet);
+        let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
+        assert!(!combined.contains(token), "{combined}");
+        assert!(
+            !combined.contains("klmnopqrstuvwxyz0123456789"),
+            "{combined}"
+        );
+        assert!(
+            !combined.contains("sk-ant-api03-abcdefghijklmnopqrstuv"),
+            "{combined}"
+        );
     }
 
     #[test]
