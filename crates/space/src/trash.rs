@@ -1148,6 +1148,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_path_through_a_link_is_not_inside_the_bin() {
         let (tmp, _env, trash) = setup(Os::Linux);
         let outside = tmp.path().join("outside");
