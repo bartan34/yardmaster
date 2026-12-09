@@ -133,7 +133,7 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
     { kind: "dim", text: '  "model": "…",' },
     { kind: "add", text: '  "statusLine": {' },
     { kind: "add", text: '    "type": "command",' },
-    { kind: "add", text: `    "command": "${relay.command}"` },
+    { kind: "add", text: `    "command": ${JSON.stringify(relay.command)}` },
     { kind: "add", text: "  }" },
     { kind: "context", text: "}" },
   ];
@@ -142,7 +142,7 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
     { kind: "context", text: "#!/bin/sh" },
     { kind: "context", text: "input=$(cat)" },
     { kind: "add", text: relay.script_line },
-    { kind: "dim", text: "… your status line …" },
+    { kind: "dim", text: t("settings.relay.scriptPlaceholder") },
   ];
 
   return (

@@ -3,23 +3,24 @@ import { ConfigBox, ConfigSection } from "../components/ConfigBox";
 import { AgentTile, Icon } from "../components/icons";
 import { Button, SectionLabel } from "../components/ui";
 import { useT } from "../i18n";
-import { getConfig, getSkillDetail, searchSkillRepos, skillSources, updateSettings } from "../lib/ipc";
-import type {
-  Agent,
-  AgentConfigPayload,
-  ConfigSkill,
-  ConfigSkillColumn,
-  ConfigSkillProblem,
-  ConfigUsage,
-  ConfigUsageRow,
-  SkillCellState,
-  SkillDetail,
-  SkillLinkRequest,
-  SkillRepo,
-  SkillSourceView,
-  SkillUpdateRow,
+import { getConfig, getSkillDetail, patchSettings, searchSkillRepos, skillSources } from "../lib/ipc";
+import {
+  agentId,
+  type Agent,
+  type AgentConfigPayload,
+  type ConfigSkill,
+  type ConfigSkillColumn,
+  type ConfigSkillProblem,
+  type ConfigUsage,
+  type ConfigUsageRow,
+  type SkillCellState,
+  type SkillDetail,
+  type SkillLinkRequest,
+  type SkillRepo,
+  type SkillSourceView,
+  type SkillUpdateRow,
 } from "../types";
-import { Chevron, Empty, RowActions, usageNote, UsageBar, agentKey, messageOf } from "./ConfigParts";
+import { Chevron, Empty, RowActions, usageNote, UsageBar, messageOf } from "./ConfigParts";
 
 /** Wait this long after the last keystroke before asking GitHub. */
 const SEARCH_DELAY_MS = 450;
@@ -271,6 +272,7 @@ function AddSkill({
   const hasList = searching || searchError !== null || repos !== null;
   const show = listOpen && hasList;
   const found = repos ?? [];
+  const listboxShown = show && !searching && found.length > 0;
   const pick = (name: string) => {
     onSpec(name);
     setListOpen(false);
@@ -284,7 +286,8 @@ function AddSkill({
             type="text"
             role="combobox"
             aria-expanded={show}
-            aria-controls="skill-search-results"
+            aria-controls={listboxShown ? "skill-search-results" : undefined}
+            aria-activedescendant={listboxShown && active >= 0 ? `skill-search-option-${active}` : undefined}
             aria-autocomplete="list"
             aria-label={t("config.add.sourceLabel")}
             placeholder={t("config.add.placeholder")}
@@ -329,7 +332,7 @@ function AddSkill({
                 {!searching && found.length > 0 && (
                   <ul id="skill-search-results" role="listbox" aria-label={t("config.add.repos")} className="flex flex-col gap-px">
                     {found.map((r, i) => (
-                      <li key={r.name} role="option" aria-selected={i === active}>
+                      <li key={r.name} id={`skill-search-option-${i}`} role="option" aria-selected={i === active}>
                         <button
                           type="button"
                           tabIndex={-1}
@@ -434,14 +437,21 @@ export function Skills({
   }, [config]);
 
   const toggleColumn = (agent: Agent) => {
-    const key = agentKey(agent);
-    const next = hidden.some((h) => agentKey(h) === key) ? hidden.filter((h) => agentKey(h) !== key) : [...hidden, agent];
-    setHidden(next);
+    const key = agentId(agent);
     setHideError(null);
-    // update_settings takes the whole struct, so start from what is saved right now.
-    getConfig()
-      .then((fresh) => updateSettings({ ...fresh.config.app, skills_hidden_agents: next }))
-      .catch((err: unknown) => setHideError(messageOf(err)));
+    setHidden((prev) => (prev.some((h) => agentId(h) === key) ? prev.filter((h) => agentId(h) !== key) : [...prev, agent]));
+    void patchSettings((cur) => {
+      const list = cur.skills_hidden_agents;
+      const next = list.some((h) => agentId(h) === key) ? list.filter((h) => agentId(h) !== key) : [...list, agent];
+      return { skills_hidden_agents: next };
+    }).catch((err: unknown) => {
+      setHideError(messageOf(err));
+      getConfig()
+        .then((fresh) => setHidden(fresh.config.app.skills_hidden_agents))
+        .catch(() =>
+          setHidden((prev) => (prev.some((h) => agentId(h) === key) ? prev.filter((h) => agentId(h) !== key) : [...prev, agent])),
+        );
+    });
   };
 
   const add = <AddSkill spec={spec} busy={busy} onSpec={onSpec} onInstall={onInstall} />;
@@ -464,15 +474,15 @@ export function Skills({
       </>
     );
 
-  const isHidden = (c: ConfigSkillColumn) => hidden.some((h) => agentKey(h) === agentKey(c.agent_id));
+  const isHidden = (c: ConfigSkillColumn) => hidden.some((h) => agentId(h) === agentId(c.agent_id));
   const columns = config.skill_columns.filter((c) => !isHidden(c));
   const grid = { gridTemplateColumns: `minmax(0,1fr) repeat(${columns.length}, 84px)` };
   const sourceOf = (name: string): SkillSourceView | undefined => sources.find((x) => x.name === name);
   const used = (name: string): ConfigUsageRow | undefined => usage?.skills.find((u) => u.name === name);
-  const cellOf = (s: ConfigSkill, c: ConfigSkillColumn) => s.cells.find((x) => agentKey(x.agent_id) === agentKey(c.agent_id));
+  const cellOf = (s: ConfigSkill, c: ConfigSkillColumn) => s.cells.find((x) => agentId(x.agent_id) === agentId(c.agent_id));
   const missingIn = (s: ConfigSkill, c: ConfigSkillColumn) => s.canonical && cellOf(s, c)?.state === "none";
   const linkable = (s: ConfigSkill) => s.canonical && s.cells.some((c) => c.state === "none");
-  const filtered = (c: ConfigSkillColumn) => agents.length === 0 || agents.some((a) => agentKey(a) === agentKey(c.agent_id));
+  const filtered = (c: ConfigSkillColumn) => agents.length === 0 || agents.some((a) => agentId(a) === agentId(c.agent_id));
   // The agents the "link missing" button targets: shown, linkable by Yardmaster, and not filtered out.
   const syncTargets = columns.filter((c) => c.can_link && filtered(c));
   const missing = config.skills.reduce((n, s) => n + syncTargets.filter((c) => missingIn(s, c)).length, 0);
@@ -504,12 +514,12 @@ export function Skills({
               const off = isHidden(c);
               return (
                 <Button
-                  key={agentKey(c.agent_id)}
+                  key={agentId(c.agent_id)}
                   size="sm"
                   variant={off ? "ghost" : "tint"}
                   icon={
                     <span className={`inline-flex [&_.agent-tile]:h-4 [&_.agent-tile]:w-4 [&_.agent-tile]:bg-transparent [&_svg]:h-3 [&_svg]:w-3 ${off ? "opacity-60" : ""}`}>
-                      <AgentTile agent={agentKey(c.agent_id)} label={c.agent} muted={off} />
+                      <AgentTile agent={agentId(c.agent_id)} label={c.agent} muted={off} />
                     </span>
                   }
                   title={off ? t("config.skills.showColumn", { agent: c.agent }) : t("config.skills.hideColumn", { agent: c.agent })}
@@ -540,7 +550,7 @@ export function Skills({
               )}
             </span>
             {columns.map((c) => (
-              <span key={agentKey(c.agent_id)} className="truncate text-right text-fine text-ink-3" title={c.reads_shared ? t("config.skills.readsShared", { agent: c.agent }) : c.agent}>
+              <span key={agentId(c.agent_id)} className="truncate text-right text-fine text-ink-3" title={c.reads_shared ? t("config.skills.readsShared", { agent: c.agent }) : c.agent}>
                 {c.agent}
               </span>
             ))}
@@ -600,9 +610,9 @@ export function Skills({
             {columns.map((c) => {
               const cell = cellOf(s, c);
               return cell ? (
-                <StateMark key={agentKey(c.agent_id)} state={cell.state} label={cell.label} detail={cell.detail} />
+                <StateMark key={agentId(c.agent_id)} state={cell.state} label={cell.label} detail={cell.detail} />
               ) : (
-                <span key={agentKey(c.agent_id)} />
+                <span key={agentId(c.agent_id)} />
               );
             })}
               </li>
@@ -709,7 +719,7 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
           ) : (
             <ul className="flex flex-col gap-px">
               {detail.loaded_by.map((l) => (
-                <li key={`${agentKey(l.agent_id)}:${l.path}`} className="grid grid-cols-[110px_84px_minmax(0,1fr)] items-baseline gap-3 px-2.5 py-0.5">
+                <li key={`${agentId(l.agent_id)}:${l.path}`} className="grid grid-cols-[110px_84px_minmax(0,1fr)] items-baseline gap-3 px-2.5 py-0.5">
                   <span className="truncate text-ui text-ink">{l.agent}</span>
                   <StateMark state={l.state} label={l.label} detail={l.detail} />
                   <span className="truncate text-meta text-ink-3" title={l.path}>
@@ -783,7 +793,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
     const key = `${keyBase}-${n++}`;
     if (m[1] !== undefined)
       out.push(
-        <code key={key} className="rounded-control bg-wash px-1 font-mono text-[0.95em]">
+        <code key={key} className="rounded-control bg-wash px-1 font-mono text-meta">
           {m[1]}
         </code>,
       );

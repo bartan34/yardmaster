@@ -1,5 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { setPanelOpacityPreview } from "../hooks/useAppearance";
+import { usePointerReorder } from "../hooks/usePointerReorder";
 import { LOCALES, pickerLocales, resolveLanguage, t as tt, useT } from "../i18n";
+import { keyCap } from "../lib/keys";
 import { IS_WINDOWS } from "./RelayGuide";
 import { StatusLineSetup } from "./StatusLineSetup";
 import {
@@ -13,11 +16,11 @@ import {
   limitsRelay,
   openInBrowser,
   menuBarPreview,
+  patchSettings,
   setAutostart,
   setClaudeSessionKey,
   setCursorCookie,
   setGeminiCookie,
-  updateSettings,
   vendorLimitsStatus,
 } from "../lib/ipc";
 import {
@@ -71,9 +74,14 @@ export function Settings({ payload, onClose }: Props) {
   const [tab, setTab] = useState<Tab>("general");
   const [problem, setProblem] = useState<string | null>(null);
 
-  const save = (patch: Partial<AppSettings>) => {
+  const save: Save = (patch) => {
     setProblem(null);
-    return updateSettings({ ...settings, ...patch }).catch((e: unknown) => setProblem(String(e)));
+    return patchSettings(patch)
+      .then(() => true)
+      .catch((e: unknown) => {
+        setProblem(String(e));
+        return false;
+      });
   };
 
   return (
@@ -106,7 +114,7 @@ export function Settings({ payload, onClose }: Props) {
   );
 }
 
-type Save = (patch: Partial<AppSettings>) => Promise<void>;
+type Save = (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) => Promise<boolean>;
 
 function General({ settings, save }: { settings: AppSettings; save: Save }) {
   const { t } = useT();
@@ -317,7 +325,7 @@ function LimitsSettings({ settings, save }: { settings: AppSettings; save: Save 
         <Segmented
           label={t("settings.limits.claudeSourceLabel")}
           value={source}
-          onChange={(v) => void save({ claude_limits_source: v }).then(load)}
+          onChange={(v) => void save({ claude_limits_source: v }).then((ok) => { if (ok) load(); })}
           options={[
             { value: "auto", label: t("settings.limits.auto"), title: t("settings.limits.recommended") },
             { value: "oauth", label: "OAuth" },
@@ -477,7 +485,7 @@ function OtherVendorLimits({
         <Segmented
           label={t("settings.cursor.sourceLabel")}
           value={cursor}
-          onChange={(v) => void save({ cursor_limits_source: v }).then(load)}
+          onChange={(v) => void save({ cursor_limits_source: v }).then((ok) => { if (ok) load(); })}
           options={[
             { value: "off", label: t("settings.off") },
             { value: "app", label: t("settings.cursor.app") },
@@ -508,13 +516,13 @@ function OtherVendorLimits({
             : t("settings.gemini.appHint")
         }
         checked={settings.gemini_local_limits || settings.gemini_cli_limits}
-        onChange={(v) => void save({ gemini_local_limits: v, gemini_cli_limits: v }).then(load)}
+        onChange={(v) => void save({ gemini_local_limits: v, gemini_cli_limits: v }).then((ok) => { if (ok) load(); })}
       />
       <Switch
         label="gemini.google.com"
         hint={t("settings.gemini.webHint")}
         checked={settings.gemini_web_limits}
-        onChange={(v) => void save({ gemini_web_limits: v }).then(load)}
+        onChange={(v) => void save({ gemini_web_limits: v }).then((ok) => { if (ok) load(); })}
       />
       {settings.gemini_web_limits && (
         <PastedSecret
@@ -535,7 +543,7 @@ function OtherVendorLimits({
             : t("settings.codex.resetsHint")
         }
         checked={settings.codex_resets}
-        onChange={(v) => void save({ codex_resets: v }).then(load)}
+        onChange={(v) => void save({ codex_resets: v }).then((ok) => { if (ok) load(); })}
       />
       {statusError && <Problem>{statusError}</Problem>}
     </>
@@ -560,7 +568,7 @@ function ClaudeFolderField({ settings, save }: { settings: AppSettings; save: Sa
         onBlur={commit}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === "Enter") commit();
+          if (e.key === "Enter") e.currentTarget.blur();
         }}
         placeholder="~/.claude"
         autoComplete="off"
@@ -617,7 +625,7 @@ function PastedSecret({
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === "Enter" && value.trim() !== "") submit(value.trim());
+            if (e.key === "Enter" && !busy && value.trim() !== "") submit(value.trim());
           }}
           placeholder={placeholder}
           autoComplete="off"
@@ -703,10 +711,11 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
   const { t } = useT();
   const [opacity, setOpacity] = useState(settings.panel_opacity);
   useEffect(() => setOpacity(settings.panel_opacity), [settings.panel_opacity]);
+  useEffect(() => () => setPanelOpacityPreview(null), []);
 
   const previewOpacity = (v: number) => {
     setOpacity(v);
-    document.documentElement.style.setProperty("--panel-alpha", String(v / 100));
+    setPanelOpacityPreview(v);
   };
 
   // The saved language may be one the picker no longer offers; keep showing it as chosen.
@@ -769,7 +778,11 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             value={opacity}
             onChange={previewOpacity}
             onCommit={(v) => {
-              if (v !== settings.panel_opacity) void save({ panel_opacity: v });
+              if (v !== settings.panel_opacity) {
+                void save({ panel_opacity: v }).finally(() => setPanelOpacityPreview(null));
+              } else {
+                setPanelOpacityPreview(null);
+              }
             }}
             format={(v) => `${v}%`}
           />
@@ -950,7 +963,7 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
   const slots = menuSlots(settings);
   const panel = MODULE_ORDER.filter((m) => !slots.some((s) => s.module === m));
   const [preview, setPreview] = useState<MenuBarPreview | null>(null);
-  const setSlots = (next: MenuSlot[]) => void save({ menu_bar: next });
+  const setSlots = (next: MenuSlot[]) => save({ menu_bar: next });
   const previewKey = `${JSON.stringify(slots)}:${settings.tray_icon}`;
 
   useEffect(() => {
@@ -1074,54 +1087,73 @@ function ModuleName({ module }: { module: MenuModule }) {
  * drag and drop, which the WebView's file-drop handling swallows on Windows) or with the
  * arrow keys; rows past `shown` did not fit and are dimmed.
  */
-function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number; onChange: (next: MenuSlot[]) => void }) {
+function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number; onChange: (next: MenuSlot[]) => Promise<boolean> }) {
   const { t } = useT();
   const [draft, setDraft] = useState<MenuSlot[] | null>(null);
-  const [dragging, setDragging] = useState<MenuModule | null>(null);
   const rows = useRef(new Map<MenuModule, HTMLLIElement>());
-  const list = draft ?? slots;
+  const base = draft ?? slots;
 
   // A saved order comes back through the config event; drop the draft once it has.
   useEffect(() => {
     setDraft((d) => (d && sameSlots(d, slots) ? null : d));
   }, [slots]);
 
+  const commit = (next: MenuSlot[]) => {
+    setDraft(next);
+    void onChange(next).then((ok) => {
+      if (!ok) setDraft(null);
+    });
+  };
+
   const move = (module: MenuModule, by: number) => {
-    const from = slots.findIndex((s) => s.module === module);
+    const from = base.findIndex((s) => s.module === module);
     const to = from + by;
-    if (from < 0 || to < 0 || to >= slots.length) return;
-    const next = [...slots];
+    if (from < 0 || to < 0 || to >= base.length) return;
+    const next = [...base];
     const [item] = next.splice(from, 1);
-    if (item) next.splice(to, 0, item);
-    onChange(next);
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragging || !draft) return;
-    const moving = draft.find((s) => s.module === dragging);
-    if (!moving) return;
-    const others = draft.filter((s) => s.module !== dragging);
-    let at = 0;
-    for (const s of others) {
-      const box = rows.current.get(s.module)?.getBoundingClientRect();
-      if (box && e.clientY > box.top + box.height / 2) at += 1;
+    if (item) {
+      next.splice(to, 0, item);
+      commit(next);
     }
-    const next = [...others.slice(0, at), moving, ...others.slice(at)];
-    if (!sameSlots(next, draft)) setDraft(next);
   };
 
-  const endDrag = () => {
-    if (!dragging) return;
-    setDragging(null);
-    if (draft && !sameSlots(draft, slots)) onChange(draft);
-    else setDraft(null);
-  };
+  const { drag, startHandle } = usePointerReorder({
+    count: base.length,
+    targetAt: (_x, y) => {
+      const moving = drag ? base[drag.from] : undefined;
+      const others = moving ? base.filter((s) => s.module !== moving.module) : base;
+      let at = 0;
+      for (const s of others) {
+        const box = rows.current.get(s.module)?.getBoundingClientRect();
+        if (box && y > box.top + box.height / 2) at += 1;
+      }
+      return Math.min(at, base.length - 1);
+    },
+    onCommit: (from, to) => {
+      const next = [...base];
+      const [item] = next.splice(from, 1);
+      if (item) {
+        next.splice(to, 0, item);
+        if (!sameSlots(next, slots)) commit(next);
+      }
+    },
+  });
+
+  const dragging = drag ? (base[drag.from]?.module ?? null) : null;
+  const list = (() => {
+    if (!drag || drag.from === drag.over) return base;
+    const next = [...base];
+    const [item] = next.splice(drag.from, 1);
+    if (item) next.splice(drag.over, 0, item);
+    return next;
+  })();
 
   return (
-    <ol className="flex flex-col gap-px" onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+    <ol className="flex flex-col gap-px">
       {list.map((s, i) => {
         const m = moduleInfo(s.module);
         const fits = i < shown;
+        const baseIndex = base.findIndex((x) => x.module === s.module);
         return (
           <li
             key={s.module}
@@ -1136,12 +1168,7 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
               aria-label={t("settings.slots.move", { name: m.name })}
               title={t("settings.order.drag")}
               className="grid h-6 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-control text-ink-3 hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none active:cursor-grabbing"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.parentElement?.parentElement?.setPointerCapture(e.pointerId);
-                setDraft(slots);
-                setDragging(s.module);
-              }}
+              onPointerDown={startHandle(baseIndex)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                   e.preventDefault();
@@ -1158,7 +1185,7 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
                 {fits ? m.hint : t("settings.slots.noFit")}
               </div>
             </div>
-            <IconButton label={t("settings.slots.toPanel", { name: m.name })} onClick={() => onChange(slots.filter((x) => x.module !== s.module))}>
+            <IconButton label={t("settings.slots.toPanel", { name: m.name })} onClick={() => void onChange(slots.filter((x) => x.module !== s.module))}>
               <Icon.Close />
             </IconButton>
             {m.styles.length > 1 && (
@@ -1166,7 +1193,7 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
                 <Segmented<SlotStyle>
                   label={t("settings.slots.style", { name: m.name })}
                   value={m.styles.includes(s.style) ? s.style : "stacked"}
-                  onChange={(style) => onChange(slots.map((x) => (x.module === s.module ? { ...x, style } : x)))}
+                  onChange={(style) => void onChange(slots.map((x) => (x.module === s.module ? { ...x, style } : x)))}
                   options={m.styles.map((v) => ({ value: v, label: styleName(v), title: styleTitle(v) }))}
                 />
               </div>
@@ -1206,7 +1233,7 @@ function MenuBarStrip({ preview }: { preview: MenuBarPreview | null }) {
 
   return (
     <div className="flex h-9 items-center justify-end gap-3 overflow-hidden rounded-control bg-bar px-3 text-ink">
-      <span className="text-fine whitespace-nowrap text-ink-2">Tue 9:41</span>
+      <span className="text-fine whitespace-nowrap text-ink-2">{t("settings.menubar.sampleClock")}</span>
       <span className="inline-flex items-center rounded-[5px] bg-bar-2 px-1.5 py-[3px]">
         {preview ? (
           <canvas
@@ -1285,23 +1312,9 @@ function Keys({ payload }: { payload: ConfigPayload }) {
 function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save }) {
   const { t } = useT();
   const [status, setStatus] = useState<AutoCleanStatus | null>(null);
-  const [rootText, setRootText] = useState("");
-  const [rootError, setRootError] = useState<string | null>(null);
-  const [rootBusy, setRootBusy] = useState(false);
+  const [includeError, setIncludeError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
 
-  const addRoot = () => {
-    if (rootText.trim() === "" || rootBusy) return;
-    setRootBusy(true);
-    checkReclaimRoot(rootText)
-      .then((path) => {
-        setRootError(null);
-        if (!settings.reclaim_roots.includes(path)) void save({ reclaim_roots: [...settings.reclaim_roots, path] });
-        setRootText("");
-      })
-      .catch((e: unknown) => setRootError(typeof e === "string" ? e : e instanceof Error ? e.message : t("settings.reclaim.checkFailed")))
-      .finally(() => setRootBusy(false));
-  };
   const off = settings.auto_clean === "off";
 
   const refresh = () => {
@@ -1311,7 +1324,10 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
   };
   useEffect(refresh, []);
 
-  const saveThen = (patch: Partial<AppSettings>) => save(patch).then(refresh);
+  const saveThen = (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) =>
+    save(patch).then((ok) => {
+      if (ok) refresh();
+    });
 
   const setMode = (mode: AppSettings["auto_clean"]) => {
     if (settings.auto_clean === "off" && mode !== "off" && settings.auto_clean_targets.length === 0 && status) {
@@ -1321,10 +1337,11 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
     return saveThen({ auto_clean: mode });
   };
 
-  const toggleTarget = (id: string, on: boolean) => {
-    const rest = settings.auto_clean_targets.filter((x) => x !== id);
-    return saveThen({ auto_clean_targets: on ? [...rest, id] : rest });
-  };
+  const toggleTarget = (id: string, on: boolean) =>
+    saveThen((cur) => {
+      const rest = cur.auto_clean_targets.filter((x) => x !== id);
+      return { auto_clean_targets: on ? [...rest, id] : rest };
+    });
 
   const groups = (status?.targets ?? []).reduce<{ group: string; targets: AutoCleanStatus["targets"] }[]>((acc, x) => {
     const last = acc[acc.length - 1];
@@ -1415,12 +1432,18 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
           <button
             type="button"
             className="shrink-0 text-accent-ink hover:underline"
-            onClick={() => void autoCleanInclude(s.id).then(refresh)}
+            onClick={() => {
+              setIncludeError(null);
+              void autoCleanInclude(s.id)
+                .then(refresh)
+                .catch((e: unknown) => setIncludeError(String(e)));
+            }}
           >
             {t("settings.reclaim.includeAgain")}
           </button>
         </p>
       ))}
+      {includeError && <Problem>{includeError}</Problem>}
       {groups.length > 0 && (
         <div className={`flex flex-col gap-2 pt-1 transition-opacity duration-150 ${off ? "opacity-45" : ""}`}>
           {groups.map((g) => (
@@ -1460,45 +1483,13 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             onChange={(v) => void save({ reclaim_agent_folders: v })}
           />
           <p className="px-0.5 text-fine text-ink-3">{t("settings.reclaim.alsoLook")}</p>
-          {settings.reclaim_roots.length > 0 && (
-            <div>
-              <ul className="flex flex-col gap-0.5">
-                {settings.reclaim_roots.map((r) => (
-                  <li key={r} className="flex items-center gap-2 px-0.5">
-                    <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink" title={r}>
-                      {r}
-                    </span>
-                    <Button size="sm" onClick={() => void save({ reclaim_roots: settings.reclaim_roots.filter((x) => x !== r) })}>
-                      {t("settings.remove")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="flex items-center gap-2 px-0.5">
-            <input
-              value={rootText}
-              onChange={(e) => {
-                setRootText(e.target.value);
-                setRootError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") addRoot();
-              }}
-              placeholder="~/code"
-              aria-label={t("settings.reclaim.folderLabel")}
-              spellCheck={false}
-              className="h-7 min-w-0 flex-1 rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
-            />
-            <Button size="sm" disabled={rootText.trim() === "" || rootBusy} onClick={addRoot}>
-              {t("settings.add")}
-            </Button>
-          </div>
-          {rootError && <p className="px-0.5 text-fine text-danger">{rootError}</p>}
-          <p className="px-0.5 text-fine text-ink-3">
-            {t("settings.reclaim.buildHint")}
-          </p>
+          <FolderList
+            paths={settings.reclaim_roots}
+            onChange={(paths) => save({ reclaim_roots: paths })}
+            placeholder="~/code"
+            ariaLabel={t("settings.reclaim.folderLabel")}
+            help={t("settings.reclaim.buildHint")}
+          />
           <Switch
             label={t("settings.reclaim.downloads")}
             hint={t("settings.reclaim.downloadsHint")}
@@ -1511,7 +1502,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
         <h4 className="px-0.5 pb-0.5 text-fine font-medium text-ink-3">{t("settings.reclaim.never")}</h4>
         <FolderList
           paths={settings.reclaim_exclude}
-          onChange={(paths) => void save({ reclaim_exclude: paths })}
+          onChange={(paths) => save({ reclaim_exclude: paths })}
           placeholder="~/code/keep-this"
           ariaLabel={t("settings.reclaim.neverLabel")}
           help={t("settings.reclaim.neverHelp")}
@@ -1530,7 +1521,7 @@ function FolderList({
   help,
 }: {
   paths: string[];
-  onChange: (paths: string[]) => void;
+  onChange: (paths: string[]) => Promise<boolean>;
   placeholder: string;
   ariaLabel: string;
   help: string;
@@ -1544,10 +1535,14 @@ function FolderList({
     if (text.trim() === "" || busy) return;
     setBusy(true);
     checkReclaimRoot(text)
-      .then((path) => {
+      .then(async (path) => {
         setError(null);
-        if (!paths.includes(path)) onChange([...paths, path]);
-        setText("");
+        if (paths.includes(path)) {
+          setText("");
+          return;
+        }
+        const ok = await onChange([...paths, path]);
+        if (ok) setText("");
       })
       .catch((e: unknown) => setError(typeof e === "string" ? e : e instanceof Error ? e.message : t("settings.reclaim.checkFailed")))
       .finally(() => setBusy(false));
@@ -1562,7 +1557,7 @@ function FolderList({
               <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink" title={p}>
                 {p}
               </span>
-              <Button size="sm" onClick={() => onChange(paths.filter((x) => x !== p))}>
+              <Button size="sm" onClick={() => void onChange(paths.filter((x) => x !== p))}>
                 {t("settings.remove")}
               </Button>
             </li>
@@ -1678,12 +1673,12 @@ function Problem({ children }: { children: React.ReactNode }) {
   return <p className="text-fine leading-snug text-danger">{children}</p>;
 }
 
-function Key({ keys, v }: { keys: string[]; v: string }) {
+function Key({ keys: list, v }: { keys: string[]; v: string }) {
   return (
     <>
       <dt className="flex gap-1">
-        {keys.map((k) => (
-          <Kbd key={k}>{k}</Kbd>
+        {list.map((k) => (
+          <Kbd key={k}>{keyCap(k)}</Kbd>
         ))}
       </dt>
       <dd>{v}</dd>

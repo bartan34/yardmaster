@@ -1,4 +1,5 @@
 import { SOURCE_LOCALE, language, t, withLanguage } from "../i18n";
+import { keys } from "./keys";
 import type { DashboardTab } from "../types";
 
 /** The popover's tabs (kept here so the command list and `App.tsx` agree on the names). */
@@ -45,8 +46,8 @@ const RUN: { id: CommandId; hint: () => string; run: (c: CommandContext) => void
   { id: "config", hint: () => t("shell.palette.hintWindow"), run: (c) => c.openWindow("config") },
   { id: "hygiene", hint: () => t("shell.palette.hintWindow"), run: (c) => c.openWindow("hygiene") },
   { id: "window", hint: () => t("shell.palette.hintWindow"), run: (c) => c.openWindow("now") },
-  { id: "refresh", hint: () => "⌘R", run: (c) => c.refresh() },
-  { id: "settings", hint: () => "⌘,", run: (c) => c.openSettings() },
+  { id: "refresh", hint: () => keys("⌘R"), run: (c) => c.refresh() },
+  { id: "settings", hint: () => keys("⌘,"), run: (c) => c.openSettings() },
 ];
 
 type CommandId =

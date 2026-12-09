@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { getUsage, listSessions, openDashboard } from "../lib/ipc";
 import type { UsagePayload, UsageShare } from "../types";
@@ -35,12 +35,17 @@ type Dist = "agents" | "projects" | "models" | "providers" | "sessions";
 function useUsage(period: Period, agent: AgentChoice): { usage: UsagePayload | null; error: string | null; stale: boolean } {
   const [loaded, setLoaded] = useState<{ key: string; usage: UsagePayload } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scannedAt = useRef(0);
   const key = `${period}/${agent}`;
   useEffect(() => {
     let alive = true;
-    let scannedAt = 0;
     const load = (scan: boolean) =>
-      (scan ? listSessions().then(() => void (scannedAt = Date.now())) : Promise.resolve())
+      (scan
+        ? listSessions().then(() => {
+            scannedAt.current = Date.now();
+          })
+        : Promise.resolve()
+      )
         .then(() => getUsage(usageRequest(period, agent)))
         .then((u) => {
           if (alive) {
@@ -51,8 +56,8 @@ function useUsage(period: Period, agent: AgentChoice): { usage: UsagePayload | n
         .catch((e: unknown) => {
           if (alive) setError(String(e));
         });
-    const onFocus = () => void load(Date.now() - scannedAt >= RESCAN_MS);
-    void load(true);
+    const onFocus = () => void load(Date.now() - scannedAt.current >= RESCAN_MS);
+    void load(Date.now() - scannedAt.current >= RESCAN_MS);
     const t = setInterval(() => void load(false), REFRESH_MS);
     window.addEventListener("focus", onFocus);
     return () => {
@@ -110,6 +115,7 @@ export function TokensPanel() {
   return (
     <div className="flex flex-col gap-1">
       {controls}
+      {error && <p className="mx-2.5 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p>}
       <div className={`flex flex-col gap-1 transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}>
         <Totals usage={usage} compact />
         {usage.agents.length === 0 ? (

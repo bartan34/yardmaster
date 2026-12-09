@@ -1,6 +1,23 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { resolveLanguage, setLanguage } from "../i18n";
 import type { AppSettings } from "../types";
+
+const opacityListeners = new Set<() => void>();
+let opacityPreview: number | null = null;
+
+/** Live preview of `panel_opacity` while dragging its slider; pass `null` to restore the saved value. */
+export function setPanelOpacityPreview(opacity: number | null): void {
+  if (opacityPreview === opacity) return;
+  opacityPreview = opacity;
+  for (const listener of opacityListeners) listener();
+}
+
+function subscribeOpacity(listener: () => void): () => void {
+  opacityListeners.add(listener);
+  return () => {
+    opacityListeners.delete(listener);
+  };
+}
 
 /**
  * Push the appearance settings onto `<html>` as data attributes and one inline
@@ -8,6 +25,9 @@ import type { AppSettings } from "../types";
  * so the stylesheet needs a single dark block instead of a media query and a class.
  */
 export function useAppearance(s: AppSettings) {
+  const preview = useSyncExternalStore(subscribeOpacity, () => opacityPreview);
+  const opacity = preview ?? s.panel_opacity;
+
   useLayoutEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -21,9 +41,9 @@ export function useAppearance(s: AppSettings) {
     root.dataset.weight = s.text_weight;
     if (s.colored_agent_icons) delete root.dataset.agentIcons;
     else root.dataset.agentIcons = "mono";
-    root.style.setProperty("--panel-alpha", String(s.panel_opacity / 100));
+    root.style.setProperty("--panel-alpha", String(opacity / 100));
     return () => media.removeEventListener("change", applyTheme);
-  }, [s.theme, s.accent, s.text_size, s.text_weight, s.panel_opacity, s.colored_agent_icons]);
+  }, [s.theme, s.accent, s.text_size, s.text_weight, opacity, s.colored_agent_icons]);
 }
 
 /**

@@ -15,6 +15,7 @@ export function Button({
   variant = "ghost",
   icon,
   title,
+  "aria-label": ariaLabel,
   disabled = false,
   autoFocus = false,
   size = "md",
@@ -24,6 +25,7 @@ export function Button({
   variant?: ButtonVariant;
   icon?: ReactNode;
   title?: string | undefined;
+  "aria-label"?: string | undefined;
   disabled?: boolean;
   autoFocus?: boolean;
   size?: "sm" | "md";
@@ -38,6 +40,7 @@ export function Button({
     <button
       type="button"
       title={title}
+      aria-label={ariaLabel}
       disabled={disabled}
       autoFocus={autoFocus}
       onClick={onClick}
@@ -386,7 +389,9 @@ export function Stepper({
         defaultValue={value}
         key={value}
         onBlur={(e) => {
-          const next = clamp(Number(e.target.value) || value);
+          const trimmed = e.target.value.trim();
+          const raw = Number(trimmed);
+          const next = clamp(trimmed === "" || Number.isNaN(raw) ? value : raw);
           if (next !== value) onChange(next);
           else e.target.value = String(value);
         }}

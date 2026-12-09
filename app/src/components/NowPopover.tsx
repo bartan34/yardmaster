@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { updateSettings } from "../lib/ipc";
+import { patchSettings } from "../lib/ipc";
 import { useT, type TKey } from "../i18n";
 import { usePopoverUsage } from "../hooks/usePopoverUsage";
 import { useSpace } from "../hooks/useSpace";
@@ -127,7 +127,8 @@ export function NowPopover({
   const { t } = useT();
   const usage = usePopoverUsage();
   const { data: space } = useSpace();
-  const save = (patch: Partial<AppSettings>) => void updateSettings({ ...settings, ...patch }).catch(() => undefined);
+  const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
+    void patchSettings(patch).catch(() => undefined);
   const sections = arrangeSections(settings);
   const shown = sections.filter((s) => !s.hidden);
 
@@ -202,7 +203,7 @@ export function NowPopover({
             summary={b.summary}
             actions={b.actions}
             onFold={() =>
-              save({ popover_sections_collapsed: toggled(settings.popover_sections_collapsed, def.id, collapsed) })
+              save((cur) => ({ popover_sections_collapsed: toggled(cur.popover_sections_collapsed, def.id, collapsed) }))
             }
             onOpen={() => onTab(opens.tab)}
           >

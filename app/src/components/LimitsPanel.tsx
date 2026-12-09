@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { t, useT } from "../i18n";
-import { copyText, refreshClaudeLimits, refreshVendorLimits, updateSettings } from "../lib/ipc";
-import type { AppSettings, ClaudeSetup, GeminiSetup, UsageLimits } from "../types";
+import { copyText, patchSettings, refreshClaudeLimits, refreshVendorLimits } from "../lib/ipc";
+import { agentId, type AppSettings, type ClaudeSetup, type GeminiSetup, type UsageLimits } from "../types";
 import { AgentTile } from "./icons";
 import { StatusLineSetup } from "./StatusLineSetup";
 import {
@@ -54,7 +54,7 @@ export function LimitsPanel({ limits, settings }: { limits: UsageLimits[] | null
         className="flex flex-col gap-1"
         items={layout.shown.map((l) => ({
           key: limitKey(l),
-          node: <ToolLimits limits={l} now={now} settings={settings} />,
+          node: <ToolLimits limits={l} now={now} />,
         }))}
         onReorder={layout.reorder}
         onHide={layout.hide}
@@ -66,14 +66,14 @@ export function LimitsPanel({ limits, settings }: { limits: UsageLimits[] | null
 }
 
 /** One line for a tool unused for a while; a click opens its meters. */
-function ToolLimits({ limits, now, settings }: { limits: UsageLimits; now: number; settings: AppSettings }) {
+function ToolLimits({ limits, now }: { limits: UsageLimits; now: number }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   if (limits.side && !limits.side.enabled && limits.windows.length === 0) {
-    return <SideOff limits={limits} settings={settings} />;
+    return <SideOff limits={limits} />;
   }
   if (limits.collapsed && !open) {
-    const agent = typeof limits.agent === "string" ? limits.agent : limits.agent.other;
+    const agent = agentId(limits.agent);
     return (
       <div className="flex items-center gap-1 rounded-md hover:bg-wash">
         <button
@@ -97,7 +97,7 @@ function ToolLimits({ limits, now, settings }: { limits: UsageLimits; now: numbe
       </div>
     );
   }
-  return <ToolLimitsOpen limits={limits} now={now} settings={settings} />;
+  return <ToolLimitsOpen limits={limits} now={now} />;
 }
 
 /**
@@ -106,16 +106,16 @@ function ToolLimits({ limits, now, settings }: { limits: UsageLimits; now: numbe
  * clicks Turn on (Cursor: the app source; Gemini: the Gemini app source) or picks a
  * source in Settings → Limits.
  */
-function SideOff({ limits, settings }: { limits: UsageLimits; settings: AppSettings }) {
+function SideOff({ limits }: { limits: UsageLimits }) {
   const { t } = useT();
-  const agent = typeof limits.agent === "string" ? limits.agent : limits.agent.other;
+  const agent = agentId(limits.agent);
   const [problem, setProblem] = useState<string | null>(null);
   const turnOn = () => {
     setProblem(null);
-    updateSettings(
+    patchSettings(
       agent === "gemini-cli"
-        ? { ...settings, gemini_local_limits: true, gemini_cli_limits: true }
-        : { ...settings, cursor_limits_source: "app" },
+        ? { gemini_local_limits: true, gemini_cli_limits: true }
+        : { cursor_limits_source: "app" },
     ).catch((e: unknown) => setProblem(String(e)));
   };
   return (
@@ -146,10 +146,10 @@ function SideOff({ limits, settings }: { limits: UsageLimits; settings: AppSetti
   );
 }
 
-function ToolLimitsOpen({ limits, now, settings }: { limits: UsageLimits; now: number; settings: AppSettings }) {
+function ToolLimitsOpen({ limits, now }: { limits: UsageLimits; now: number }) {
   const { t } = useT();
-  const bars = useBarLayout(limits, settings);
-  const agent = typeof limits.agent === "string" ? limits.agent : limits.agent.other;
+  const bars = useBarLayout(limits);
+  const agent = agentId(limits.agent);
   const noReading = limits.at_ms === null && limits.windows.length === 0;
   const fetch = limits.fetch;
   const side = limits.side;
@@ -236,23 +236,18 @@ function ToolLimitsOpen({ limits, now, settings }: { limits: UsageLimits; now: n
           items={limits.windows.map((w) => ({
             key: w.key,
             node: (
-              <div className="flex flex-col gap-1">
-                <Meter
-                  label={t("usage.gauge.windowLimit", { label: w.label })}
-                  value={w.used}
-                  percent={w.fill}
-                  note={w.reset}
-                  level={w.level}
-                  levelLabel={w.level_label}
-                  dim={w.reset_since}
-                  actions={<BarMenu title={w.label} />}
-                />
-                {w.pace && (
-                  <p className={`text-fine ${w.pace.deficit ? "text-level-warn" : "text-ink-3"}`}>
-                    {w.pace.label} · {w.pace.detail}
-                  </p>
-                )}
-              </div>
+              <Meter
+                label={t("usage.gauge.windowLimit", { label: w.label })}
+                value={w.used}
+                percent={w.fill}
+                note={w.reset}
+                level={w.level}
+                levelLabel={w.level_label}
+                dim={w.reset_since}
+                marker={w.pace?.marker}
+                pace={w.pace}
+                actions={<BarMenu title={w.label} />}
+              />
             ),
           }))}
           onReorder={bars.reorder}

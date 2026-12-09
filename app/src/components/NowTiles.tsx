@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { t, useT } from "../i18n";
-import { useSpace } from "../hooks/useSpace";
-import type { AgentsPayload, AppSettings, DashboardTab, UsageLimits, UsagePayload } from "../types";
+import type { AgentsPayload, AppSettings, DashboardTab, SpacePayload, UsageLimits, UsagePayload } from "../types";
 import { LimitsTile } from "./NowLimits";
 import { AgentsTile, DiskTile, TokensTile } from "./NowStats";
 
@@ -94,12 +93,6 @@ export function groupRows(tiles: NowTileDef[]): { kind: TileKind; tiles: NowTile
   return rows;
 }
 
-/** The Disk tile with its own Reclaim overview, so a hidden tile never asks for a measure. */
-function LiveDiskTile({ onOpen }: { onOpen: () => void }) {
-  const { data } = useSpace();
-  return <DiskTile space={data} onOpen={onOpen} />;
-}
-
 /**
  * The main window's Now dashboard: the shown tiles in the user's order, grouped into rows
  * by kind. The two lists arrive already built by `PortsView` (filter, selection, and
@@ -110,6 +103,7 @@ export function NowBoard({
   agents,
   limits,
   usage,
+  space,
   onOpen,
   lists,
 }: {
@@ -118,6 +112,8 @@ export function NowBoard({
   limits: UsageLimits[] | null;
   /** `getUsage({ days: 7 })` over the window's scan; null until it arrives. */
   usage: UsagePayload | null;
+  /** Shared Reclaim overview from `Dashboard`; null until measured. */
+  space: SpacePayload | null;
   onOpen: (tab: DashboardTab) => void;
   lists: { sessions: ReactNode; ports: ReactNode };
 }) {
@@ -139,7 +135,7 @@ export function NowBoard({
       case "tokens":
         return <TokensTile usage={usage} onOpen={() => onOpen("usage")} />;
       case "disk":
-        return <LiveDiskTile onOpen={() => onOpen("reclaim")} />;
+        return <DiskTile space={space} onOpen={() => onOpen("reclaim")} />;
       case "limits":
         return <LimitsTile limits={limits} settings={settings} onOpenUsage={() => onOpen("usage")} />;
       default:

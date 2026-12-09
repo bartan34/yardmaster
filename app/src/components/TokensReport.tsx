@@ -2,7 +2,7 @@ import { useState } from "react";
 import { t, useT } from "../i18n";
 import { EmptyState } from "./EmptyState";
 import { BarChart, SectionLabel, Segmented, VendorDot, vendorColor } from "./ui";
-import type { Agent, UsagePart, UsagePayload, UsageRequest, UsageShare } from "../types";
+import { agentId, KNOWN_AGENTS, type UsagePart, type UsagePayload, type UsageRequest, type UsageShare } from "../types";
 
 export type Period = "1" | "7" | "30" | "0";
 export type AgentChoice = "all" | NonNullable<UsageRequest["agent"]>;
@@ -26,14 +26,7 @@ export const periodOptions = (): { value: Period; label: string; title: string }
 /** The agent choices; call while rendering. */
 export const agentOptions = (): { value: AgentChoice; label: string }[] => [
   { value: "all", label: t("usage.tokens.allAgents") },
-  { value: "claude-code", label: "Claude Code" },
-  { value: "codex", label: "Codex" },
-  { value: "gemini-cli", label: "Gemini CLI" },
-  { value: "opencode", label: "OpenCode" },
-  { value: "antigravity", label: "Antigravity" },
-  { value: "pi", label: "Pi" },
-  { value: "qwen-code", label: "Qwen Code" },
-  { value: "kimi-code", label: "Kimi Code" },
+  ...KNOWN_AGENTS,
 ];
 
 /** The request a period and agent choice stand for. */
@@ -151,11 +144,6 @@ export function Totals({ usage, compact = false }: { usage: UsagePayload; compac
   );
 }
 
-/** The agent id a colour is looked up by; agents without their own colour get the neutral. */
-export function agentKey(agent: Agent | null): string {
-  return typeof agent === "string" ? agent : "other";
-}
-
 /**
  * Per-day (or per-month) bars, stacked by agent in vendor colours or by kind (input +
  * output under cache). The split control shows only when more than one agent used tokens.
@@ -179,7 +167,7 @@ export function Chart({
   const series = legend.map((p) => ({
     key: p.key,
     label: p.label,
-    color: split === "agent" ? vendorColor(agentKey(p.agent)) : (KIND_COLOR[p.key] ?? "var(--ink-3)"),
+    color: split === "agent" ? vendorColor(agentId(p.agent)) : (KIND_COLOR[p.key] ?? "var(--ink-3)"),
   }));
   const switcher = usage.chart_agents.length > 1 && (
     <Segmented size={compact ? "sm" : "md"} label={t("usage.tokens.splitBy")} value={split} options={splits()} onChange={onSplit} />
@@ -228,7 +216,7 @@ function Shares({ rows }: { rows: UsageShare[] }) {
           className="grid grid-cols-[minmax(0,1fr)_120px_64px_80px] items-center gap-3 rounded-row px-2.5 py-1.5 hover:bg-wash lg:grid-cols-[minmax(0,1fr)_56px_56px_84px] lg:gap-2.5 xl:grid-cols-[minmax(0,1fr)_96px_64px_80px]"
         >
           <div className="flex min-w-0 items-center gap-2">
-            {r.agent !== null && <VendorDot agent={agentKey(r.agent)} />}
+            {r.agent !== null && <VendorDot agent={agentId(r.agent)} />}
             <div className="min-w-0">
               <div className="truncate text-title font-title text-ink" title={r.label}>
                 {r.label}
@@ -264,7 +252,7 @@ export function ShareBar({ row }: { row: UsageShare }) {
           <div className="h-full flex-1 bg-series-1" />
         ) : (
           row.parts.map((p) => (
-            <div key={p.key} className="h-full" style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentKey(p.agent)) }} />
+            <div key={p.key} className="h-full" style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentId(p.agent)) }} />
           ))
         )}
       </div>
@@ -277,7 +265,7 @@ export function CompactShareRow({ row }: { row: UsageShare }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_44px_auto_32px] items-center gap-2 rounded-row px-2.5 py-1 hover:bg-wash">
       <div className="flex min-w-0 items-center gap-2">
-        {row.agent !== null && <VendorDot agent={agentKey(row.agent)} />}
+        {row.agent !== null && <VendorDot agent={agentId(row.agent)} />}
         <span className="truncate text-body text-ink" title={row.detail ? `${row.label}\n${row.detail}` : row.label}>
           {row.label}
         </span>

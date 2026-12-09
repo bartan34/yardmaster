@@ -30,7 +30,15 @@ export function DiskTab() {
   const [growth, setGrowth] = useState<GrowthPayload | null>(null);
   const [autoNote, setAutoNote] = useState<string | null>(null);
   // Trash batches that existed before the clean: the new one is the first not in it.
-  const before = useRef<Set<string>>(new Set());
+  const before = useRef<Set<string> | null>(null);
+  const cleanSeq = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const measured = data?.measured_at_ms ?? 0;
 
   useEffect(() => {
@@ -76,23 +84,33 @@ export function DiskTab() {
   const start = data.start_here;
 
   const begin = (selection: CleanSelection) => {
+    const mine = ++cleanSeq.current;
     setDone(null);
+    before.current = null;
     trashList()
       .then((list) => {
+        if (!mounted.current || cleanSeq.current !== mine) return;
         before.current = new Set(list.batches.map((b) => b.id));
+        setSheet(selection);
       })
-      .catch(() => undefined);
-    setSheet(selection);
+      .catch(() => {
+        if (!mounted.current || cleanSeq.current !== mine) return;
+        before.current = null;
+        setSheet(selection);
+      });
   };
 
   const finished = (r: ReclaimResult) => {
+    const mine = ++cleanSeq.current;
+    const prior = before.current;
     setSheet(null);
     setDone({ text: r.message, batch: null, plain: r.result === "nothing" });
     void reload(true);
-    if (r.result === "nothing") return;
+    if (r.result === "nothing" || !prior) return;
     trashList()
       .then((list) => {
-        const batch = list.batches.find((b) => !before.current.has(b.id) && b.restorable) ?? null;
+        if (!mounted.current || cleanSeq.current !== mine) return;
+        const batch = list.batches.find((b) => !prior.has(b.id) && b.restorable) ?? null;
         if (batch) {
           setDone({ text: t("now.diskTab.movedToTrash", { size: batchSize(batch.title) }), batch, plain: false });
         }
@@ -103,12 +121,17 @@ export function DiskTab() {
   const undo = () => {
     const batch = done?.batch;
     if (!batch) return;
+    cleanSeq.current += 1;
     setUndoing(true);
     restoreTrash(batch.id, null)
-      .then((r) => setDone({ text: r.message, batch: null, plain: true }))
-      .catch((e: unknown) => setDone({ text: String(e), batch: null, plain: true }))
+      .then((r) => {
+        if (mounted.current) setDone({ text: r.message, batch: null, plain: true });
+      })
+      .catch((e: unknown) => {
+        if (mounted.current) setDone({ text: String(e), batch: null, plain: true });
+      })
       .finally(() => {
-        setUndoing(false);
+        if (mounted.current) setUndoing(false);
         void reload(true);
       });
   };
@@ -154,7 +177,15 @@ export function DiskTab() {
       )}
       {done && (
         <div className="px-1.5">
-          <CleanDoneLine done={done} busy={undoing} onUndo={undo} onDismiss={() => setDone(null)} />
+          <CleanDoneLine
+            done={done}
+            busy={undoing}
+            onUndo={undo}
+            onDismiss={() => {
+              cleanSeq.current += 1;
+              setDone(null);
+            }}
+          />
         </div>
       )}
       {!done && autoNote && <p className="px-1.5 text-fine text-ink-3">{autoNote}</p>}

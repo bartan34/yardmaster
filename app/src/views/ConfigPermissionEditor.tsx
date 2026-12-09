@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/icons";
 import { Button } from "../components/ui";
 import { Segmented } from "../components/Segmented";
 import { t, useT } from "../i18n";
-import type { Agent, ConfigPermissionSection, PermissionEdit } from "../types";
-import { agentKey } from "./ConfigParts";
+import { agentId, type Agent, type ConfigPermissionSection, type PermissionEdit } from "../types";
 
 /**
  * In-app editing of one settings file's permissions. Nothing is written from here: each
@@ -17,7 +16,7 @@ import { agentKey } from "./ConfigParts";
 /** The file kinds the editor opens, by agent and file name. */
 export function editableKind(agent: Agent, path: string): "claude" | "codex" | null {
   const name = path.split(/[\\/]/).pop() ?? "";
-  const id = agentKey(agent);
+  const id = agentId(agent);
   if (id === "claude-code" && (name === "settings.json" || name === "settings.local.json")) return "claude";
   if (id === "codex" && name === "config.toml") return "codex";
   return null;
@@ -121,6 +120,39 @@ function ClaudeEditor({
   const savedMode = valuesOf(section, "permissions.defaultMode")[0] ?? "";
   const offered = CLAUDE_MODES.some((m) => m.value === savedMode);
   const [mode, setMode] = useState<string>(offered ? savedMode : "");
+
+  // Sync only settings that actually changed on disk and whose drafts are clean or now match
+  // the saved value, so saving one field never wipes unsaved edits in the other tabs.
+  const prevSaved = useRef<{ lists: Record<ListKey, string[]>; mode: string }>({
+    lists: { allow: saved("allow"), ask: saved("ask"), deny: saved("deny") },
+    mode: savedMode,
+  });
+  useEffect(() => {
+    const nextLists: Record<ListKey, string[]> = {
+      allow: valuesOf(section, "permissions.allow"),
+      ask: valuesOf(section, "permissions.ask"),
+      deny: valuesOf(section, "permissions.deny"),
+    };
+    const prevLists = prevSaved.current.lists;
+    setDrafts((cur) => {
+      let updated: Record<ListKey, string> | null = null;
+      for (const k of LISTS) {
+        if (same(nextLists[k], prevLists[k])) continue;
+        const lines = linesOf(cur[k]);
+        if (same(lines, prevLists[k]) || same(lines, nextLists[k])) {
+          updated ??= { ...cur };
+          updated[k] = nextLists[k].join("\n");
+        }
+      }
+      return updated ?? cur;
+    });
+    const prevMode = prevSaved.current.mode;
+    if (savedMode !== prevMode) {
+      setMode((cur) => (cur === prevMode || cur === savedMode ? (offered ? savedMode : "") : cur));
+    }
+    prevSaved.current = { lists: nextLists, mode: savedMode };
+  }, [section, savedMode, offered]);
+
   const changed = (k: ListKey) => !same(linesOf(drafts[k]), saved(k));
   const count = (k: ListKey) => linesOf(drafts[k]).length;
   return (
@@ -220,6 +252,14 @@ function Choice({
   const saved = valuesOf(section, setting)[0] ?? "";
   const offered = options.some((o) => o.value === saved);
   const [value, setValue] = useState<string>(offered ? saved : "");
+  const prevSaved = useRef(saved);
+  useEffect(() => {
+    if (saved !== prevSaved.current) {
+      const prev = prevSaved.current;
+      setValue((cur) => (cur === prev || cur === saved ? (offered ? saved : "") : cur));
+      prevSaved.current = saved;
+    }
+  }, [saved, offered]);
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-2">

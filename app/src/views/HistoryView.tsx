@@ -4,6 +4,7 @@ import { Icon } from "../components/icons";
 import { Badge, Button, IconButton, Kbd, Segmented, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
 import { copyText, exportSession, searchSessions } from "../lib/ipc";
+import { keys } from "../lib/keys";
 import type { SearchPayload, SearchRow, SessionRow, SnippetLine } from "../types";
 import { ActivityPanel, type ActivityKind } from "./HistoryActivity";
 import { useT } from "../i18n";
@@ -227,7 +228,7 @@ export function HistoryView({
                 className="h-8 w-full rounded-control bg-field pr-9 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
               />
               <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
-                <Kbd>⌘F</Kbd>
+                <Kbd>{keys("⌘F")}</Kbd>
               </span>
             </label>
           </div>

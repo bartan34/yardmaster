@@ -10,7 +10,7 @@ import { useSessions } from "./hooks/useSessions";
 import { useSpace } from "./hooks/useSpace";
 import { NowCustomize } from "./components/NowCustomize";
 import { NowBoard } from "./components/NowTiles";
-import { getUsage, onDashboardTab, takeDashboardTab, updateSettings } from "./lib/ipc";
+import { getUsage, onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
 import type { DashboardTab, DashboardTabPayload, ReclaimFocus, UsagePayload } from "./types";
 import { ConfigView } from "./views/ConfigView";
 import { HistoryView } from "./views/HistoryView";
@@ -79,13 +79,17 @@ export function Dashboard() {
     };
     // Not guarded by `cancelled`: the pending tab can be taken only once, and in
     // StrictMode the first (discarded) effect run is the one that receives it.
-    void takeDashboardTab().then((request) => {
-      if (request) route(request);
-    });
-    void onDashboardTab(route).then((un) => {
-      if (cancelled) un();
-      else unlisten = un;
-    });
+    void takeDashboardTab()
+      .then((request) => {
+        if (request) route(request);
+      })
+      .catch(() => undefined);
+    void onDashboardTab(route)
+      .then((un) => {
+        if (cancelled) un();
+        else unlisten = un;
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       unlisten?.();
@@ -128,11 +132,12 @@ export function Dashboard() {
   const openSettings = useCallback(() => setTab("settings"), []);
   const shownPorts = ports.rows.filter(isShown).length;
   const storage = sessions.data?.storage;
-  // Reclaim's readout is what its overview can clean safely; it reloads on every
-  // `reclaim://changed` (a clean, a prune, a restore, an owner command, an auto clean).
-  const space = useSpace().data;
-  const reclaimSize = space && space.safe > 0 ? space.safe_label : null;
-  const reclaimTitle = space ? t("shell.nav.reclaimDetail", { safe: space.safe_label, total: space.total_label }) : undefined;
+  // Reclaim's overview is owned once for the window and shared with NowBoard and ReclaimView.
+  const space = useSpace();
+  const reclaimSize = space.data && space.data.safe > 0 ? space.data.safe_label : null;
+  const reclaimTitle = space.data
+    ? t("shell.nav.reclaimDetail", { safe: space.data.safe_label, total: space.data.total_label })
+    : undefined;
 
   const settings = config.config.app;
   const pinned = settings.sidebar_pinned;
@@ -148,7 +153,7 @@ export function Dashboard() {
     window.clearTimeout(peekTimer.current);
     // Unpinning under the pointer leaves it open until the pointer moves away.
     setPeek(pinned);
-    void updateSettings({ ...settings, sidebar_pinned: !pinned }).catch(() => undefined);
+    void patchSettings({ sidebar_pinned: !pinned }).catch(() => undefined);
   };
 
   return (
@@ -266,6 +271,7 @@ export function Dashboard() {
                 agents={ports.agents}
                 limits={ports.limits}
                 usage={usage}
+                space={space.data}
                 onOpen={setTab}
                 lists={lists}
               />
@@ -274,7 +280,7 @@ export function Dashboard() {
         )}
         {mounted("reclaim") && (
           <Kept shown={tab === "reclaim"}>
-            <ReclaimView sessions={sessions} focus={reclaimFocus} />
+            <ReclaimView sessions={sessions} space={space} focus={reclaimFocus} />
           </Kept>
         )}
         {mounted("history") && (
@@ -289,7 +295,7 @@ export function Dashboard() {
         )}
         {mounted("usage") && (
           <Kept shown={tab === "usage"}>
-            <UsageView sessions={sessions} settings={config.config.app} />
+            <UsageView sessions={sessions} settings={config.config.app} limits={ports.limits} />
           </Kept>
         )}
         {mounted("config") && (

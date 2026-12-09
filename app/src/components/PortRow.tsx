@@ -88,84 +88,83 @@ export function PortRowItem({
         {(selected || expanded) && (
           <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-accent" aria-hidden />
         )}
-        <button
-          type="button"
-          onClick={onToggle}
-          onMouseEnter={onSelect}
-          aria-expanded={expanded}
-          className="flex w-full items-center gap-2.5 px-2.5 py-[7px] text-left"
-        >
-          <RuntimeTile process={e.process_name} framework={d.framework} muted={ghost} />
-          <span
-            className={`tnum w-[50px] shrink-0 font-mono text-port font-port tracking-[-0.02em] ${
-              ghost ? "text-ink-3" : "text-ink"
-            }`}
+        <div onMouseEnter={onSelect} className="flex w-full items-center gap-2.5 px-2.5 py-[7px]">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={expanded}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
           >
-            {key.port}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryDot[e.classification.category]} ${
-                  ghost ? "opacity-40" : ""
-                }`}
-                aria-hidden
-              />
-              <span
-                className={`min-w-[38%] truncate text-title font-title tracking-[-0.01em] ${
-                  ghost ? "text-ink-2" : "text-ink"
-                }`}
-                title={d.title}
-              >
-                {d.title}
-              </span>
-              {d.agent && (
-                <Badge
-                  tone={d.agent_alive === false ? "ghost" : "neutral"}
-                  title={
-                    d.agent_alive === false
-                      ? t("ports.portRow.agentEnded", { agent: d.agent })
-                      : t("ports.portRow.startedBy", { agent: d.agent })
-                  }
+            <RuntimeTile process={e.process_name} framework={d.framework} muted={ghost} />
+            <span
+              className={`tnum w-[50px] shrink-0 font-mono text-port font-port tracking-[-0.02em] ${
+                ghost ? "text-ink-3" : "text-ink"
+              }`}
+            >
+              {key.port}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryDot[e.classification.category]} ${
+                    ghost ? "opacity-40" : ""
+                  }`}
+                  aria-hidden
+                />
+                <span
+                  className={`min-w-[38%] truncate text-title font-title tracking-[-0.01em] ${
+                    ghost ? "text-ink-2" : "text-ink"
+                  }`}
+                  title={d.title}
                 >
-                  {shortAgent(d.agent)}
-                </Badge>
-              )}
-              {e.scope === "network" && (
-                <Badge tone="accent" title={t("ports.portRow.lanTitle")}>
-                  {t("ports.portRow.lan")}
-                </Badge>
-              )}
-            </span>
-            <span className="mt-0.5 block truncate text-meta text-ink-3">
-              {d.orphan ? (
-                <span className="inline-flex items-center gap-1 text-ink-2">
-                  <Icon.Moon />
-                  {d.orphan}
-                  {parts.length > 0 ? `  ·  ${meta}` : ""}
+                  {d.title}
                 </span>
-              ) : (
-                meta
-              )}
+                {d.agent && (
+                  <Badge
+                    tone={d.agent_alive === false ? "ghost" : "neutral"}
+                    title={
+                      d.agent_alive === false
+                        ? t("ports.portRow.agentEnded", { agent: d.agent })
+                        : t("ports.portRow.startedBy", { agent: d.agent })
+                    }
+                  >
+                    {shortAgent(d.agent)}
+                  </Badge>
+                )}
+                {e.scope === "network" && (
+                  <Badge tone="accent" title={t("ports.portRow.lanTitle")}>
+                    {t("ports.portRow.lan")}
+                  </Badge>
+                )}
+              </span>
+              <span className="mt-0.5 block truncate text-meta text-ink-3">
+                {d.orphan ? (
+                  <span className="inline-flex items-center gap-1 text-ink-2">
+                    <Icon.Moon />
+                    {d.orphan}
+                    {parts.length > 0 ? `  ·  ${meta}` : ""}
+                  </span>
+                ) : (
+                  meta
+                )}
+              </span>
             </span>
-          </span>
-          <span className="tnum shrink-0 font-mono text-fine text-ink-3">{d.memory}</span>
-          <span
-            role="button"
-            tabIndex={-1}
+            <span className="tnum shrink-0 font-mono text-fine text-ink-3">{d.memory}</span>
+          </button>
+          <button
+            type="button"
             title={d.pinned ? t("ports.portRow.unpin") : t("ports.portRow.pin")}
             aria-label={d.pinned ? t("ports.portRow.unpin") : t("ports.portRow.pin")}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              void togglePin(key);
-            }}
+            onClick={() => void togglePin(key).catch((err: unknown) => onFlash(String(err)))}
             className={`grid h-6 w-5 shrink-0 place-items-center transition-opacity duration-150 ${
-              d.pinned ? "text-accent" : "text-ink-3 opacity-0 group-hover/row:opacity-100 hover:text-accent"
+              d.pinned
+                ? "text-accent"
+                : "text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-accent"
             }`}
           >
             <Icon.Star filled={d.pinned} />
-          </span>
-        </button>
+          </button>
+        </div>
         {expanded && <Detail row={row} openers={openers} settings={settings} onFlash={onFlash} />}
       </div>
     </li>
@@ -205,7 +204,7 @@ function Detail({
     setEditing(false);
     const next = draft.trim();
     if (next === (d.label ?? "")) return;
-    void setLabel(key, next === "" ? null : next);
+    void setLabel(key, next === "" ? null : next).catch((err: unknown) => onFlash(String(err)));
   };
 
   const runStop = async (force: boolean) => {

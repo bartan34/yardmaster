@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { getAgents, getLimits, getSnapshot, subscribe } from "../lib/ipc";
 import {
   rowId,
@@ -68,21 +68,47 @@ export function usePorts() {
 
     (async () => {
       // Register listeners before asking for the snapshot so no diff is lost in between.
-      unsubscribe = await subscribe({
-        onSnapshot: (payload) => dispatch({ type: "snapshot", payload }),
-        onChanged: (diff) => dispatch({ type: "changed", diff }),
-        onError: (e) => dispatch({ type: "error", message: e.message }),
-        onConfig: setConfig,
-        onAnchor: setAnchor,
-        onNavigate: setNavigate,
-        onAgents: setAgents,
-        onLimits: setLimits,
-      });
-      if (cancelled) return;
       try {
-        dispatch({ type: "snapshot", payload: await getSnapshot() });
+        const un = await subscribe({
+          onSnapshot: (payload) => {
+            if (!cancelled) dispatch({ type: "snapshot", payload });
+          },
+          onChanged: (diff) => {
+            if (!cancelled) dispatch({ type: "changed", diff });
+          },
+          onError: (e) => {
+            if (!cancelled) dispatch({ type: "error", message: e.message });
+          },
+          onConfig: (c) => {
+            if (!cancelled) setConfig(c);
+          },
+          onAnchor: (a) => {
+            if (!cancelled) setAnchor(a);
+          },
+          onNavigate: (n) => {
+            if (!cancelled) setNavigate(n);
+          },
+          onAgents: (a) => {
+            if (!cancelled) setAgents(a);
+          },
+          onLimits: (l) => {
+            if (!cancelled) setLimits(l);
+          },
+        });
+        if (cancelled) {
+          un();
+          return;
+        }
+        unsubscribe = un;
       } catch (e) {
-        dispatch({ type: "error", message: String(e) });
+        if (!cancelled) dispatch({ type: "error", message: String(e) });
+        return;
+      }
+      try {
+        const snapshot = await getSnapshot();
+        if (!cancelled) dispatch({ type: "snapshot", payload: snapshot });
+      } catch (e) {
+        if (!cancelled) dispatch({ type: "error", message: String(e) });
       }
       // An event may already have delivered a newer payload; only fill a gap.
       getAgents()
@@ -103,6 +129,7 @@ export function usePorts() {
     };
   }, []);
 
+  const clearNavigate = useCallback(() => setNavigate(null), []);
   const rows = useMemo(() => [...state.rows.values()].sort(byPort), [state.rows]);
   return {
     rows,
@@ -114,6 +141,6 @@ export function usePorts() {
     limits,
     anchor,
     navigate,
-    clearNavigate: () => setNavigate(null),
+    clearNavigate,
   };
 }

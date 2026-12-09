@@ -15,6 +15,37 @@ export interface Classification {
 /** Unit variants serialise as kebab-case strings, `Other(String)` as `{ other }`. */
 export type Agent = string | { other: string };
 
+/** Known vendor agent ids in canonical display order. */
+export type KnownAgentId =
+  | "claude-code"
+  | "codex"
+  | "cursor"
+  | "gemini-cli"
+  | "opencode"
+  | "antigravity"
+  | "pi"
+  | "qwen-code"
+  | "kimi-code";
+
+/** Canonical filter choices for every view that scopes by agent. */
+export const KNOWN_AGENTS: readonly { value: KnownAgentId; label: string }[] = [
+  { value: "claude-code", label: "Claude Code" },
+  { value: "codex", label: "Codex" },
+  { value: "cursor", label: "Cursor" },
+  { value: "gemini-cli", label: "Gemini CLI" },
+  { value: "opencode", label: "OpenCode" },
+  { value: "antigravity", label: "Antigravity" },
+  { value: "pi", label: "Pi" },
+  { value: "qwen-code", label: "Qwen Code" },
+  { value: "kimi-code", label: "Kimi Code" },
+];
+
+/** Serde id of an agent (`claude-code`, or the free text of `Other`; `"other"` when absent). */
+export function agentId(agent: Agent | null | undefined): string {
+  if (agent == null) return "other";
+  return typeof agent === "string" ? agent : agent.other;
+}
+
 export interface AgentOwner {
   agent: Agent;
   confidence: "agent" | "editor_terminal";
@@ -985,7 +1016,7 @@ export interface ArchivePayload {
 export interface UsageRequest {
   /** Local days, today included; 0 is everything on disk. */
   days: number;
-  agent?: "claude-code" | "codex" | "cursor" | "gemini-cli" | "opencode" | "antigravity" | "pi" | "qwen-code" | "kimi-code";
+  agent?: KnownAgentId;
 }
 
 /** Mirrors `usage_view::UsagePayload`. Tokens only; no prices. */
@@ -1223,7 +1254,7 @@ export type ConfigScope = "user" | "project" | "local";
 
 /** Mirrors `config_view::ConfigRequest` (command `get_agent_config`). */
 export interface AgentConfigRequest {
-  agent?: "claude-code" | "codex" | "cursor" | "gemini-cli" | "opencode" | "antigravity" | "pi" | "qwen-code" | "kimi-code";
+  agent?: KnownAgentId;
 }
 
 /** Mirrors `config_view::ConfigPayload`. */
@@ -1995,7 +2026,7 @@ export interface WriteResultRow {
 
 /** Mirrors `hygiene_view::SecretsRequest` (command `scan_secrets`). */
 export interface SecretsRequest {
-  agent?: "claude-code" | "codex" | "cursor" | "gemini-cli" | "opencode" | "antigravity" | "pi" | "qwen-code" | "kimi-code";
+  agent?: KnownAgentId;
 }
 
 /** Mirrors `yardmaster_agents::hygiene::Risk` (serde snake_case). */

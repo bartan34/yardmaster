@@ -36,10 +36,12 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
-    void onReclaimChanged(load).then((un) => {
-      if (gone) un();
-      else off = un;
-    });
+    void onReclaimChanged(load)
+      .then((un) => {
+        if (gone) un();
+        else off = un;
+      })
+      .catch(() => undefined);
     return () => {
       gone = true;
       off?.();

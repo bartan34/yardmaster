@@ -1,14 +1,8 @@
 import type { ReactNode } from "react";
-import type { Agent, AgentsPayload, LiveStatus, SpacePayload, UsagePart, UsagePayload } from "../types";
+import { agentId, type AgentsPayload, type LiveStatus, type SpacePayload, type UsagePart, type UsagePayload } from "../types";
 import { useT } from "../i18n";
 import { classFill } from "../views/ReclaimClean";
 import { BarChart, VendorDot, vendorColor } from "./ui";
-
-/** The agent id a colour is looked up by (`other` for agents without their own). */
-export function agentKey(agent: Agent | null): string {
-  if (agent === null) return "other";
-  return typeof agent === "string" ? agent : agent.other;
-}
 
 /**
  * A stat card of the Now row: label, one figure, detail lines, and a graphic pinned to
@@ -81,7 +75,7 @@ export function AgentsTile({ agents }: { agents: AgentsPayload | null }) {
   }));
   const perTool = new Map<string, { label: string; n: number }>();
   for (const r of rows) {
-    const id = agentKey(r.live.agent);
+    const id = agentId(r.live.agent);
     const cur = perTool.get(id);
     perTool.set(id, { label: r.display.agent, n: (cur?.n ?? 0) + 1 });
   }
@@ -172,14 +166,14 @@ export function TokenSplit({ parts }: { parts: UsagePart[] }) {
             <div
               key={p.key}
               className="h-full"
-              style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentKey(p.agent)) }}
+              style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentId(p.agent)) }}
             />
           ))}
       </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
         {named.map((p) => (
           <li key={p.key} className="flex items-center gap-1.5 text-fine">
-            <VendorDot agent={agentKey(p.agent)} />
+            <VendorDot agent={agentId(p.agent)} />
             <span className="text-ink-3" title={p.label}>
               {p.label}
             </span>
@@ -205,7 +199,7 @@ export function MiniTokenChart({ usage, height = 56 }: { usage: UsagePayload; he
       series={usage.chart_agents.map((p) => ({
         key: p.key,
         label: p.label,
-        color: vendorColor(agentKey(p.agent)),
+        color: vendorColor(agentId(p.agent)),
       }))}
       bars={usage.bars.map((b) => ({
         key: `${b.label}${b.sub}`,

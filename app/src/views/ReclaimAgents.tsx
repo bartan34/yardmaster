@@ -14,17 +14,18 @@ import {
   runPrune,
   vendorArchives,
 } from "../lib/ipc";
-import type {
-  AgentDataBar,
-  AgentDataCategory,
-  AgentDataMapPayload,
-  ArchivePayload,
-  BatchRow,
-  PrunePreview,
-  PruneRequest,
-  ReclaimResult,
-  SessionRow,
-  VendorArchiveGroup,
+import {
+  agentId,
+  type AgentDataBar,
+  type AgentDataCategory,
+  type AgentDataMapPayload,
+  type ArchivePayload,
+  type BatchRow,
+  type PrunePreview,
+  type PruneRequest,
+  type ReclaimResult,
+  type SessionRow,
+  type VendorArchiveGroup,
 } from "../types";
 import { ViewHeader } from "./ViewHeader";
 
@@ -229,9 +230,17 @@ function AgentDataMap({ reloadKey }: { reloadKey: number }) {
   }, [load, reloadKey]);
 
   useEffect(() => {
-    const unlisten = onReclaimChanged(() => load(true));
+    let gone = false;
+    let off: (() => void) | undefined;
+    void onReclaimChanged(() => load(true))
+      .then((un) => {
+        if (gone) un();
+        else off = un;
+      })
+      .catch(() => undefined);
     return () => {
-      void unlisten.then((off) => off()).catch(() => undefined);
+      gone = true;
+      off?.();
     };
   }, [load]);
 
@@ -316,10 +325,6 @@ function cleanable(agent: SessionRow["session"]["agent"]): CleanAgent | null {
   return typeof agent === "string" && (CLEANABLE as string[]).includes(agent) ? (agent as CleanAgent) : null;
 }
 
-function agentKey(agent: SessionRow["session"]["agent"]): string {
-  return typeof agent === "string" ? agent : agent.other;
-}
-
 /** Same format as `size_label` in `sessions.rs`. */
 function sizeLabel(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -356,7 +361,7 @@ function groupRows(rows: SessionRow[], keyOf: (r: SessionRow) => string, labelOf
       bytes: 0,
       sessions: 0,
       agent: cleanable(r.session.agent),
-      tile: agentKey(r.session.agent),
+      tile: agentId(r.session.agent),
       ids: [],
     };
     g.bytes += r.session.bytes;
@@ -434,7 +439,7 @@ function CleanUp({
   const { byAgent, byProject } = useMemo(() => {
     const cutoff = Date.now() - Number(age) * 86_400_000;
     const old = rows.filter((r) => r.session.modified_ms !== null && r.session.modified_ms < cutoff);
-    const byAgent = groupRows(old, (r) => agentKey(r.session.agent), (r) => r.display.agent, () => null);
+    const byAgent = groupRows(old, (r) => agentId(r.session.agent), (r) => r.display.agent, () => null);
     const scoped = old.filter((r) => {
       const a = cleanable(r.session.agent);
       return a !== null && (agent === "all" || a === agent);
@@ -606,7 +611,7 @@ function useDryRun(request: PruneRequest, dataKey: string): DryRun {
   const requestKey = JSON.stringify(request);
   useEffect(() => {
     let cancelled = false;
-    setDry((d) => (d.state === "ready" ? { state: "loading" } : d));
+    setDry((d) => (d.state === "loading" ? d : { state: "loading" }));
     const timer = setTimeout(() => {
       chain.current = chain.current.then(async () => {
         if (cancelled) return;

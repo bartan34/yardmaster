@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfigBox, ConfigSection } from "../components/ConfigBox";
 import { Button, Switch, VendorDot } from "../components/ui";
 import { useT } from "../i18n";
 import { copyText, getMcpOverview, setMcpToolEnabled, testMcpServer } from "../lib/ipc";
-import type { Agent, HealthOutcome, McpAgentRow, McpOverview, McpTestResult } from "../types";
-import { Chevron, agentKey, messageOf } from "./ConfigParts";
+import { agentId, type Agent, type HealthOutcome, type McpAgentRow, type McpOverview, type McpTestResult } from "../types";
+import { Chevron, messageOf } from "./ConfigParts";
 
 /** The dot of an agent's state; its words sit beside it in ink. */
 const STATE_DOT: Record<McpAgentRow["state"], string> = {
@@ -46,6 +46,17 @@ export function YardmasterMcp({
   const [test, setTest] = useState<McpTestResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [pendingTools, setPendingTools] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleSeq = useRef(0);
+  const toggleQueue = useRef<Promise<void>>(Promise.resolve());
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,9 +86,28 @@ export function YardmasterMcp({
   };
 
   const toggle = (tool: string, enabled: boolean) => {
-    setMcpToolEnabled(tool, enabled)
-      .then((tools) => setOverview((o) => (o ? { ...o, tools } : o)))
-      .catch((err: unknown) => setError(messageOf(err)));
+    if (pendingTools.has(tool)) return;
+    const mine = ++toggleSeq.current;
+    setError(null);
+    setPendingTools((prev) => new Set(prev).add(tool));
+    toggleQueue.current = toggleQueue.current
+      .then(() => setMcpToolEnabled(tool, enabled))
+      .then((tools) => {
+        if (mounted.current && toggleSeq.current === mine) {
+          setOverview((o) => (o ? { ...o, tools } : o));
+        }
+      })
+      .catch((err: unknown) => {
+        if (mounted.current) setError(messageOf(err));
+      })
+      .finally(() => {
+        if (!mounted.current) return;
+        setPendingTools((prev) => {
+          const next = new Set(prev);
+          next.delete(tool);
+          return next;
+        });
+      });
   };
 
   const copy = (key: string, text: string) => {
@@ -157,9 +187,9 @@ export function YardmasterMcp({
 
         <ul className="flex flex-col border-t border-line">
           {overview.agents.map((a) => (
-            <li key={agentKey(a.agent_id)} className="group/agent flex min-w-0 flex-col gap-0.5 border-b border-line py-1.5 last:border-b-0">
+            <li key={agentId(a.agent_id)} className="group/agent flex min-w-0 flex-col gap-0.5 border-b border-line py-1.5 last:border-b-0">
               <div className="flex min-w-0 items-center gap-2">
-                <VendorDot agent={agentKey(a.agent_id)} />
+                <VendorDot agent={agentId(a.agent_id)} />
                 <span className="shrink-0 text-title font-title text-ink">{a.agent}</span>
                 <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-ink-2">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${STATE_DOT[a.state]}`} aria-hidden />
@@ -222,6 +252,7 @@ export function YardmasterMcp({
                   label={tool.name}
                   hint={tool.destructive ? t("config.self.canStop", { summary: tool.summary }) : tool.summary}
                   checked={tool.enabled}
+                  disabled={pendingTools.has(tool.name)}
                   onChange={(next) => toggle(tool.name, next)}
                 />
               ))}

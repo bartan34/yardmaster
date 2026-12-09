@@ -1,5 +1,5 @@
 import { useT } from "../i18n";
-import { updateSettings } from "../lib/ipc";
+import { patchSettings } from "../lib/ipc";
 import type { AppSettings } from "../types";
 import { Icon } from "./icons";
 import { AnchoredMenu } from "./NowMenu";
@@ -10,7 +10,8 @@ import { Button, Switch } from "./ui";
 /** The header's Customize button: which tiles show, in what order, and the popover's Now tab. */
 export function NowCustomize({ settings }: { settings: AppSettings }) {
   const { t } = useT();
-  const save = (patch: Partial<AppSettings>) => void updateSettings({ ...settings, ...patch }).catch(() => undefined);
+  const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
+    void patchSettings(patch).catch(() => undefined);
   const tiles = arrangeTiles(settings);
   const ids = tiles.map((x) => x.def.id);
   const customised = settings.now_tiles.length > 0 || settings.now_tiles_hidden.length > 0;
@@ -52,11 +53,11 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
             items={tiles.map((x) => ({ id: x.def.id, title: tileTitle(x.def.id, x.def.title), shown: !x.hidden }))}
             onMove={moveTo}
             onShow={(id, on) =>
-              save({
+              save((cur) => ({
                 now_tiles_hidden: on
-                  ? settings.now_tiles_hidden.filter((x) => x !== id)
-                  : [...settings.now_tiles_hidden.filter((x) => x !== id), id],
-              })
+                  ? cur.now_tiles_hidden.filter((x) => x !== id)
+                  : [...cur.now_tiles_hidden.filter((x) => x !== id), id],
+              }))
             }
           />
           <div className="mt-1 border-t border-line pt-1.5">
