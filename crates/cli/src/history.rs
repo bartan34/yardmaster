@@ -21,33 +21,63 @@ fn clean_secret(text: &str) -> String {
 }
 
 /// A snippet with every credential masked. Its three parts are masked apart, which keeps
-/// the match highlighted; then their join is masked once more, because a search query
-/// that lands inside a credential (`"sk-ant"`, `"ghp_"`) splits it across `before`,
-/// `matched`, and `after`, and no part alone looks like one. When that second pass finds
-/// something, the snippet is returned whole in `before`, without a highlight.
+/// the match highlighted. A search query that lands inside a credential (`"sk-ant"`,
+/// `"qrst"`) splits it across `before`, `matched`, and `after`: no part alone may look
+/// like one, or one part may and its mask hides the prefix the rest needs, and the
+/// whole text may see what the parts miss or miss what they see. So the original text
+/// is masked whole as well, and the parts are kept only when both agree. Otherwise the
+/// snippet comes back whole in `before`, without a highlight, with every word that
+/// crosses a part boundary masked too.
 fn redact_snippet(s: &Snippet) -> Snippet {
     let before = clean_secret(&s.before);
     let matched = clean_secret(&s.matched);
     let after = clean_secret(&s.after);
-    let split = format!("{before}{matched}{after}");
-    let joined = clean_secret(&split);
-    if joined == split {
-        Snippet {
+    let original = format!("{}{}{}", s.before, s.matched, s.after);
+    if clean_secret(&original) == format!("{before}{matched}{after}") {
+        return Snippet {
             speaker: s.speaker,
             at: s.at.clone(),
             before,
             matched,
             after,
+        };
+    }
+    let cuts = [s.before.len(), s.before.len() + s.matched.len()];
+    Snippet {
+        speaker: s.speaker,
+        at: s.at.clone(),
+        before: clean_secret(&mask_words_across(&original, &cuts)),
+        matched: String::new(),
+        after: String::new(),
+    }
+}
+
+/// `text` with every whitespace-separated word that has a byte offset from `cuts`
+/// strictly inside it replaced by `***`.
+fn mask_words_across(text: &str, cuts: &[usize]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = None;
+    let flush = |out: &mut String, from: usize, to: usize| {
+        if cuts.iter().any(|&c| from < c && c < to) {
+            out.push_str("***");
+        } else {
+            out.push_str(&text[from..to]);
         }
-    } else {
-        Snippet {
-            speaker: s.speaker,
-            at: s.at.clone(),
-            before: joined,
-            matched: String::new(),
-            after: String::new(),
+    };
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            if let Some(from) = start.take() {
+                flush(&mut out, from, i);
+            }
+            out.push(c);
+        } else if start.is_none() {
+            start = Some(i);
         }
     }
+    if let Some(from) = start {
+        flush(&mut out, from, text.len());
+    }
+    out
 }
 
 pub(crate) fn search(
@@ -325,6 +355,24 @@ mod tests {
             !combined.contains("sk-ant-api03-abcdefghijklmnopqrstuv"),
             "{combined}"
         );
+    }
+
+    #[test]
+    fn redact_snippet_masks_a_credential_whose_prefix_the_parts_hide() {
+        // Searching `qrst` inside a token: `before` masks on its own (`ghp_abc…`), which
+        // hides the prefix, and `after` alone does not look like a credential.
+        let snippet = Snippet {
+            speaker: Speaker::User,
+            at: None,
+            before: "use ghp_abcdefghijklmnop".into(),
+            matched: "qrst".into(),
+            after: "uvwxyz0123456789 now".into(),
+        };
+        let clean = redact_snippet(&snippet);
+        let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
+        assert!(!combined.contains("uvwxyz0123456789"), "{combined}");
+        assert!(!combined.contains("qrst"), "{combined}");
+        assert!(combined.starts_with("use "), "{combined}");
     }
 
     #[test]

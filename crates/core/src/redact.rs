@@ -95,6 +95,20 @@ fn is_credential_header(core: &str) -> bool {
     is_secret_header(core) || key_is_sensitive(core)
 }
 
+/// `Name:value` whose name is a credential header (`Cookie:sid=…`, `X-Api-Key:abc==`):
+/// where its colon is. The name holds only header characters, so `--token=a:b` stays an
+/// assignment and `https://…` a URL.
+fn header_prefix(word: &str) -> Option<usize> {
+    let colon = word.find(':')?;
+    let name = &word[..colon];
+    (!name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && is_credential_header(name))
+    .then_some(colon)
+}
+
 /// An HTTP authentication scheme, kept in front of the masked credential
 /// (`Authorization: Basic ***`).
 fn is_auth_scheme(core: &str) -> bool {
@@ -120,14 +134,13 @@ pub fn redact_arg(arg: &str) -> String {
 /// [`redact_arg`] for a single word (no whitespace).
 fn redact_word(cleaned: &str) -> String {
     let inspect = &cleaned[..floor_char_boundary(cleaned, MAX_INSPECT)];
+    // A header with no space after its colon (`Cookie:sid=…`, `X-Api-Key:abc==`), before
+    // assignments: its value may hold `=` (base64 padding, cookies).
+    if let Some(colon) = header_prefix(inspect).filter(|&c| c + 1 < inspect.len()) {
+        return format!("{}:{MASK}", &inspect[..colon]);
+    }
     if let Some(eq) = sensitive_assignment(inspect) {
         return format!("{}={MASK}", &inspect[..eq]);
-    }
-    // A header with no space after its colon (`Cookie:sid=…`, `X-Api-Key:abc`).
-    if let Some((name, value)) = inspect.split_once(':') {
-        if !value.is_empty() && is_credential_header(name) {
-            return format!("{name}:{MASK}");
-        }
     }
     if let Some(redacted) = redact_url_credentials(inspect) {
         return redacted;
@@ -220,6 +233,9 @@ fn redact_words(text: &str, shell: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut mask_next = false;
     let mut mask_line = false;
+    // The quote a masked header opened with (`-H 'Cookie: …'`): masking ends at its
+    // closing twin only, not at a quote inside the value (`a="one"`).
+    let mut quote: Option<char> = None;
     let mut rest = text;
     while !rest.is_empty() {
         let ws = rest.len() - rest.trim_start().len();
@@ -227,6 +243,7 @@ fn redact_words(text: &str, shell: bool) -> String {
             if c == '\n' {
                 mask_line = false;
                 mask_next = false;
+                quote = None;
             }
             if c == '\n' || c == '\t' || c == ' ' || !c.is_control() {
                 out.push(c);
@@ -249,15 +266,27 @@ fn redact_words(text: &str, shell: bool) -> String {
             .max(lead);
         let (head, core, tail) = (&word[..lead], &word[lead..core_end], &word[core_end..]);
         out.push_str(&strip_control(head));
-        if (mask_next || mask_line) && is_auth_scheme(core) {
+        let masking = mask_next || mask_line;
+        if masking && is_auth_scheme(core) {
             // `Authorization: Basic …`: the scheme stays, the credential after it goes.
             out.push_str(core);
-        } else if (mask_next || mask_line) && !core.is_empty() {
+        } else if masking && !core.is_empty() {
             out.push_str(MASK);
             mask_next = false;
-            // A quoted header (`-H 'Cookie: a=b' && next`) ends at its closing quote.
-            if tail.contains(['"', '\'', '`']) {
-                mask_line = false;
+        } else if let Some(colon) = header_prefix(core) {
+            // `Authorization:Basic …`, `Cookie:sid=a;`: the name and its first value share
+            // the word, so the header starts here.
+            let (name, value) = (&core[..=colon], &core[colon + 1..]);
+            out.push_str(name);
+            quote = opening_quote(head);
+            mask_line = shell || is_secret_header(&name[..colon]);
+            if is_auth_scheme(value) {
+                out.push_str(value);
+                mask_next = true;
+            } else if !value.is_empty() {
+                out.push_str(MASK);
+            } else {
+                mask_next = true;
             }
         } else if looks_like_token(core) {
             out.push_str(MASK);
@@ -282,12 +311,31 @@ fn redact_words(text: &str, shell: bool) -> String {
                 } else {
                     mask_next = true;
                 }
+                quote = opening_quote(head);
             }
             out.push_str(&redact_word(core));
+        }
+        // A quoted header (`-H 'Cookie: a=b' && next`) ends at its closing quote.
+        if (masking || mask_line || mask_next) && quote.is_some_and(|q| closes(word, core_end, q)) {
+            mask_line = false;
+            mask_next = false;
+            quote = None;
         }
         out.push_str(&strip_control(tail));
     }
     out
+}
+
+/// The quote a word opens with, the innermost one (`"'Cookie:` → `'`).
+fn opening_quote(head: &str) -> Option<char> {
+    head.chars().rev().find(|c| matches!(c, '"' | '\'' | '`'))
+}
+
+/// Whether `word`'s tail (from `tail_start`) holds `quote` not escaped by a backslash.
+fn closes(word: &str, tail_start: usize, quote: char) -> bool {
+    word[tail_start..]
+        .char_indices()
+        .any(|(i, c)| c == quote && !word[..tail_start + i].ends_with('\\'))
 }
 
 /// Redact a whole command line, including `--token VALUE` (value in the next argument),
@@ -446,6 +494,46 @@ mod tests {
         // Any word of a shell string counts, not only after `export` and friends.
         assert_eq!(redact_arg("make TOKEN=x"), "make TOKEN=***");
         assert_eq!(redact_arg("the token=x story"), "the token=***");
+    }
+
+    #[test]
+    fn masks_a_header_value_with_padding_inner_quotes_or_no_space() {
+        assert_eq!(redact_arg("X-Api-Key:dXNlcjpwYXNz=="), "X-Api-Key:***");
+        assert_eq!(
+            redact_text("X-Api-Key:dXNlcjpwYXNz== ok"),
+            "X-Api-Key:*** ok"
+        );
+        assert_eq!(
+            redact_arg("Authorization:Basic dXNlcjpwYXNz"),
+            "Authorization:Basic ***"
+        );
+        assert_eq!(
+            redact_arg("Cookie:sid=first; session=secondsecret"),
+            "Cookie:***; ***"
+        );
+        assert_eq!(
+            redact_text("Authorization:Bearer abc then more"),
+            "Authorization:Bearer *** then more"
+        );
+        // A quote inside the value does not end the header; its closing twin does.
+        assert_eq!(
+            redact_arg("curl -H 'Cookie: a=\"one\"; sid=topsecret' https://example.test"),
+            "curl -H 'Cookie: ***\"; ***' https://example.test"
+        );
+        assert_eq!(
+            redact_arg(r#"curl -H "Cookie: a=\"one\"; sid=topsecret" https://example.test"#),
+            r#"curl -H "Cookie: ***"; ***" https://example.test"#
+        );
+        assert_eq!(
+            redact_arg("curl -H 'Cookie:sid=x' https://example.test"),
+            "curl -H 'Cookie:***' https://example.test"
+        );
+        // Assignments and URLs keep their own handling.
+        assert_eq!(redact_arg("--token=a:b"), "--token=***");
+        assert_eq!(
+            redact_arg("https://auth.example.com/login"),
+            "https://auth.example.com/login"
+        );
     }
 
     #[test]
