@@ -133,7 +133,9 @@ pub fn detect(table: &ProcessTable, pid: u32) -> Option<Terminal> {
             kind = Some(k);
         }
     }
-    let tmux_pane = marker("TMUX_PANE").map(str::to_owned);
+    let tmux_pane = marker("TMUX_PANE")
+        .filter(|p| valid_tmux_pane(p))
+        .map(str::to_owned);
     let kind = kind.or(if tmux_pane.is_some() {
         Some(TerminalKind::Other)
     } else {
@@ -161,6 +163,13 @@ pub fn detect(table: &ProcessTable, pid: u32) -> Option<Terminal> {
         session,
         tmux_pane,
     })
+}
+
+/// `%` followed by one or more ASCII digits (`%0`, `%12`): the only tmux pane id
+/// shape Yardmaster accepts from process environments.
+pub(crate) fn valid_tmux_pane(pane: &str) -> bool {
+    pane.strip_prefix('%')
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `w0t1p0:UUID` → `UUID` (iTerm2's AppleScript knows the session by its UUID).
@@ -290,6 +299,11 @@ mod tests {
         assert_eq!(kind_from_markers(&m(&[])), None);
         assert_eq!(iterm_uuid("w0t1p0:ABC-DEF"), "ABC-DEF");
         assert_eq!(iterm_uuid("ABC"), "ABC");
+        assert!(valid_tmux_pane("%0"));
+        assert!(valid_tmux_pane("%42"));
+        for bad in ["", "%", "42", "-t", "%1;rm", "%1a", "%-1", " %1"] {
+            assert!(!valid_tmux_pane(bad), "{bad}");
+        }
     }
 
     /// A child started with iTerm2's markers is seen as running in iTerm2, with the

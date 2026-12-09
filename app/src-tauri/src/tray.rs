@@ -106,6 +106,14 @@ const GAP: f64 = 6.0;
 /// Minimum distance from the work-area edge, in logical pixels.
 const MARGIN: f64 = 8.0;
 
+/// Last title sent to the tray icon (`Unset` before the first refresh).
+#[derive(Default, PartialEq, Eq)]
+enum LastTitle {
+    #[default]
+    Unset,
+    Set(Option<String>),
+}
+
 /// What the item currently shows, so ticks without a change touch nothing, plus the
 /// pulse guard. Kept in managed state.
 #[derive(Default)]
@@ -113,10 +121,19 @@ pub struct TrayState {
     drawn: Mutex<Option<Frame>>,
     /// What the current menu lists besides its fixed items.
     menu: Mutex<MenuContent>,
+    /// Serialises tray menu rebuilds so concurrent refreshes cannot install menus out of
+    /// order.
+    menu_rebuild: Mutex<()>,
+    /// Last title pushed to the tray, so unchanged ticks skip `set_title`.
+    last_title: Mutex<LastTitle>,
+    /// Last tooltip pushed to the tray (`None` = never set yet).
+    last_tooltip: Mutex<Option<String>>,
     /// The "Launch at Login" item of the current menu (rebuilt with the menu).
     autostart: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     last_count: Mutex<Option<usize>>,
     pulsing: AtomicBool,
+    /// The newest refresh ticket handed out; a refresh older than this makes no changes.
+    newest_ticket: std::sync::atomic::AtomicU64,
 }
 
 impl std::fmt::Debug for TrayState {
@@ -126,6 +143,18 @@ impl std::fmt::Debug for TrayState {
 }
 
 impl TrayState {
+    /// A fresh ticket for one refresh.
+    fn next_ticket(&self) -> u64 {
+        self.newest_ticket
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1
+    }
+
+    /// Whether no newer refresh has started since `ticket` was taken.
+    fn is_newest(&self, ticket: u64) -> bool {
+        self.newest_ticket.load(std::sync::atomic::Ordering::SeqCst) == ticket
+    }
+
     fn drawn(&self) -> Option<Frame> {
         self.drawn
             .lock()
@@ -387,23 +416,35 @@ fn sync_menu(app: &AppHandle, state: &TrayState, agents: &AgentsPayload, limits:
         limits: limits.iter().map(limit_line).collect(),
         waiting,
     };
-    {
-        let mut last = state.menu.lock().unwrap_or_else(PoisonError::into_inner);
-        if *last == content {
-            return;
-        }
-        last.clone_from(&content);
+    if *state.menu.lock().unwrap_or_else(PoisonError::into_inner) == content {
+        return;
+    }
+    // The menu is built and installed under the rebuild lock, but that lock is taken last
+    // and dropped before anything else: `set_menu` round-trips to the main thread, so
+    // holding a lock across it would deadlock a future main-thread `refresh` that wants
+    // the same one. Building outside the lock keeps the builder serial in
+    // `build_menu`'s own order (`menu_rebuild` is still what stops two refreshes from
+    // installing menus out of order).
+    let rebuild = state
+        .menu_rebuild
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if *state.menu.lock().unwrap_or_else(PoisonError::into_inner) == content {
+        return;
     }
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    match build_menu(app, &content) {
+    let built = build_menu(app, &content);
+    drop(rebuild);
+    match built {
         Ok((menu, autostart)) => {
             if tray.set_menu(Some(menu)).is_ok() {
                 *state
                     .autostart
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner) = Some(autostart);
+                *state.menu.lock().unwrap_or_else(PoisonError::into_inner) = content;
             }
         }
         Err(e) => eprintln!("yardmaster: tray menu: {e}"),
@@ -480,9 +521,7 @@ fn on_menu(app: &AppHandle, event: &MenuEvent) {
                 eprintln!("yardmaster: launch at login: {e}");
             }
             // The check mark follows the real state; re-read it rather than trusting the toggle.
-            if let Some(item) = autostart_item(app) {
-                let _ = item.set_checked(manager.is_enabled().unwrap_or(false));
-            }
+            sync_autostart(app);
         }
         MENU_SETTINGS => {
             show(app, None);
@@ -512,6 +551,13 @@ fn focus_waiting(app: &AppHandle, key: String) {
         });
     if let Err(e) = spawned {
         eprintln!("yardmaster: focus: {e}");
+    }
+}
+
+/// Sync the tray menu's "Launch at Login" checkbox with the real OS autostart state.
+pub fn sync_autostart(app: &AppHandle) {
+    if let Some(item) = autostart_item(app) {
+        let _ = item.set_checked(app.autolaunch().is_enabled().unwrap_or(false));
     }
 }
 
@@ -576,6 +622,9 @@ pub fn refresh(
     let readings = readings_from(rows, agents, shared);
     let listening = readings.ports;
     let noun = if listening == 1 { "port" } else { "ports" };
+    let Some(state) = app.try_state::<TrayState>() else {
+        return;
+    };
     // macOS draws the slots into the image; elsewhere they are the label (Linux; Windows
     // has none).
     let title = if cfg!(target_os = "macos") {
@@ -583,19 +632,52 @@ pub fn refresh(
     } else {
         Some(menubar::text_line(&settings.menu_bar(), &readings)).filter(|t| !t.is_empty())
     };
-    let _ = tray.set_title(title);
+    // A slower refresh that computed an older title must not win over a newer one, so
+    // each refresh takes a ticket and only the newest ticket may write the item. The
+    // lock is released before `set_title`, which round-trips to the main thread; holding
+    // it across that call would deadlock a future main-thread `refresh`.
+    let ticket = state.next_ticket();
+    let title_changed = {
+        let mut last = state
+            .last_title
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let next = LastTitle::Set(title.clone());
+        // An older refresh must not touch the cache either, or a newer one that computed
+        // the same title as the cache would skip `set_title` and leave the older text up.
+        if !state.is_newest(ticket) || *last == next {
+            false
+        } else {
+            *last = next;
+            true
+        }
+    };
+    if title_changed {
+        let _ = tray.set_title(title);
+    }
     let quota_text = shared
         .map(|shared| quota_summary(&shared.quota(), crate::poller::now_ms()))
         .unwrap_or_default();
-    let _ = tray.set_tooltip(Some(fit_tooltip(tooltip(
+    let next_tooltip = fit_tooltip(tooltip(
         listening,
         noun,
         &[&agents.summary, &agents.leftover_summary, &quota_text],
-    ))));
-
-    let Some(state) = app.try_state::<TrayState>() else {
-        return;
+    ));
+    let tooltip_changed = {
+        let mut last = state
+            .last_tooltip
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !state.is_newest(ticket) || last.as_ref() == Some(&next_tooltip) {
+            false
+        } else {
+            *last = Some(next_tooltip.clone());
+            true
+        }
     };
+    if tooltip_changed {
+        let _ = tray.set_tooltip(Some(next_tooltip));
+    }
     let limits = crate::usage_view::without_hidden(
         shared.map(Shared::limits).unwrap_or_default(),
         &settings.limits_hidden,
@@ -634,6 +716,18 @@ pub fn refresh(
     }
 }
 
+/// Clears `TrayState::pulsing` on drop, even if the pulse thread panics, the tray icon
+/// disappears, or spawning fails.
+struct PulseGuard(AppHandle);
+
+impl Drop for PulseGuard {
+    fn drop(&mut self) {
+        if let Some(state) = self.0.try_state::<TrayState>() {
+            state.pulsing.store(false, Ordering::Relaxed);
+        }
+    }
+}
+
 /// Fade the mark out and back twice, about half a second in total; the slots after it
 /// stay put. Skipped while a pulse is already running.
 fn pulse(app: AppHandle) {
@@ -645,10 +739,11 @@ fn pulse(app: AppHandle) {
     if already {
         return;
     }
-    let handle = app.clone();
+    let guard = PulseGuard(app.clone());
     let spawned = thread::Builder::new()
         .name("yardmaster-tray-pulse".into())
         .spawn(move || {
+            let _guard = guard;
             if let (Some(tray), Some(state)) =
                 (app.tray_by_id(TRAY_ID), app.try_state::<TrayState>())
             {
@@ -664,13 +759,10 @@ fn pulse(app: AppHandle) {
                     set_image(&tray, &faded);
                     thread::sleep(FRAME);
                 }
-                state.pulsing.store(false, Ordering::Relaxed);
             }
         });
-    if spawned.is_err() {
-        if let Some(state) = handle.try_state::<TrayState>() {
-            state.pulsing.store(false, Ordering::Relaxed);
-        }
+    if let Err(e) = spawned {
+        eprintln!("yardmaster: tray pulse: {e}");
     }
 }
 

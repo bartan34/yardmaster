@@ -21,16 +21,15 @@
 //! file, renames it over the original, and reads it back. A link, a file over 1 MiB,
 //! a file that is not JSON, or a status line that is not a command is refused.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
 use yardmaster_core::Agent;
 
-use super::rules::{back_up, diff_lines, write_new, DiffLine};
-use super::{Applied, Outcome, PlanKind, Planned, WriteReport};
+use super::rules::{diff_lines, DiffLine};
+use super::tx;
+use super::{Applied, PlanKind, Planned, WriteReport};
 use crate::error::{Error, Result};
 
 /// The largest `settings.json` Yardmaster edits.
@@ -261,71 +260,15 @@ pub fn apply_statusline(plan: &StatusLinePlan, backups: &Path) -> WriteReport {
 }
 
 fn write(plan: &StatusLinePlan, backups: &Path) -> Applied {
-    let step = &plan.step;
-    let path = &plan.path;
-    let unchanged = || matches!(read_settings(path), Ok(now) if now == plan.before);
-    if !unchanged() {
-        return step.applied(
-            Outcome::Refused,
-            "settings.json changed since the preview; preview again",
-        );
-    }
-    let backup = match &plan.before {
-        Some(bytes) => match back_up(path, bytes, backups) {
-            Ok(backup) => Some(backup),
-            Err(why) => {
-                return step.applied(
-                    Outcome::Failed,
-                    format!("no backup, nothing written: {why}"),
-                )
-            }
-        },
-        None => None,
-    };
-    let Some(dir) = path.parent() else {
-        return step.applied(Outcome::Failed, "no parent folder");
-    };
-    let tmp = dir.join(format!(
-        ".settings.json.yardmaster-{}.tmp",
-        std::process::id()
-    ));
-    if let Err(e) = write_new(&tmp, &plan.after, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Failed,
-            format!("cannot write {}: {e}", tmp.display()),
-        );
-    }
-    // Checked again right before the rename, so a change Claude Code made meanwhile
-    // is not lost.
-    if !unchanged() {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Refused,
-            "settings.json changed while writing; nothing replaced",
-        );
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(Outcome::Failed, format!("cannot replace the file: {e}"));
-    }
-    let saved = backup.map_or_else(
-        || "created settings.json".to_owned(),
-        |b| format!("backup at {}", b.display()),
-    );
-    match fs::read(path) {
-        Ok(bytes) if bytes == plan.after => {
-            step.applied(Outcome::Done, format!("written; {saved}"))
-        }
-        Ok(_) => step.applied(
-            Outcome::Failed,
-            format!("the file reads back differently; {saved}"),
-        ),
-        Err(e) => step.applied(
-            Outcome::Failed,
-            format!("cannot read it back ({e}); {saved}"),
-        ),
-    }
+    tx::replace(
+        &plan.step,
+        &plan.path,
+        plan.before.as_deref(),
+        &plan.after,
+        backups,
+        "settings.json",
+        || read_settings(&plan.path),
+    )
 }
 
 /* --- planning helpers ------------------------------------------------------------------ */
@@ -347,27 +290,12 @@ fn settings_err(path: &Path, why: &str) -> Error {
 /// The bytes of `settings.json`, `None` when there is none; a link is refused, since
 /// replacing it would cut it from the file it points to.
 fn read_settings(path: &Path) -> Result<Option<Vec<u8>>> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(settings_err(path, &e.to_string())),
-    };
-    if meta.file_type().is_symlink() {
-        let to = fs::read_link(path).map_or_else(|_| "?".into(), |t| t.display().to_string());
-        return Err(settings_err(
-            path,
-            &format!("is a link to {to}; add the status line there by hand"),
-        ));
-    }
-    if !meta.is_file() {
-        return Err(settings_err(path, "is not a plain file"));
-    }
-    if meta.len() > MAX_SETTINGS_BYTES {
-        return Err(settings_err(path, "is larger than 1 MiB"));
-    }
-    fs::read(path)
-        .map(Some)
-        .map_err(|e| settings_err(path, &e.to_string()))
+    tx::read_plain_opt(
+        path,
+        MAX_SETTINGS_BYTES,
+        "add the status line there by hand",
+        settings_err,
+    )
 }
 
 fn parse(bytes: &[u8]) -> std::result::Result<(&str, Value), String> {
@@ -699,6 +627,9 @@ pub(super) fn indent_before(text: &str, at: usize) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use super::super::Outcome;
     use super::*;
 
     const EXE: &str = "/Applications/Yard master.app/Contents/MacOS/it's";

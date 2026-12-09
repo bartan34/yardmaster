@@ -69,17 +69,12 @@ const MAX_CREDENTIAL: usize = 8192;
 /// Cursor 3.27 and later keep the token encrypted (`cursor-safe-storage:v1:<base64>`).
 const ENCRYPTED_PREFIX: &str = "cursor-safe-storage:";
 const SEALED_PREFIX: &str = "cursor-safe-storage:v1:";
-/// Chromium's safe-storage version tag at the start of the decoded bytes.
-const SEALED_VERSION: &[u8] = b"v10";
 /// The Keychain item Cursor keeps its safe-storage password in, and the account names
 /// it has used (newest first).
 #[cfg(target_os = "macos")]
 const SAFE_STORAGE_SERVICE: &str = "Cursor Safe Storage";
 #[cfg(target_os = "macos")]
 const SAFE_STORAGE_ACCOUNTS: &[&str] = &["Cursor Key", "Cursor"];
-const SAFE_STORAGE_SALT: &[u8] = b"saltysalt";
-const SAFE_STORAGE_ROUNDS: u32 = 1003;
-const SAFE_STORAGE_IV: [u8; 16] = [b' '; 16];
 const SEALED_NEEDS_CLICK: &str = "Cursor encrypts its sign-in with a key in the macOS \
      Keychain. Click Refresh to let Yardmaster read it (macOS asks first).";
 const SEALED_NEVER: &str = "Cursor encrypts its sign-in with a key in the macOS Keychain, \
@@ -213,29 +208,11 @@ impl SafeStorage for Keychain {
 
     #[cfg(target_os = "macos")]
     fn passwords(&self, wait: Duration) -> Result<Vec<Vec<u8>>, String> {
-        use crate::claude_limits::credentials::{hex_decode, run_security};
-        let mut found = Vec::new();
-        for account in SAFE_STORAGE_ACCOUNTS {
-            let args = [
-                "find-generic-password",
-                "-s",
-                SAFE_STORAGE_SERVICE,
-                "-a",
-                account,
-                "-w",
-            ];
-            let Ok(out) = run_security(&args, wait) else {
-                continue;
-            };
-            let text = String::from_utf8_lossy(&out).trim().to_owned();
-            if text.is_empty() || text.len() > MAX_CREDENTIAL {
-                continue;
-            }
-            if let Some(bytes) = hex_decode(&text) {
-                found.push(bytes);
-            }
-            found.push(text.into_bytes());
-        }
+        let found = crate::safe_storage::keychain_passwords(
+            SAFE_STORAGE_SERVICE,
+            SAFE_STORAGE_ACCOUNTS,
+            wait,
+        );
         if found.is_empty() {
             return Err("macOS did not hand over Cursor's key from the Keychain.".to_owned());
         }
@@ -314,11 +291,7 @@ impl CursorLimitsFetcher {
             Err(why) => return CursorReport::failed(why),
         };
         if response.status == 429 {
-            let hold = response
-                .retry_after_secs
-                .map_or(RATE_LIMIT_HOLD_MS, |s| s.saturating_mul(1000))
-                .clamp(60_000, RATE_LIMIT_MAX_MS);
-            self.hold_until_ms = Some(req.now_ms + hold);
+            let hold = self.record_rate_limit(req.now_ms, response.retry_after_secs);
             return CursorReport::failed(format!(
                 "cursor.com asked to slow down; Yardmaster waits {} min.",
                 hold.div_ceil(60_000)
@@ -338,15 +311,27 @@ impl CursorLimitsFetcher {
             capped,
         } = summary;
         let mut metered = metered;
-        if let Some(period) = period_usage(http, &cookie) {
-            metered |= apply_period(&mut limits, &period, metered, capped);
+        match period_usage(http, &cookie) {
+            Ok(Some(period)) => {
+                metered |= apply_period(&mut limits, &period, metered, capped);
+            }
+            Ok(None) => {}
+            Err(retry_after) => {
+                self.record_rate_limit(req.now_ms, retry_after);
+            }
         }
-        if !metered {
-            if let Some(used) = request_quota(http, &cookie) {
-                // A request plan's quota is its meter; the token shares mean nothing there.
-                limits.windows.truncate(1);
-                if let Some(w) = limits.windows.first_mut() {
-                    w.used_percent = used;
+        if !metered && self.hold_until_ms.is_none() {
+            match request_quota(http, &cookie) {
+                Ok(Some(used)) => {
+                    // A request plan's quota is its meter; the token shares mean nothing there.
+                    limits.windows.truncate(1);
+                    if let Some(w) = limits.windows.first_mut() {
+                        w.used_percent = used;
+                    }
+                }
+                Ok(None) => {}
+                Err(retry_after) => {
+                    self.record_rate_limit(req.now_ms, retry_after);
                 }
             }
         }
@@ -354,11 +339,21 @@ impl CursorLimitsFetcher {
         if let Err(e) = write_limits(&cursor_limits_path(&req.data_dir), &limits) {
             return CursorReport::failed(format!("could not store the reading ({e})"));
         }
-        self.refresh_tokens(http, &cookie, req);
+        if self.hold_until_ms.is_none() {
+            self.refresh_tokens(http, &cookie, req);
+        }
         CursorReport {
             reading: Some(limits),
             error: None,
         }
+    }
+
+    fn record_rate_limit(&mut self, now_ms: u64, retry_after_secs: Option<u64>) -> u64 {
+        let hold = retry_after_secs
+            .map_or(RATE_LIMIT_HOLD_MS, |s| s.saturating_mul(1000))
+            .clamp(60_000, RATE_LIMIT_MAX_MS);
+        self.hold_until_ms = Some(now_ms.saturating_add(hold));
+        hold
     }
 }
 
@@ -398,27 +393,31 @@ struct Period {
     end_ms: Option<u64>,
 }
 
-/// The dashboard's current-period shares, or `None` when the ask fails or holds none:
-/// they only ever refine a reading the summary already gave.
-fn period_usage(http: &dyn Http, cookie: &str) -> Option<Period> {
-    let response = http
-        .post(
-            &Request {
-                url: PERIOD_URL,
-                headers: vec![
-                    ("Cookie", format!("WorkosCursorSessionToken={cookie}")),
-                    ("Origin", "https://cursor.com".to_owned()),
-                    ("Content-Type", "application/json".to_owned()),
-                    ("Accept", "application/json".to_owned()),
-                ],
-                timeout: TIMEOUT,
-            },
-            "{}",
-        )
-        .ok()?;
-    (response.status == 200)
+/// The dashboard's current-period shares, or `Ok(None)` when the ask fails or holds
+/// none: they only ever refine a reading the summary already gave. `Err` signals a 429
+/// with its optional `Retry-After` seconds so the caller records a hold.
+fn period_usage(http: &dyn Http, cookie: &str) -> Result<Option<Period>, Option<u64>> {
+    let Ok(response) = http.post(
+        &Request {
+            url: PERIOD_URL,
+            headers: vec![
+                ("Cookie", format!("WorkosCursorSessionToken={cookie}")),
+                ("Origin", "https://cursor.com".to_owned()),
+                ("Content-Type", "application/json".to_owned()),
+                ("Accept", "application/json".to_owned()),
+            ],
+            timeout: TIMEOUT,
+        },
+        "{}",
+    ) else {
+        return Ok(None);
+    };
+    if response.status == 429 {
+        return Err(response.retry_after_secs);
+    }
+    Ok((response.status == 200)
         .then(|| parse_period(&response.body))
-        .flatten()
+        .flatten())
 }
 
 /// `{"billingCycleStart": "<ms>", "billingCycleEnd": "<ms>", "planUsage":
@@ -494,23 +493,29 @@ fn apply_period(limits: &mut RateLimits, period: &Period, metered: bool, capped:
 }
 
 /// The legacy request quota's share (`GET /api/usage?user=<id>`, same cookie, same
-/// host), or `None` when the plan has none or the ask fails: it only ever refines a
-/// reading the summary already gave.
-fn request_quota(http: &dyn Http, cookie: &str) -> Option<f64> {
-    let url = format!("{REQUESTS_URL}?user={}", cookie_user_id(cookie)?);
-    let response = http
-        .get(&Request {
-            url: &url,
-            headers: vec![
-                ("Cookie", format!("WorkosCursorSessionToken={cookie}")),
-                ("Accept", "application/json".to_owned()),
-            ],
-            timeout: TIMEOUT,
-        })
-        .ok()?;
-    (response.status == 200)
+/// host), or `Ok(None)` when the plan has none or the ask fails: it only ever refines a
+/// reading the summary already gave. `Err` signals a 429 with its optional `Retry-After`.
+fn request_quota(http: &dyn Http, cookie: &str) -> Result<Option<f64>, Option<u64>> {
+    let Some(user) = cookie_user_id(cookie) else {
+        return Ok(None);
+    };
+    let url = format!("{REQUESTS_URL}?user={user}");
+    let Ok(response) = http.get(&Request {
+        url: &url,
+        headers: vec![
+            ("Cookie", format!("WorkosCursorSessionToken={cookie}")),
+            ("Accept", "application/json".to_owned()),
+        ],
+        timeout: TIMEOUT,
+    }) else {
+        return Ok(None);
+    };
+    if response.status == 429 {
+        return Err(response.retry_after_secs);
+    }
+    Ok((response.status == 200)
         .then(|| parse_requests(&response.body))
-        .flatten()
+        .flatten())
 }
 
 fn http_error(response: &Response, source: CursorLimitsSource) -> String {
@@ -603,32 +608,22 @@ fn cookie_from_token(token: &str, now_ms: u64) -> Result<String, String> {
     Ok(format!("{}%3A%3A{token}", claims.user_id))
 }
 
-/// Chromium's safe-storage key from its Keychain password: PBKDF2-HMAC-SHA1, salt
-/// `saltysalt`, 1003 rounds, 16 bytes.
+/// Chromium's safe-storage key from its Keychain password.
 fn sealing_key(password: &[u8]) -> [u8; 16] {
-    let mut key = [0u8; 16];
-    pbkdf2::pbkdf2_hmac::<sha1::Sha1>(password, SAFE_STORAGE_SALT, SAFE_STORAGE_ROUNDS, &mut key);
-    key
+    crate::safe_storage::derive_key(password)
 }
 
 /// Open `cursor-safe-storage:v1:<base64>` with `key`: the decoded bytes are `v10` and
 /// AES-128-CBC ciphertext (IV of 16 spaces, PKCS#7 padding) of the token. `None` when
 /// the shape, the padding, or the text is wrong, which is what a wrong key gives too.
 fn open_with_key(sealed: &str, key: &[u8; 16]) -> Option<String> {
-    use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
     let body = sealed.strip_prefix(SEALED_PREFIX)?.trim();
     if body.len() > MAX_CREDENTIAL * 2 {
         return None;
     }
     let bytes = base64_standard(body)?;
-    let mut data = bytes.strip_prefix(SEALED_VERSION)?.to_vec();
-    if data.is_empty() || data.len() % 16 != 0 {
-        return None;
-    }
-    let plain = cbc::Decryptor::<aes::Aes128>::new(key.into(), &SAFE_STORAGE_IV.into())
-        .decrypt_padded_mut::<Pkcs7>(&mut data)
-        .ok()?;
-    let text = std::str::from_utf8(plain).ok()?.trim().trim_matches('"');
+    let plain = crate::safe_storage::decrypt_v10(&bytes, key)?;
+    let text = std::str::from_utf8(&plain).ok()?.trim().trim_matches('"');
     jwt_claims(text).is_some().then(|| text.to_owned())
 }
 
@@ -821,7 +816,7 @@ pub fn save_cookie(data_dir: &Path, input: Option<&str>) -> crate::Result<()> {
         .parent()
         .ok_or_else(|| io(std::io::Error::other("no folder")))?;
     crate::claude_limits::private_dir(dir).map_err(io)?;
-    let tmp = dir.join(format!(".cursor-session-cookie.{}.tmp", std::process::id()));
+    let tmp = crate::fsutil::unique_temp_path(dir, "cursor-session-cookie");
     crate::claude_limits::write_private(&tmp, cookie.as_bytes()).map_err(io)?;
     std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
@@ -1151,17 +1146,7 @@ mod tests {
 
     /// `token` sealed the way Cursor 3.27+ stores it, under a hand-made password.
     fn seal(token: &str, password: &[u8]) -> String {
-        use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
-        let key = sealing_key(password);
-        let mut buf = token.as_bytes().to_vec();
-        let len = buf.len();
-        buf.resize(len + 16, 0);
-        let ct = cbc::Encryptor::<aes::Aes128>::new((&key).into(), &SAFE_STORAGE_IV.into())
-            .encrypt_padded_mut::<Pkcs7>(&mut buf, len)
-            .unwrap()
-            .to_vec();
-        let mut bytes = SEALED_VERSION.to_vec();
-        bytes.extend(ct);
+        let bytes = crate::safe_storage::seal_v10(token.as_bytes(), password);
         let mut b64: String = b64url(&bytes)
             .chars()
             .map(|c| match c {
@@ -1783,6 +1768,65 @@ mod tests {
             .error
             .is_some());
         assert_eq!(http.seen.borrow().len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_429_from_period_usage_or_request_quota_records_a_hold() {
+        // 1. 429 from period_usage (POST) records a hold and skips refresh_tokens.
+        let dir = temp("hold-period");
+        save_cookie(&dir, Some(&format!("user_7%3A%3A{}", token("x|user_7", 0)))).unwrap();
+        let http = FakeHttp::default();
+        http.answers.borrow_mut().push(answer(200, SUMMARY));
+        http.posts.borrow_mut().push(Response {
+            retry_after_secs: Some(300),
+            ..answer(429, "")
+        });
+        let mut f = CursorLimitsFetcher::new();
+        let mut req = CursorRequest {
+            source: CursorLimitsSource::Cookie,
+            data_dir: dir.clone(),
+            user_dir: None,
+            now_ms: NOW,
+            keychain: KeychainAccess::OnClick,
+            user_action: true,
+        };
+        let r = f.fetch_with(&http, &FakeKeychain::default(), &req);
+        assert!(r.reading.is_some());
+        assert_eq!(http.seen.borrow().len(), 1);
+        assert_eq!(http.posts_seen.borrow().len(), 1);
+        req.now_ms += 60_000;
+        let held = f.fetch_with(&http, &FakeKeychain::default(), &req);
+        assert!(held.error.unwrap().contains("4 more min"));
+        assert_eq!(http.seen.borrow().len(), 1);
+        assert_eq!(http.posts_seen.borrow().len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // 2. 429 from request_quota (GET on an unmetered summary) records a hold too.
+        let dir = temp("hold-quota");
+        save_cookie(&dir, Some(&format!("user_7%3A%3A{}", token("x|user_7", 0)))).unwrap();
+        let http = FakeHttp::default();
+        http.answers.borrow_mut().push(answer(200, ENTERPRISE));
+        http.answers.borrow_mut().push(Response {
+            retry_after_secs: Some(300),
+            ..answer(429, "")
+        });
+        let mut f = CursorLimitsFetcher::new();
+        let mut req = CursorRequest {
+            source: CursorLimitsSource::Cookie,
+            data_dir: dir.clone(),
+            user_dir: None,
+            now_ms: NOW,
+            keychain: KeychainAccess::OnClick,
+            user_action: true,
+        };
+        let r = f.fetch_with(&http, &FakeKeychain::default(), &req);
+        assert!(r.reading.is_some());
+        assert_eq!(http.seen.borrow().len(), 2);
+        req.now_ms += 60_000;
+        let held = f.fetch_with(&http, &FakeKeychain::default(), &req);
+        assert!(held.error.unwrap().contains("4 more min"));
+        assert_eq!(http.seen.borrow().len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

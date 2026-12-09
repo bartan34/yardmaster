@@ -443,6 +443,10 @@ pub(super) fn git_env() -> Vec<(String, Option<PathBuf>)> {
     vec![
         ("GIT_CONFIG_NOSYSTEM".to_owned(), Some(PathBuf::from("1"))),
         ("GIT_CONFIG_GLOBAL".to_owned(), Some(PathBuf::from(null))),
+        ("GIT_CONFIG_PARAMETERS".to_owned(), None),
+        ("GIT_CONFIG_COUNT".to_owned(), None),
+        ("GIT_SSH_COMMAND".to_owned(), None),
+        ("GIT_PROXY_COMMAND".to_owned(), None),
         ("GIT_TERMINAL_PROMPT".to_owned(), Some(PathBuf::from("0"))),
         ("GIT_LFS_SKIP_SMUDGE".to_owned(), Some(PathBuf::from("1"))),
         ("GIT_ASKPASS".to_owned(), None),
@@ -756,11 +760,8 @@ fn install(plan: &SkillInstallPlan) -> Applied {
             format!("cannot create {}: {e}", dir.display()),
         );
     }
-    let partial = dir.join(format!(
-        ".{}.yardmaster-partial-{}",
-        plan.name,
-        std::process::id()
-    ));
+    let partial =
+        crate::fsutil::unique_temp_path(dir, &format!("{}.yardmaster-partial", plan.name));
     if let Err(e) = fs::create_dir(&partial) {
         return step.applied(
             Outcome::Failed,

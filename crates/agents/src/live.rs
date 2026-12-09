@@ -38,9 +38,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use yardmaster_core::agent::signature;
@@ -65,6 +65,10 @@ const MARKER_PROBE: usize = 64;
 /// A session started up to this long before its process is still plausible
 /// (clock skew between `startedAt` and the kernel's start time).
 const START_SLACK_S: u64 = 60;
+
+/// Minimum interval between full Codex rollout directory re-indexes when a live
+/// thread's rollout file is not on disk yet.
+const ROLLOUT_REINDEX_MIN: Duration = Duration::from_secs(5);
 
 /// What a live session is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -168,8 +172,9 @@ pub struct LiveScanner {
     qwen_root: Option<PathBuf>,
     qwen_runtime: Option<PathBuf>,
     kimi_root: Option<PathBuf>,
-    /// Codex thread id → rollout path, rebuilt when an id is missing.
+    /// Codex thread id → rollout path, rebuilt when an id is missing (throttled).
     rollouts: HashMap<String, PathBuf>,
+    rollouts_indexed_at: Option<Instant>,
     /// Extra protected names from user configuration.
     protected: Vec<String>,
 }
@@ -209,6 +214,7 @@ impl LiveScanner {
             qwen_runtime: None,
             kimi_root: None,
             rollouts: HashMap::new(),
+            rollouts_indexed_at: None,
             protected: Vec::new(),
         }
     }
@@ -435,8 +441,15 @@ impl LiveScanner {
     }
 
     fn rollout_for(&mut self, root: &Path, id: &str) -> Option<PathBuf> {
-        if !self.rollouts.contains_key(id) {
+        if let Some(path) = self.rollouts.get(id) {
+            return Some(path.clone());
+        }
+        let stale = self
+            .rollouts_indexed_at
+            .is_none_or(|at| at.elapsed() >= ROLLOUT_REINDEX_MIN);
+        if stale {
             self.rollouts = index_rollouts(root);
+            self.rollouts_indexed_at = Some(Instant::now());
         }
         self.rollouts.get(id).cloned()
     }
@@ -534,6 +547,9 @@ pub fn claude_status(status: Option<&str>) -> LiveStatus {
 }
 
 fn find_claude_transcript(root: &Path, id: &str) -> Option<PathBuf> {
+    if !crate::claude::is_plain_name(id) {
+        return None;
+    }
     let name = format!("{id}.jsonl");
     subdirs(&root.join("projects"))
         .unwrap_or_default()
@@ -726,11 +742,16 @@ struct MetaPayload {
 }
 
 fn read_meta(path: &Path) -> Option<MetaPayload> {
-    let mut first = String::new();
     let file = File::open(path).ok()?;
-    // A session_meta line can hold long base instructions; cap the read.
-    file.take(1024 * 1024).read_to_string(&mut first).ok();
-    let line = first.lines().next()?;
+    // A session_meta line can hold long base instructions; read line 1 up to 1 MiB
+    // and decode lossily so a cap landing mid-UTF-8 never rejects a valid line.
+    let mut buf = Vec::new();
+    BufReader::new(file)
+        .take(1024 * 1024)
+        .read_until(b'\n', &mut buf)
+        .ok()?;
+    let line = String::from_utf8_lossy(&buf);
+    let line = line.trim_end_matches(['\r', '\n']);
     let parsed: MetaLine = serde_json::from_str(line).ok()?;
     (parsed.kind.as_deref() == Some("session_meta")).then_some(parsed.payload?)
 }
@@ -1017,6 +1038,45 @@ mod tests {
         assert_eq!(live[0].status, LiveStatus::Working);
         assert_eq!(live[0].title.as_deref(), Some("Fix it"));
         assert_eq!(live[0].status_since_ms, Some(5));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn find_claude_transcript_rejects_path_traversal() {
+        let dir = std::env::temp_dir().join(format!("yardmaster-live-trav-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("projects/demo")).unwrap();
+        std::fs::write(dir.join("projects/secret.jsonl"), "{}\n").unwrap();
+        std::fs::write(dir.join("projects/demo/ok-id.jsonl"), "{}\n").unwrap();
+        assert_eq!(
+            find_claude_transcript(&dir, "ok-id"),
+            Some(dir.join("projects/demo/ok-id.jsonl"))
+        );
+        for bad in ["../secret", "demo/ok-id", "..", ".", "a\\b"] {
+            assert_eq!(find_claude_transcript(&dir, bad), None, "{bad}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn read_meta_handles_multibyte_utf8_past_one_mib() {
+        let dir = std::env::temp_dir().join(format!("yardmaster-live-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("rollout.jsonl");
+        let line1 = r#"{"type":"session_meta","payload":{"id":"t1","cwd":"/work"}}"#;
+        let mut bytes = Vec::with_capacity(1024 * 1024 + 64);
+        bytes.extend_from_slice(line1.as_bytes());
+        bytes.push(b'\n');
+        // Pad so a 4-byte emoji straddles the 1 MiB boundary on line 2.
+        let pad = 1024 * 1024 - bytes.len() - 2;
+        bytes.resize(bytes.len() + pad, b'a');
+        bytes.extend_from_slice("🦀".as_bytes());
+        bytes.push(b'\n');
+        std::fs::write(&file, &bytes).unwrap();
+        let meta = read_meta(&file).unwrap();
+        assert_eq!(meta.id.as_deref(), Some("t1"));
+        assert_eq!(meta.cwd.as_deref(), Some("/work"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

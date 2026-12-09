@@ -254,7 +254,10 @@ fn permission(place: &Place, setting: &str, values: Vec<String>) -> Permission {
         project: place.project.clone(),
         source: place.source.clone(),
         setting: setting.to_owned(),
-        values,
+        values: values
+            .into_iter()
+            .map(|v| crate::hygiene::mask_secrets(&v))
+            .collect(),
     }
 }
 
@@ -360,6 +363,29 @@ mod tests {
             .as_deref()
             .unwrap()
             .starts_with("not valid JSON"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn permission_values_mask_embedded_secrets() {
+        let dir =
+            std::env::temp_dir().join(format!("yardmaster-claude-mask-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".claude")).unwrap();
+        fs::write(
+            dir.join(".claude/settings.json"),
+            r#"{ "permissions": { "allow": ["Bash(curl -H \"Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz\")"] } }"#,
+        )
+        .unwrap();
+        let roots = ConfigRoots::under(&dir);
+        let mut inv = Inventory::default();
+        read(&roots, &[], &mut inv);
+        let allow = inv
+            .permissions
+            .iter()
+            .find(|p| p.setting == "permissions.allow")
+            .unwrap();
+        assert!(!allow.values[0].contains("abcdefghijklmnopqrstuvwxyz"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

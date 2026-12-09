@@ -183,7 +183,7 @@ impl ScanLog {
             .ok_or_else(|| io(std::io::Error::other("no folder")))?;
         std::fs::create_dir_all(dir).map_err(io)?;
         let json = serde_json::to_vec(self).map_err(|e| io(std::io::Error::other(e)))?;
-        let tmp = dir.join(format!(".{FILE}.{}.tmp", std::process::id()));
+        let tmp = crate::fsutil::unique_temp_path(dir, FILE);
         crate::claude_limits::write_private(&tmp, &json).map_err(io)?;
         std::fs::rename(&tmp, &path).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);

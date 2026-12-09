@@ -219,11 +219,20 @@ impl Acc {
             return false;
         };
         self.records = self.records.saturating_add(1);
-        if let Some(ts) = &r.timestamp {
+        if let Some(ts) = r.timestamp.as_deref().filter(|t| !t.is_empty()) {
             if self.first_at.is_none() {
-                self.first_at = Some(ts.clone());
+                self.first_at = Some(ts.to_owned());
             }
-            self.last_at = Some(ts.clone());
+            let newer =
+                self.last_at
+                    .as_deref()
+                    .is_none_or(|cur| match (rfc3339_ms(ts), rfc3339_ms(cur)) {
+                        (Some(a), Some(b)) => a > b,
+                        _ => ts > cur,
+                    });
+            if newer {
+                self.last_at = Some(ts.to_owned());
+            }
         }
         if r.cwd.as_deref().is_some_and(|c| !c.is_empty()) {
             self.cwd.clone_from(&r.cwd);
@@ -527,6 +536,9 @@ mod tests {
             (t.input, t.cache_read, t.output, t.reasoning),
             (200, 1000, 40, 10)
         );
+        // Out-of-order older timestamp must not overwrite `last_at`.
+        acc.line(br#"{"type":"system","timestamp":"2026-11-07T10:00:01.000Z"}"#);
+        assert_eq!(acc.last_at.as_deref(), Some("2026-11-07T10:00:06.000Z"));
     }
 
     #[test]

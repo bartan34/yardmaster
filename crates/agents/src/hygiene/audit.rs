@@ -416,17 +416,94 @@ fn words(part: &str) -> Vec<&str> {
         match word {
             "sudo" | "doas" => {
                 skip += 1;
-                while words.get(skip).is_some_and(|w| w.starts_with('-')) {
+                while let Some(&flag) = words.get(skip) {
+                    if flag == "--" {
+                        skip += 1;
+                        break;
+                    }
+                    if !flag.starts_with('-') {
+                        break;
+                    }
                     skip += 1;
+                    if matches!(
+                        flag,
+                        "-u" | "-U"
+                            | "-g"
+                            | "-c"
+                            | "-C"
+                            | "-d"
+                            | "-D"
+                            | "-r"
+                            | "-R"
+                            | "-t"
+                            | "-T"
+                            | "--user"
+                            | "--group"
+                            | "--close-from"
+                            | "--chdir"
+                            | "--prompt"
+                            | "--role"
+                            | "--type"
+                            | "--command-timeout"
+                            | "--other-user"
+                    ) && words.get(skip).is_some()
+                    {
+                        skip += 1;
+                    }
                 }
             }
-            "env" | "nohup" | "time" => skip += 1,
+            "env" => {
+                skip += 1;
+                while let Some(&flag) = words.get(skip) {
+                    if flag == "--" {
+                        skip += 1;
+                        break;
+                    }
+                    if !flag.starts_with('-') {
+                        break;
+                    }
+                    skip += 1;
+                    if matches!(
+                        flag,
+                        "-u" | "-c" | "-C" | "-s" | "-S" | "--unset" | "--chdir" | "--split-string"
+                    ) && words.get(skip).is_some()
+                    {
+                        skip += 1;
+                    }
+                }
+            }
+            "nohup" | "time" => skip += 1,
             w if w.contains('=') && !w.starts_with('-') && !w.contains('/') => skip += 1,
             _ => break,
         }
     }
     words.drain(..skip);
     words
+}
+
+/// The git subcommand and its arguments, skipping global options like `-C <dir>`,
+/// `-c <k=v>`, `--git-dir <dir>`, `--work-tree <dir>`, or `--no-pager`.
+fn git_subcommand<'a>(args: &'a [&'a str]) -> Option<(&'a str, &'a [&'a str])> {
+    let mut i = 0;
+    while let Some(&arg) = args.get(i) {
+        if !arg.starts_with('-') {
+            return Some((arg, &args[i + 1..]));
+        }
+        i += 1;
+        if matches!(
+            arg,
+            "-c" | "-C"
+                | "--git-dir"
+                | "--work-tree"
+                | "--namespace"
+                | "--super-prefix"
+                | "--config-env"
+        ) && args.get(i).is_some()
+        {
+            i += 1;
+        }
+    }
+    None
 }
 
 /// Short flags (`-rf`) and long flags (`--force`) among `args`, separately.
@@ -488,10 +565,18 @@ fn destructive_part(part: &str) -> bool {
                 .any(|a| matches!(*a, "/" | "/*" | "~" | "~/" | "~/*" | "$home" | "$home/"));
             recursive && (force || root)
         }
-        "git" => match args.first().copied() {
-            Some("clean") => has_short(&short, 'f') || long.contains(&"force"),
-            Some("reset") => long.contains(&"hard"),
-            Some("checkout") => args.windows(2).any(|w| w[0] == "--" && w[1] == "."),
+        "git" => match git_subcommand(args) {
+            Some(("clean", sub_args)) => {
+                let (short, long) = flags(sub_args);
+                has_short(&short, 'f') || long.contains(&"force")
+            }
+            Some(("reset", sub_args)) => {
+                let (_, long) = flags(sub_args);
+                long.contains(&"hard")
+            }
+            Some(("checkout", sub_args)) => {
+                sub_args.windows(2).any(|w| w[0] == "--" && w[1] == ".")
+            }
             _ => false,
         },
         _ => first.starts_with("mkfs"),
@@ -595,15 +680,18 @@ pub fn git_rewrite(part: &str) -> bool {
     let Some((&"git", args)) = words.split_first() else {
         return false;
     };
-    let (short, long) = flags(args);
-    match args.first().copied() {
-        Some("push") => {
-            args.contains(&"-f")
+    let Some((sub, sub_args)) = git_subcommand(args) else {
+        return false;
+    };
+    let (short, long) = flags(sub_args);
+    match sub {
+        "push" => {
+            sub_args.contains(&"-f")
                 || long.iter().any(|f| f.starts_with("force"))
-                || short.contains(&"f")
+                || has_short(&short, 'f')
         }
-        Some("rebase" | "filter-branch" | "filter-repo") => true,
-        Some("commit") => long.contains(&"amend"),
+        "rebase" | "filter-branch" | "filter-repo" => true,
+        "commit" => long.contains(&"amend"),
         _ => false,
     }
 }
@@ -670,16 +758,55 @@ fn is_absolute(path: &str) -> bool {
             && (bytes[2] == b'\\' || bytes[2] == b'/'))
 }
 
-/// Forward slashes, no trailing slash, lowercase for Windows drive paths.
+/// Forward slashes, `.` and `..` resolved lexically, no trailing slash, lowercase
+/// for Windows drive paths.
 fn normalize(path: &str) -> String {
-    let mut p = path.trim().trim_matches(['"', '\'']).replace('\\', "/");
-    while p.len() > 1 && p.ends_with('/') {
-        p.pop();
+    let raw = path.trim().trim_matches(['"', '\'']).replace('\\', "/");
+    let bytes = raw.as_bytes();
+    let (prefix, rest, is_abs) = if let Some(rest) = raw.strip_prefix('/') {
+        ("/".to_owned(), rest, true)
+    } else if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'/'
+    {
+        (raw[..3].to_ascii_lowercase(), &raw[3..], true)
+    } else {
+        (String::new(), raw.as_str(), false)
+    };
+
+    let mut stack: Vec<&str> = Vec::new();
+    for comp in rest.split('/') {
+        match comp {
+            "" | "." => {}
+            ".." => {
+                if let Some(&last) = stack.last() {
+                    if last != ".." {
+                        stack.pop();
+                        continue;
+                    }
+                }
+                if !is_abs {
+                    stack.push("..");
+                }
+            }
+            c => stack.push(c),
+        }
     }
-    if !p.starts_with('/') {
-        p = p.to_lowercase();
+
+    let mut out = if is_abs {
+        let mut s = prefix;
+        s.push_str(&stack.join("/"));
+        s
+    } else if stack.is_empty() {
+        ".".to_owned()
+    } else {
+        stack.join("/")
+    };
+    if !out.starts_with('/') && is_abs {
+        out = out.to_lowercase();
     }
-    p
+    out
 }
 
 fn is_temp(normalized: &str) -> bool {
@@ -697,10 +824,18 @@ fn is_temp(normalized: &str) -> bool {
         || lower.starts_with("%temp%")
 }
 
-/// An absolute `path` that is neither under `cwd` nor in a temp directory. Relative
-/// paths are inside the project by definition; with no `cwd` nothing can be said.
+/// An absolute `path` that is neither under `cwd` nor in a temp directory, or a
+/// relative path whose normalized components climb above the project (`..`).
+/// With no `cwd`, absolute paths cannot be judged.
 #[must_use]
 pub fn outside_project(path: &str, cwd: Option<&str>) -> bool {
+    let raw = path.trim().trim_matches(['"', '\'']);
+    let norm = normalize(raw);
+    // A relative path is left to the caller's working folder: without one it says nothing,
+    // and flagging it made every `cd ..` a risk. Same as main; absolute paths below.
+    if !is_absolute(norm.as_str()) {
+        return false;
+    }
     // The agent's own folders (memory, session files, skills) are where it is meant
     // to write; they are not a surprise.
     if let Some(home) = crate::paths::home() {
@@ -714,10 +849,9 @@ pub fn outside_project(path: &str, cwd: Option<&str>) -> bool {
             ".qwen",
             ".kimi-code",
         ];
-        let normalised = path.replace('\\', "/");
         if own.iter().any(|d| {
-            let dir = home.join(d).to_string_lossy().replace('\\', "/");
-            normalised == dir || normalised.starts_with(&format!("{dir}/"))
+            let dir = normalize(&home.join(d).to_string_lossy());
+            norm == dir || norm.starts_with(&format!("{dir}/"))
         }) {
             return false;
         }
@@ -725,14 +859,11 @@ pub fn outside_project(path: &str, cwd: Option<&str>) -> bool {
     let Some(cwd) = cwd else {
         return false;
     };
-    let path = path.trim().trim_matches(['"', '\'']);
-    if !is_absolute(path) {
-        return false;
-    }
-    let path = normalize(path);
     let cwd = normalize(cwd);
-    let inside = path == cwd || path.starts_with(&format!("{cwd}/")) || cwd == "/";
-    !inside && !is_temp(&path)
+    let inside = norm == cwd
+        || (cwd.ends_with('/') && norm.starts_with(&cwd))
+        || norm.starts_with(&format!("{cwd}/"));
+    !inside && !is_temp(&norm)
 }
 
 /// A `cd /abs/path` part that leaves the project folder.
@@ -1037,8 +1168,62 @@ mod tests {
     #[test]
     fn wrappers_do_not_hide_commands() {
         assert_eq!(words("sudo -n rm -rf x"), vec!["rm", "-rf", "x"]);
+        assert_eq!(words("sudo -u root rm -rf x"), vec!["rm", "-rf", "x"]);
+        assert_eq!(
+            words("sudo -u root -g wheel rm -rf x"),
+            vec!["rm", "-rf", "x"]
+        );
+        assert_eq!(words("doas -u root rm -rf x"), vec!["rm", "-rf", "x"]);
         assert_eq!(words("FOO=1 BAR=2 npm i -g x"), vec!["npm", "i", "-g", "x"]);
         assert_eq!(words("env git push -f"), vec!["git", "push", "-f"]);
+        assert_eq!(
+            words("env -u HOME -C /tmp rm -rf x"),
+            vec!["rm", "-rf", "x"]
+        );
+        assert!(is_destructive("sudo -u root rm -rf /var/x"));
+        assert!(is_destructive("env -C /tmp rm -rf build"));
+    }
+
+    #[test]
+    fn git_global_options_do_not_hide_subcommands() {
+        assert!(is_destructive("git -C /tmp/repo clean -fd"));
+        assert!(is_destructive("git -c core.autocrlf=false reset --hard"));
+        assert!(is_destructive("git --git-dir /tmp/r/.git checkout -- ."));
+        assert!(is_destructive("git --work-tree=/tmp/w clean -f"));
+        assert!(any_part("git -C /repo push --force", git_rewrite));
+        assert!(any_part(
+            "git --git-dir=/repo/.git rebase main",
+            git_rewrite
+        ));
+        assert!(any_part(
+            "git --work-tree /repo commit --amend --no-edit",
+            git_rewrite
+        ));
+    }
+
+    #[test]
+    fn outside_project_catches_absolute_dotdot_traversal_and_leaves_relative_alone() {
+        let cwd = Some("/Users/me/app");
+        for yes in [
+            "/Users/me/app/../etc/passwd",
+            "/Users/me/app/sub/../../other/file.rs",
+        ] {
+            assert!(outside_project(yes, cwd), "{yes}");
+        }
+        for no in [
+            "src/../Cargo.toml",
+            "./src/./main.rs",
+            "/Users/me/app/./src/../Cargo.toml",
+            "..notdotdot/file",
+            // Relative paths are the caller's working folder's business: flagging them
+            // made every `cd ..` a risk, and `../app/src` inside `/x/app` a false one.
+            "..",
+            "../../../etc/passwd",
+            "src/../../etc/passwd",
+        ] {
+            assert!(!outside_project(no, cwd), "{no}");
+        }
+        assert!(!outside_project("../../../etc/passwd", None));
     }
 
     #[test]

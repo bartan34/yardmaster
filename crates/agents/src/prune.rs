@@ -45,7 +45,9 @@ use yardmaster_core::ProcessScanner;
 use yardmaster_space::trash::Trash;
 
 use crate::claude::{is_plain_name, SESSION_DATA};
-use crate::fsutil::{tree_bytes, tree_modified_ms, tree_modified_ms_to};
+use crate::fsutil::{
+    tree_bytes, tree_bytes_to, tree_modified_ms, tree_modified_ms_to, unique_temp_path,
+};
 use crate::live::{now_ms, LiveScan, LiveScanner};
 use crate::model::Session;
 use crate::{caches, paths, worktrees, Error, Result};
@@ -662,6 +664,11 @@ impl Guard {
             .with_gemini_root(roots.gemini.clone())
             .with_root(&Agent::Cursor, roots.cursor.clone())
             .with_root(&Agent::Pi, roots.pi.clone())
+            // Two different folders: the PID registry lives under Qwen's home
+            // (`$QWEN_HOME`), its transcripts under the runtime root (`$QWEN_RUNTIME_DIR`,
+            // which `roots.qwen` holds). Reading the registry from the runtime path made
+            // a live but idle Qwen session look prunable when the two differ; the roots
+            // given (tests pass temporary ones) still decide where transcripts are.
             .with_root(
                 &Agent::QwenCode,
                 paths::qwen_root().or_else(|| roots.qwen.clone()),
@@ -1072,7 +1079,11 @@ fn execute(plan: &PrunePlan, trash: &Trash, guard: &Guard) -> PruneReport {
         let sized: Vec<(PathBuf, u64)> = paths
             .into_iter()
             .map(|p| {
-                let bytes = tree_bytes(&p);
+                let bytes = if item.kind == ItemKind::Worktree {
+                    tree_bytes_to(&p, COPY_DEPTH)
+                } else {
+                    tree_bytes(&p)
+                };
                 (p, bytes)
             })
             .collect();
@@ -1127,7 +1138,7 @@ fn move_path(src: &Path, dst: &Path) -> io::Result<u64> {
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
     }
-    let before = tree_bytes(src);
+    let before = tree_bytes_to(src, COPY_DEPTH);
     if fs::rename(src, dst).is_err() {
         copy_then_remove(src, dst)?;
     }
@@ -1135,7 +1146,7 @@ fn move_path(src: &Path, dst: &Path) -> io::Result<u64> {
         fs::symlink_metadata(src),
         Err(err) if err.kind() == io::ErrorKind::NotFound
     );
-    let after = tree_bytes(dst);
+    let after = tree_bytes_to(dst, COPY_DEPTH);
     if !src_gone || after != before {
         return Err(io::Error::other(format!(
             "verification failed ({before} bytes before, {after} after)"
@@ -1464,15 +1475,23 @@ fn is_batch_id(id: &str) -> bool {
 
 /// Move one item back. All or nothing: the targets must all be free first.
 fn restore_session(dir: &Path, session: &ArchivedSession) -> std::result::Result<u64, String> {
-    if !session.root.is_absolute() {
-        return Err("the recorded folder is not absolute".into());
+    if !session.root.is_absolute()
+        || session
+            .root
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err("the recorded folder is not a plain absolute path".into());
     }
+    // The recorded folder itself may be a symlink (a dotfiles-managed `~/.claude`, which
+    // prune accepted); every component below it is checked for links and escapes.
     if session.kind == ItemKind::Worktree && !worktrees::looks_like_container(&session.root) {
         return Err("the recorded folder is not a worktree folder".into());
     }
     let Some(store) = session.store_rel() else {
         return Err("the recorded archive folder is not plain".into());
     };
+    let canon_root = fs::canonicalize(&session.root).ok();
     let store = dir.join(store);
     let mut moves = Vec::new();
     for entry in &session.entries {
@@ -1489,6 +1508,28 @@ fn restore_session(dir: &Path, session: &ArchivedSession) -> std::result::Result
         if fs::symlink_metadata(&from).is_err() {
             // Never archived (the prune stopped early); nothing to bring back.
             continue;
+        }
+        // Reject any existing symlink component between `session.root` and `to` (or
+        // an existing ancestor whose canonical path escapes `session.root`).
+        let mut cur = session.root.clone();
+        for comp in entry.rel.components() {
+            cur.push(comp);
+            match fs::symlink_metadata(&cur) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() {
+                        return Err(format!("{} passes through a symlink", to.display()));
+                    }
+                    if let Some(ref root_canon) = canon_root {
+                        let escaped =
+                            fs::canonicalize(&cur).is_ok_and(|c| !c.starts_with(root_canon));
+                        if escaped {
+                            return Err(format!("{} leaves its recorded folder", to.display()));
+                        }
+                    }
+                }
+                Err(err) if err.kind() == io::ErrorKind::NotFound => break,
+                Err(_) => return Err(format!("cannot inspect {}", cur.display())),
+            }
         }
         if fs::symlink_metadata(&to).is_ok() {
             return Err(format!("{} exists again", to.display()));
@@ -1513,12 +1554,26 @@ fn restore_session(dir: &Path, session: &ArchivedSession) -> std::result::Result
     Ok(done.iter().fold(0u64, |a, (_, _, b)| a.saturating_add(*b)))
 }
 
-/// Write the manifest atomically (temp file, then rename).
+/// Write the manifest atomically (unique temp file, sync, then rename).
 fn write_manifest(dir: &Path, batch: &Batch) -> io::Result<()> {
+    use std::io::Write;
     let json = serde_json::to_vec_pretty(batch).map_err(io::Error::other)?;
-    let tmp = dir.join(format!("{MANIFEST}.tmp"));
-    fs::write(&tmp, json)?;
-    fs::rename(&tmp, dir.join(MANIFEST))
+    let tmp = unique_temp_path(dir, MANIFEST);
+    let write_res = (|| -> io::Result<()> {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(&json)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, dir.join(MANIFEST)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2589,5 +2644,61 @@ mod tests {
             "a Gemini CLI process whose session is unknown blocks every Gemini session"
         );
         assert_eq!(guard.unknown.len(), 2);
+    }
+
+    #[test]
+    fn restore_session_rejects_parent_dir_in_root() {
+        let tmp = Temp::new("restore-dotdot");
+        let batch_dir = tmp.0.join("batch");
+        let rel = PathBuf::from(format!("projects/demo/{ID}.jsonl"));
+        let archived = batch_dir.join("claude-code").join(&rel);
+        fs::create_dir_all(archived.parent().unwrap()).unwrap();
+        fs::write(&archived, b"{}\n").unwrap();
+
+        let session = ArchivedSession {
+            kind: ItemKind::Session,
+            agent: Agent::ClaudeCode,
+            session_id: ID.into(),
+            title: None,
+            cwd: None,
+            modified_ms: None,
+            root: tmp.0.join("claude/.."),
+            store: None,
+            entries: vec![ArchivedPath { rel, bytes: 3 }],
+        };
+        let err = restore_session(&batch_dir, &session).unwrap_err();
+        assert!(err.contains("plain absolute"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_session_rejects_symlink_ancestor() {
+        let tmp = Temp::new("restore-symlink");
+        let batch_dir = tmp.0.join("batch");
+        let outside = tmp.0.join("outside");
+        let claude_root = tmp.0.join("claude");
+        fs::create_dir_all(&outside).unwrap();
+        fs::create_dir_all(&claude_root).unwrap();
+        std::os::unix::fs::symlink(&outside, claude_root.join("projects")).unwrap();
+
+        let rel = PathBuf::from(format!("projects/demo/{ID}.jsonl"));
+        let archived = batch_dir.join("claude-code").join(&rel);
+        fs::create_dir_all(archived.parent().unwrap()).unwrap();
+        fs::write(&archived, b"{}\n").unwrap();
+
+        let session = ArchivedSession {
+            kind: ItemKind::Session,
+            agent: Agent::ClaudeCode,
+            session_id: ID.into(),
+            title: None,
+            cwd: None,
+            modified_ms: None,
+            root: claude_root,
+            store: None,
+            entries: vec![ArchivedPath { rel, bytes: 3 }],
+        };
+        let err = restore_session(&batch_dir, &session).unwrap_err();
+        assert!(err.contains("symlink"), "{err}");
+        assert!(!outside.join(format!("demo/{ID}.jsonl")).exists());
     }
 }

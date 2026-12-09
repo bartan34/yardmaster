@@ -235,10 +235,19 @@ mod tests {
     fn probe_distinguishes_free_from_bound() {
         let held = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = held.local_addr().expect("addr").port();
-        assert!(matches!(probe(port), PortProbe::Bound { .. }));
+        assert!(
+            matches!(probe(port), PortProbe::Bound { .. }),
+            "a bound port reported free"
+        );
         drop(held);
-        #[cfg(target_os = "macos")]
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        // macOS keeps a closed socket's port unusable for a moment, so give it a few
+        // tries rather than reading the first probe.
+        for _ in 0..50 {
+            if probe(port) == PortProbe::Free {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(probe(port), PortProbe::Free);
     }
 
@@ -333,23 +342,30 @@ mod tests {
 
     #[test]
     fn stable_returns_the_preferred_port_when_it_is_free() {
-        let start = free_block(1);
         let dir = tempfile::tempdir().expect("tempdir");
-        // A one-port range: the only candidate is the preferred port itself.
-        let got = stable(&empty_snapshot(), dir.path(), start, start).expect("stable");
-        assert_eq!(
-            got,
-            StablePort {
-                port: start,
-                preferred: start,
-                running_here: false
+        // Retried: `stable` bind-probes the port, and a sibling test's probe can still hold
+        // the one `free_block` just handed out.
+        for _ in 0..20 {
+            let start = free_block(1);
+            let Ok(got) = stable(&empty_snapshot(), dir.path(), start, start) else {
+                continue;
+            };
+            assert_eq!(
+                got,
+                StablePort {
+                    port: start,
+                    preferred: start,
+                    running_here: false
+                }
+            );
+            // Asking again gives the same answer; if a sibling's probe took the port in
+            // between, that probe's own free run answers this in the next attempt.
+            if stable(&empty_snapshot(), dir.path(), start, start).ok() != Some(got) {
+                continue;
             }
-        );
-        // Asking again gives the same answer.
-        assert_eq!(
-            stable(&empty_snapshot(), dir.path(), start, start).expect("stable"),
-            got
-        );
+            return;
+        }
+        panic!("no port stayed free for stable()");
     }
 
     #[test]
@@ -391,6 +407,18 @@ mod tests {
 
     #[test]
     fn stable_wraps_inside_the_range() {
+        // Retried as a whole: `stable` bind-probes the ports below the preferred one, and a
+        // sibling test's probe can hold one for a moment, which moves the wrap past the
+        // range (`NoFreePort`) rather than into it.
+        for _ in 0..20 {
+            if let Some(()) = try_stable_wraps() {
+                return;
+            }
+        }
+        panic!("no run of stable_wraps_inside_the_range kept its ports free");
+    }
+
+    fn try_stable_wraps() -> Option<()> {
         let from = free_block(4);
         let to = from + 3;
         // A folder whose preferred port is not the first of the range, so there is room
@@ -404,10 +432,13 @@ mod tests {
         let elsewhere = Path::new("/somewhere/else");
         let held: Vec<PortEntry> = (preferred..=to).map(|p| listener(p, elsewhere)).collect();
 
-        let got = stable(&snapshot_with(held), &dir, from, to).expect("wraps to the start");
+        let Ok(got) = stable(&snapshot_with(held), &dir, from, to) else {
+            return None;
+        };
         assert!((from..preferred).contains(&got.port), "{got:?}");
         assert_eq!(got.preferred, preferred);
         assert!(!got.running_here);
+        Some(())
     }
 
     #[test]
@@ -469,22 +500,50 @@ pub(crate) mod test_support {
         static NEXT: AtomicU16 = AtomicU16::new(20_000);
         for _ in 0..40 {
             let start = NEXT.fetch_add(128, Ordering::SeqCst);
-            let mut tries = 0;
-            // Probing `[::1]` too made the macOS port-reuse race in this helper show up
-            // more often (a port freed a moment ago is briefly still bound), so a block
-            // is re-probed a few times before it is given up on.
-            while tries < 5 {
+            // A port a sibling test probed a moment ago is briefly still bound on macOS,
+            // and probing `[::1]` too made that race show up more often, so a candidate is
+            // re-probed before it is given up on.
+            for _ in 0..5 {
                 if (0..len).all(|i| probe(start + i) == PortProbe::Free) {
-                    // On macOS, a concurrent `posix_spawn` in sibling tests briefly holds
-                    // a kernel reference to recently closed probe sockets until CLOEXEC.
-                    #[cfg(target_os = "macos")]
-                    std::thread::sleep(std::time::Duration::from_millis(5));
                     return start;
                 }
-                tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
         }
         panic!("no free block of ports below 25000");
+    }
+
+    /// `check` against a fresh free port, retried: a sibling test's probe briefly holds a
+    /// port it looked at, so even a port that `free_block` just saw free can refuse a bind
+    /// a moment later. `check` returns `Some` once the answer is the one wanted.
+    pub(crate) fn with_free_port<T>(mut check: impl FnMut(u16) -> Option<T>) -> T {
+        let mut tries = 0;
+        loop {
+            let port = free_block(1);
+            if let Some(out) = check(port) {
+                return out;
+            }
+            tries += 1;
+            assert!(tries < 20, "no port stayed free for the check");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// A listener on a port of its own, retried: `probe` said the port was free, but the
+    /// kernel on macOS can still refuse the bind for a moment after a sibling test's
+    /// probe socket closed.
+    pub(crate) fn bind_listener() -> std::net::TcpListener {
+        let mut last = None;
+        for _ in 0..20 {
+            let port = free_block(1);
+            match std::net::TcpListener::bind(("127.0.0.1", port)) {
+                Ok(l) => return l,
+                Err(e) => {
+                    last = Some(e);
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        panic!("no bindable listener port: {last:?}");
     }
 }

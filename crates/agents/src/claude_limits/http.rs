@@ -126,11 +126,12 @@ fn config_text(request: &Request<'_>) -> Result<String, String> {
         }
         let _ = writeln!(text, "header = \"{name}: {value}\"");
     }
-    // The status, Retry-After, and Cloudflare's marker after the body. `%header{}`
+    // The status, Retry-After, and Cloudflare's marker after the body, tab-delimited
+    // so HTTP-date Retry-After values do not split into spurious numbers. `%header{}`
     // needs curl 7.84; an older curl leaves it empty or literal, which parses as none.
     let _ = writeln!(
         text,
-        "write-out = \"{}%{{http_code}} %header{{retry-after}} %header{{cf-mitigated}}\"",
+        "write-out = \"{}%{{http_code}}\\t%header{{retry-after}}\\t%header{{cf-mitigated}}\"",
         STATUS_MARK.replace('\n', "\\n")
     );
     Ok(text)
@@ -171,7 +172,7 @@ fn local_config_text(request: &LocalPost<'_>) -> Result<String, String> {
     text.push_str(&body);
     let _ = writeln!(
         text,
-        "write-out = \"{}%{{http_code}} %header{{retry-after}} %header{{cf-mitigated}}\"",
+        "write-out = \"{}%{{http_code}}\\t%header{{retry-after}}\\t%header{{cf-mitigated}}\"",
         STATUS_MARK.replace('\n', "\\n")
     );
     Ok(text)
@@ -198,9 +199,12 @@ fn run(program: &Path, config: &str, timeout: Duration) -> Result<Response, Stri
         .spawn()
         .map_err(|e| format!("could not start curl ({e})"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(config.as_bytes())
-            .map_err(|e| format!("could not talk to curl ({e})"))?;
+        if let Err(e) = stdin.write_all(config.as_bytes()) {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("could not talk to curl ({e})"));
+        }
     }
     let out = read_pipe(child.stdout.take(), MAX_BODY + 4096);
     let err = read_pipe(child.stderr.take(), 4096);
@@ -254,15 +258,16 @@ fn read_pipe<R: Read + Send + 'static>(
 fn parse_output(stdout: &[u8]) -> Option<Response> {
     let mark = STATUS_MARK.as_bytes();
     let at = stdout.windows(mark.len()).rposition(|w| w == mark)?;
-    let tail = String::from_utf8_lossy(&stdout[at + mark.len()..]).into_owned();
-    let mut words = tail.split_whitespace();
-    let status: u16 = words.next()?.parse().ok()?;
+    let tail = String::from_utf8_lossy(&stdout[at + mark.len()..]);
+    let mut fields = tail.split('\t');
+    let status: u16 = fields.next()?.trim().parse().ok()?;
     if status == 0 {
         return None;
     }
-    let rest: Vec<&str> = words.collect();
-    let retry_after_secs = rest.iter().find_map(|w| w.parse::<u64>().ok());
-    let cf_mitigated = rest.iter().any(|w| w.eq_ignore_ascii_case("challenge"));
+    let retry_after_secs = fields.next().and_then(|f| f.trim().parse::<u64>().ok());
+    let cf_mitigated = fields
+        .next()
+        .is_some_and(|f| f.trim().eq_ignore_ascii_case("challenge"));
     Some(Response {
         status,
         retry_after_secs,
@@ -273,7 +278,7 @@ fn parse_output(stdout: &[u8]) -> Option<Response> {
 
 /// The system curl: its fixed install path first (a `PATH` entry could shadow it),
 /// then `PATH`.
-fn curl_path() -> Option<PathBuf> {
+pub(crate) fn curl_path_in(home: &Path) -> Option<PathBuf> {
     #[cfg(windows)]
     {
         let system = std::env::var_os("SystemRoot")
@@ -291,8 +296,12 @@ fn curl_path() -> Option<PathBuf> {
             return Some(system);
         }
     }
+    crate::write::cli::find("curl", home)
+}
+
+fn curl_path() -> Option<PathBuf> {
     let home = crate::paths::home().unwrap_or_default();
-    crate::write::cli::find("curl", &home)
+    curl_path_in(&home)
 }
 
 #[cfg(test)]
@@ -370,19 +379,24 @@ mod tests {
 
     #[test]
     fn output_splits_into_body_and_status() {
-        let out = b"{\"a\":1}\n@@yardmaster-status@@ 429 120 ";
+        let out = b"{\"a\":1}\n@@yardmaster-status@@ 429\t120\t";
         let r = parse_output(out).unwrap();
         assert_eq!(r.status, 429);
         assert_eq!(r.retry_after_secs, Some(120));
         assert!(!r.cf_mitigated);
         assert_eq!(r.body, b"{\"a\":1}");
-        let r = parse_output(b"<html>\n@@yardmaster-status@@ 403  challenge").unwrap();
+        let r = parse_output(b"<html>\n@@yardmaster-status@@ 403\t\tchallenge").unwrap();
         assert!(r.cf_mitigated);
         assert_eq!(r.retry_after_secs, None);
+        // An HTTP-date Retry-After must not misparse the day number as seconds.
+        let r =
+            parse_output(b"x\n@@yardmaster-status@@ 429\tWed, 21 Oct 2026 07:28:00 GMT\t").unwrap();
+        assert_eq!(r.status, 429);
+        assert_eq!(r.retry_after_secs, None);
         // An old curl prints the unknown variable literally: no Retry-After.
-        let r = parse_output(b"x\n@@yardmaster-status@@ 200 %header{retry-after}").unwrap();
+        let r = parse_output(b"x\n@@yardmaster-status@@ 200\t%header{retry-after}\t").unwrap();
         assert_eq!((r.status, r.retry_after_secs), (200, None));
-        assert!(parse_output(b"\n@@yardmaster-status@@ 000 ").is_none());
+        assert!(parse_output(b"\n@@yardmaster-status@@ 000\t\t").is_none());
         assert!(parse_output(b"nothing").is_none());
     }
 }

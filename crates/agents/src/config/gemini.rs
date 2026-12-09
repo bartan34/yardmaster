@@ -108,6 +108,38 @@ fn push(inv: &mut Inventory, agent: &Agent, place: &Place, setting: String, valu
         project: place.project.clone(),
         source: place.source.clone(),
         setting,
-        values,
+        values: values
+            .into_iter()
+            .map(|v| crate::hygiene::mask_secrets(&v))
+            .collect(),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn permission_values_mask_embedded_secrets() {
+        let dir =
+            std::env::temp_dir().join(format!("yardmaster-gemini-mask-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".gemini")).unwrap();
+        fs::write(
+            dir.join(".gemini/settings.json"),
+            r#"{ "mcp": { "allowed": ["ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"] } }"#,
+        )
+        .unwrap();
+        let roots = ConfigRoots::under(&dir);
+        let mut inv = Inventory::default();
+        read(&roots, &[], &mut inv);
+        let allowed = inv
+            .permissions
+            .iter()
+            .find(|p| p.setting == "mcp.allowed")
+            .unwrap();
+        assert!(!allowed.values[0].contains("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -3,10 +3,22 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 /// Deepest directory level [`tree_bytes`] descends to.
 const MAX_DEPTH: usize = 8;
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// A temp file path next to `name` in `parent`, unique across threads and processes
+/// (`{name}.{pid}.{seq}.tmp`, prefixed with `.` when `name` does not already start
+/// with one so it never looks like a real config or data file).
+pub(crate) fn unique_temp_path(parent: &Path, name: &str) -> PathBuf {
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let prefix = if name.starts_with('.') { "" } else { "." };
+    parent.join(format!("{prefix}{name}.{}.{seq}.tmp", std::process::id()))
+}
 
 /// Size of a file, or of a directory tree (bounded depth). Unreadable entries count 0.
 pub(crate) fn tree_bytes(path: &Path) -> u64 {
@@ -117,6 +129,10 @@ mod tests {
         assert_eq!(files_with_ext(&dir, "jsonl").unwrap().len(), 1);
         assert_eq!(subdirs(&dir).unwrap(), vec![dir.join("a")]);
         assert!(modified_ms(&dir.join("x.jsonl")).is_some());
+        let a = unique_temp_path(&dir, "manifest.json");
+        let b = unique_temp_path(&dir, "manifest.json");
+        assert_ne!(a, b);
+        assert!(a.file_name().unwrap().to_string_lossy().starts_with('.'));
         fs::remove_dir_all(dir).unwrap();
     }
 }
