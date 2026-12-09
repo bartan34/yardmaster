@@ -6,8 +6,6 @@
 //! never writes anything itself.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use yardmaster_agents::write::{
@@ -21,17 +19,7 @@ use yardmaster_agents::write::{
 use yardmaster_core::Agent;
 
 use crate::sessions::{size_label, tilde};
-
-/// What `apply_write` says when the plan it was given is not the pending one.
-const STALE: &str = "that preview is out of date; review again";
-
-static NEXT_PLAN_ID: AtomicU64 = AtomicU64::new(1);
-
-/// A fresh plan id: each preview gets one, and only that preview can be applied with it.
-#[must_use]
-pub fn next_plan_id() -> u64 {
-    NEXT_PLAN_ID.fetch_add(1, Ordering::Relaxed)
-}
+pub use crate::util::next_plan_id;
 
 /// A reviewed plan, ready to apply.
 #[derive(Debug, Clone)]
@@ -109,37 +97,7 @@ impl WritePlan {
 }
 
 /// The last preview, kept until it is applied or replaced. Managed Tauri state.
-#[derive(Default)]
-pub struct PendingWrite(pub Mutex<Option<(u64, WritePlan)>>);
-
-impl PendingWrite {
-    /// Keep `plan` as the one pending preview, replacing any earlier one.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when the lock is poisoned.
-    pub fn store(&self, plan_id: u64, plan: WritePlan) -> Result<(), String> {
-        *self.0.lock().map_err(|e| e.to_string())? = Some((plan_id, plan));
-        Ok(())
-    }
-
-    /// Take the pending plan if it is `plan_id`; otherwise leave it where it is. A plan
-    /// is taken once, so applying twice cannot write twice.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when `plan_id` is not the pending preview.
-    pub fn take(&self, plan_id: u64) -> Result<WritePlan, String> {
-        let mut slot = self.0.lock().map_err(|e| e.to_string())?;
-        match slot.take() {
-            Some((id, plan)) if id == plan_id => Ok(plan),
-            other => {
-                *slot = other;
-                Err(STALE.to_owned())
-            }
-        }
-    }
-}
+pub type PendingWrite = crate::util::PendingSlot<WritePlan>;
 
 /// Copy one MCP server.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1376,21 +1334,30 @@ mod tests {
                 .unwrap(),
             )
         };
-        assert_eq!(pending.take(1).unwrap_err(), STALE, "nothing is pending");
-        pending.store(1, plan("a")).unwrap();
-        assert_eq!(pending.take(2).unwrap_err(), STALE, "wrong id");
-        assert!(
-            pending.0.lock().unwrap().is_some(),
-            "a wrong id leaves the plan pending"
-        );
-        pending.store(3, plan("b")).unwrap();
         assert_eq!(
-            pending.take(1).unwrap_err(),
-            STALE,
+            pending.take_or_stale(1).unwrap_err(),
+            crate::util::STALE_PREVIEW,
+            "nothing is pending"
+        );
+        pending.store(1, plan("a"));
+        assert_eq!(
+            pending.take_or_stale(2).unwrap_err(),
+            crate::util::STALE_PREVIEW,
+            "wrong id"
+        );
+        // Wrong id leaves the plan pending; a newer store replaces it.
+        pending.store(3, plan("b"));
+        assert_eq!(
+            pending.take_or_stale(1).unwrap_err(),
+            crate::util::STALE_PREVIEW,
             "replaced by a newer one"
         );
-        assert!(pending.take(3).is_ok());
-        assert_eq!(pending.take(3).unwrap_err(), STALE, "taken once");
+        assert!(pending.take_or_stale(3).is_ok());
+        assert_eq!(
+            pending.take_or_stale(3).unwrap_err(),
+            crate::util::STALE_PREVIEW,
+            "taken once"
+        );
     }
 
     #[test]

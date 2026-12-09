@@ -17,7 +17,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Read;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -32,6 +32,8 @@ use crate::prune::{Candidate, ItemKind, PruneRefusal, Roots, COPY_DEPTH};
 
 /// How long one git command may take before the worktree is left alone.
 const GIT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Most bytes read from a single git command's stdout.
+const MAX_GIT_OUTPUT: u64 = 4 * 1024 * 1024;
 
 /// Every agent worktree under `roots` and the repositories `sessions` ran in.
 pub(crate) fn find(roots: &Roots, sessions: &[Session]) -> Vec<Candidate> {
@@ -302,13 +304,19 @@ fn parse_status(out: &str) -> (bool, bool) {
 /// Run git read-only in `dir` and return its output. Our own child is ended when it
 /// takes longer than [`GIT_TIMEOUT`]; no other process is touched here.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let mut cmd = Command::new("git");
     // A repository's own config could name a program for `core.fsmonitor` (run by
-    // `git status`); turn it off, and ignore any GIT_* override from our environment
-    // (the same hardening as `yardmaster-space`'s `check-ignore`).
+    // `git status`) or `core.hooksPath`; turn both off, and ignore any GIT_* override
+    // from our environment (the same hardening as `yardmaster-space`'s `check-ignore`).
     cmd.arg("-C")
         .arg(dir)
-        .args(["-c", "core.fsmonitor=false"])
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={null}"),
+        ])
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -321,13 +329,31 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .stderr(Stdio::null());
     yardmaster_core::no_console_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("cannot run git: {e}"))?;
+    // Drained, not merely capped: `take(MAX).read_to_end` stops reading at the cap and
+    // leaves git blocked on a full pipe. The output comes back over a channel with a
+    // deadline, because a descendant of git that keeps the pipe open would hold the
+    // reader forever; on a timeout the reader is left to end when the pipe closes.
     let stdout = child.stdout.take();
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
         if let Some(mut out) = stdout {
-            let _ = out.read_to_string(&mut text);
+            let mut chunk = [0u8; 8192];
+            loop {
+                match std::io::Read::read(&mut out, &mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let room = usize::try_from(MAX_GIT_OUTPUT)
+                            .unwrap_or(usize::MAX)
+                            .saturating_sub(bytes.len());
+                        if room > 0 {
+                            bytes.extend_from_slice(&chunk[..n.min(room)]);
+                        }
+                    }
+                }
+            }
         }
-        text
+        let _ = sent.send(String::from_utf8_lossy(&bytes).into_owned());
     });
     let deadline = Instant::now() + GIT_TIMEOUT;
     let status = loop {
@@ -339,12 +365,20 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
                 let _ = child.wait();
                 return Err(format!("git {} took too long", args[0]));
             }
-            Err(e) => return Err(format!("git {}: {e}", args[0])),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("git {}: {e}", args[0]));
+            }
         }
     };
-    let text = reader
-        .join()
-        .map_err(|_| format!("git {}: output unreadable", args[0]))?;
+    let text = received
+        .recv_timeout(
+            deadline
+                .saturating_duration_since(Instant::now())
+                .max(Duration::from_secs(1)),
+        )
+        .map_err(|_| format!("git {}: output did not end", args[0]))?;
     if status.success() {
         Ok(text)
     } else {

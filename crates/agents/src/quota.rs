@@ -358,7 +358,7 @@ pub(crate) fn write_limits(path: &Path, limits: &RateLimits) -> std::io::Result<
     let name = path
         .file_name()
         .map_or_else(|| "limits".into(), |n| n.to_string_lossy());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let tmp = crate::fsutil::unique_temp_path(dir, &name);
     std::fs::write(&tmp, json)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
@@ -481,7 +481,7 @@ impl Announced {
             .ok_or_else(|| std::io::Error::other("no parent directory"))?;
         std::fs::create_dir_all(dir)?;
         let json = serde_json::to_vec(self).map_err(std::io::Error::other)?;
-        let tmp = dir.join(format!(".announced.json.{}.tmp", std::process::id()));
+        let tmp = crate::fsutil::unique_temp_path(dir, "announced.json");
         std::fs::write(&tmp, json)?;
         std::fs::rename(&tmp, &path).inspect_err(|_| {
             let _ = std::fs::remove_file(&tmp);

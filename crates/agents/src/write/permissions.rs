@@ -19,20 +19,21 @@
 //! changed, backs it up into `rule-backups/`, writes a temporary file, renames it over
 //! the original, and reads it back.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use yardmaster_core::Agent;
 
-use super::rules::{back_up, diff_lines, write_new, DiffLine};
+use super::rules::{diff_lines, DiffLine};
 use super::statusline::{indent_before, object, only, top};
-use super::{Applied, Outcome, PlanKind, Planned, WriteReport};
+use super::tx;
+use super::{Applied, PlanKind, Planned, WriteReport};
 use crate::config::Inventory;
 use crate::error::{Error, Result};
 
+/// What `mask_secrets` puts in place of a credential.
+const MASK: &str = "***";
 /// The largest settings file Yardmaster edits.
 const MAX_BYTES: u64 = 1024 * 1024;
 /// The most rules one Claude Code list may hold after an edit.
@@ -114,6 +115,18 @@ pub fn plan_permission_edit(inv: &Inventory, edit: &PermissionEdit) -> Result<Pe
     let values = checked_values(format, &edit.setting, &edit.values)
         .map_err(|why| settings_err(&edit.path, &why))?;
     let before = read_plain(&edit.path)?;
+    // The editor's lists come from the inventory, which masks credentials, so a rule the
+    // user never touched can come back as `Bearer ***`. Writing that would put the mask
+    // into the user's file, so a list holding one is refused with the file named: the
+    // value itself is never carried to a client, by design.
+    if let Some(masked) = edit.values.iter().find(|v| v.contains(MASK)) {
+        return Ok(
+            build(edit, values, before.clone(), before, None).refuse(&format!(
+                "a rule on this list holds a masked credential ({masked}); edit that rule in the \
+             file itself, where the value is readable"
+            )),
+        );
+    }
     let Ok(text) = std::str::from_utf8(&before) else {
         return Ok(
             build(edit, values, before.clone(), before, None).refuse("the file is not UTF-8")
@@ -152,66 +165,15 @@ pub fn apply_permission_edit(plan: &PermissionPlan, backups: &Path) -> WriteRepo
 }
 
 fn write(plan: &PermissionPlan, backups: &Path) -> Applied {
-    let step = &plan.step;
-    let path = &plan.path;
-    let unchanged = || matches!(read_plain(path), Ok(now) if now == plan.before);
-    if !unchanged() {
-        return step.applied(
-            Outcome::Refused,
-            "the file changed since the preview; preview again",
-        );
-    }
-    let backup = match back_up(path, &plan.before, backups) {
-        Ok(backup) => backup,
-        Err(why) => {
-            return step.applied(
-                Outcome::Failed,
-                format!("no backup, nothing written: {why}"),
-            )
-        }
-    };
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-        return step.applied(Outcome::Failed, "no parent folder");
-    };
-    let tmp = dir.join(format!(
-        ".{}.yardmaster-{}.tmp",
-        name.to_string_lossy(),
-        std::process::id()
-    ));
-    if let Err(e) = write_new(&tmp, &plan.after, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Failed,
-            format!("cannot write {}: {e}", tmp.display()),
-        );
-    }
-    // Checked again right before the rename, so a change the agent made meanwhile is
-    // not lost.
-    if !unchanged() {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Refused,
-            "the file changed while writing; nothing replaced",
-        );
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(Outcome::Failed, format!("cannot replace the file: {e}"));
-    }
-    let saved = format!("backup at {}", backup.display());
-    match fs::read(path) {
-        Ok(bytes) if bytes == plan.after => {
-            step.applied(Outcome::Done, format!("written; {saved}"))
-        }
-        Ok(_) => step.applied(
-            Outcome::Failed,
-            format!("the file reads back differently; {saved}"),
-        ),
-        Err(e) => step.applied(
-            Outcome::Failed,
-            format!("cannot read it back ({e}); {saved}"),
-        ),
-    }
+    tx::replace(
+        &plan.step,
+        &plan.path,
+        Some(&plan.before),
+        &plan.after,
+        backups,
+        "the file",
+        || read_plain(&plan.path).map(Some),
+    )
 }
 
 /* --- checks ----------------------------------------------------------------------------- */
@@ -323,27 +285,13 @@ fn rule_shape(rule: &str) -> bool {
 
 /// The bytes of a plain file (not a link) of at most [`MAX_BYTES`].
 fn read_plain(path: &Path) -> Result<Vec<u8>> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            return Err(settings_err(path, "is gone; read the configuration again"))
-        }
-        Err(e) => return Err(settings_err(path, &e.to_string())),
-    };
-    if meta.file_type().is_symlink() {
-        let to = fs::read_link(path).map_or_else(|_| "?".into(), |t| t.display().to_string());
-        return Err(settings_err(
-            path,
-            &format!("is a link to {to}; edit that file by hand"),
-        ));
-    }
-    if !meta.is_file() {
-        return Err(settings_err(path, "is not a plain file"));
-    }
-    if meta.len() > MAX_BYTES {
-        return Err(settings_err(path, "is larger than 1 MiB"));
-    }
-    fs::read(path).map_err(|e| settings_err(path, &e.to_string()))
+    tx::read_plain(
+        path,
+        MAX_BYTES,
+        Some("is gone; read the configuration again"),
+        "edit that file by hand",
+        settings_err,
+    )
 }
 
 fn settings_err(path: &Path, why: &str) -> Error {
@@ -571,6 +519,105 @@ fn plan_toml(text: &str, key: &str, values: &[String]) -> Edit {
     }
 }
 
+/// Which kind of TOML multiline string is open across lines.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TomlMulti {
+    Basic,
+    Literal,
+}
+
+/// If `line` (ignoring `#` comments outside strings) opens a TOML multiline string
+/// that is not closed on the same line, return its kind.
+fn toml_opens_multiline(line: &str) -> Option<TomlMulti> {
+    let b = line.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'#' => return None,
+            b'"' if b[i..].starts_with(b"\"\"\"") => {
+                i += 3;
+                match toml_find_closing(b, i, TomlMulti::Basic) {
+                    Some(next) => i = next,
+                    None => return Some(TomlMulti::Basic),
+                }
+            }
+            b'\'' if b[i..].starts_with(b"'''") => {
+                i += 3;
+                match toml_find_closing(b, i, TomlMulti::Literal) {
+                    Some(next) => i = next,
+                    None => return Some(TomlMulti::Literal),
+                }
+            }
+            b'"' => {
+                i += 1;
+                while i < b.len() {
+                    match b[i] {
+                        b'\\' => i += 2,
+                        b'"' => {
+                            i += 1;
+                            break;
+                        }
+                        _ => i += 1,
+                    }
+                }
+            }
+            b'\'' => {
+                i += 1;
+                while i < b.len() && b[i] != b'\'' {
+                    i += 1;
+                }
+                if i < b.len() {
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Index right after the closing `"""` or `'''` starting at `start`, if present on this line.
+fn toml_find_closing(b: &[u8], start: usize, kind: TomlMulti) -> Option<usize> {
+    let mut i = start;
+    match kind {
+        TomlMulti::Basic => {
+            while i < b.len() {
+                if b[i] == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if b[i..].starts_with(b"\"\"\"") {
+                    i += 3;
+                    // Up to two extra quotes may precede the closing triple quote in TOML.
+                    let mut extra = 0;
+                    while extra < 2 && i < b.len() && b[i] == b'"' {
+                        i += 1;
+                        extra += 1;
+                    }
+                    return Some(i);
+                }
+                i += 1;
+            }
+            None
+        }
+        TomlMulti::Literal => {
+            while i < b.len() {
+                if b[i..].starts_with(b"'''") {
+                    i += 3;
+                    let mut extra = 0;
+                    while extra < 2 && i < b.len() && b[i] == b'\'' {
+                        i += 1;
+                        extra += 1;
+                    }
+                    return Some(i);
+                }
+                i += 1;
+            }
+            None
+        }
+    }
+}
+
 /// The text with the top-level `key = "value"` set: the value replaced in place (a
 /// trailing comment kept), or a new line after the last top-level key (at the start
 /// when there is none). Values here are plain ASCII words, so no escaping is needed.
@@ -584,25 +631,26 @@ fn set_toml(text: &str, key: &str, value: &str) -> Option<String> {
     let quoted = format!("\"{value}\"");
     let mut offset = 0;
     let mut last_key_end: Option<usize> = None;
-    let mut in_multiline = false;
+    let mut in_multiline: Option<TomlMulti> = None;
     for line in text.split_inclusive('\n') {
         let start = offset;
         offset += line.len();
-        let trimmed = line.trim_start();
-        let toggles = line.matches("\"\"\"").count() + line.matches("'''").count();
-        if in_multiline {
-            if toggles % 2 == 1 {
-                in_multiline = false;
+        if let Some(kind) = in_multiline {
+            if toml_find_closing(line.as_bytes(), 0, kind).is_some() {
+                in_multiline = None;
+                last_key_end = Some(offset);
             }
             continue;
         }
-        if toggles % 2 == 1 {
-            in_multiline = true;
-        }
+        let trimmed = line.trim_start();
         if trimmed.starts_with('[') {
             break;
         }
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(kind) = toml_opens_multiline(line) {
+            in_multiline = Some(kind);
             continue;
         }
         last_key_end = Some(offset);
@@ -728,6 +776,9 @@ impl PermissionPlan {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use super::super::Outcome;
     use super::*;
     use crate::config::{Scope, Source};
 
@@ -770,6 +821,43 @@ mod tests {
     fn json_after(text: &str, setting: &str, values: &[&str]) -> Edit {
         let values: Vec<String> = values.iter().map(|v| (*v).to_owned()).collect();
         plan_json(text, setting, &values)
+    }
+
+    #[test]
+    fn a_masked_rule_is_refused_instead_of_written_back() {
+        let dir = tmp("masked");
+        let path = dir.join("settings.json");
+        let text = "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(curl -H Authorization: Bearer ***)\"\n    ]\n  }\n}\n";
+        fs::write(&path, text).unwrap();
+        let inv = inv_with(Agent::ClaudeCode, &path);
+        let plan = plan_permission_edit(
+            &inv,
+            &edit(
+                Agent::ClaudeCode,
+                &path,
+                "permissions.allow",
+                &["Bash(curl -H Authorization: Bearer ***)", "Read"],
+            ),
+        )
+        .expect("a plan");
+        assert!(!plan.writes(), "a masked rule must never be written back");
+        let refused = format!("{:?}", plan.step);
+        assert!(refused.contains("masked credential"), "{refused}");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text,
+            "the file is untouched"
+        );
+
+        // Dropping the masked rule and writing a clean one is allowed: nothing masked is
+        // written, and the file the user edits by hand is the one that held it.
+        let plan = plan_permission_edit(
+            &inv,
+            &edit(Agent::ClaudeCode, &path, "permissions.allow", &["Read"]),
+        )
+        .expect("a plan");
+        assert!(plan.writes(), "{plan:?}");
+        assert!(!String::from_utf8_lossy(&plan.after).contains("***"));
     }
 
     #[test]
@@ -971,6 +1059,23 @@ mod tests {
             ),
             Edit::Refuse(_)
         ));
+    }
+
+    #[test]
+    fn codex_toml_handles_comments_with_triple_quotes_and_multiline_strings() {
+        let text = "# comment with \"\"\" triple quotes\nmodel = \"gpt-5\" # inline '''\nprompt = \"\"\"\nline one\n[not_a_table]\napproval_policy = \"fake\"\n\"\"\"\n\n[mcp_servers.x]\ncommand = \"y\"\n";
+        let Edit::Write(after) = plan_toml(text, "approval_policy", &["on-request".to_owned()])
+        else {
+            panic!("expected a write");
+        };
+        let parsed: toml::Table = after.parse().unwrap();
+        assert_eq!(parsed["approval_policy"].as_str(), Some("on-request"));
+        assert!(parsed["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("approval_policy = \"fake\""));
+        assert_eq!(parsed["mcp_servers"]["x"]["command"].as_str(), Some("y"));
+        assert!(after.contains("\"\"\"\napproval_policy = \"on-request\"\n"));
     }
 
     #[test]

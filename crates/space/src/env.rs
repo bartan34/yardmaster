@@ -44,6 +44,14 @@ pub struct Env {
     excluded: Vec<PathBuf>,
 }
 
+fn normalize_key(os: Os, key: &str) -> String {
+    if os == Os::Windows {
+        key.to_ascii_uppercase()
+    } else {
+        key.to_owned()
+    }
+}
+
 impl Env {
     /// This process's home folder, OS, and environment. `None` without a home folder.
     #[must_use]
@@ -52,10 +60,13 @@ impl Env {
             .or_else(|| std::env::var_os("USERPROFILE"))
             .filter(|h| !h.is_empty())
             .map(PathBuf::from)?;
-        let vars = std::env::vars().collect();
+        let os = Os::current();
+        let vars = std::env::vars()
+            .map(|(k, v)| (normalize_key(os, &k), v))
+            .collect();
         Some(Self {
             home,
-            os: Os::current(),
+            os,
             vars,
             projects: Vec::new(),
             downloads: false,
@@ -71,7 +82,7 @@ impl Env {
             os,
             vars: vars
                 .iter()
-                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .map(|(k, v)| (normalize_key(os, k), (*v).to_owned()))
                 .collect(),
             projects: Vec::new(),
             downloads: false,
@@ -141,10 +152,12 @@ impl Env {
     /// A variable's value; empty counts as unset.
     #[must_use]
     pub fn var(&self, key: &str) -> Option<&str> {
-        self.vars
-            .get(key)
-            .map(String::as_str)
-            .filter(|v| !v.is_empty())
+        let value = if self.os == Os::Windows {
+            self.vars.get(&key.to_ascii_uppercase())
+        } else {
+            self.vars.get(key)
+        };
+        value.map(String::as_str).filter(|v| !v.is_empty())
     }
 
     /// A variable holding a path. A relative or `~`-prefixed value is resolved against
@@ -247,5 +260,19 @@ mod tests {
         assert_eq!(xdg.cache_dir(), PathBuf::from("/c"));
         let win = Env::new("/h", Os::Windows, &[("LOCALAPPDATA", "/l")]);
         assert_eq!(win.cache_dir(), PathBuf::from("/l"));
+    }
+
+    #[test]
+    fn windows_env_var_lookup_is_case_insensitive() {
+        let win = Env::new("/h", Os::Windows, &[("LocalAppData", "/local")]);
+        assert_eq!(win.var("LOCALAPPDATA"), Some("/local"));
+        assert_eq!(win.var("LocalAppData"), Some("/local"));
+        assert_eq!(win.var("localappdata"), Some("/local"));
+        assert_eq!(win.cache_dir(), PathBuf::from("/local"));
+
+        // Non-Windows stays case-sensitive.
+        let linux = Env::new("/h", Os::Linux, &[("Xdg_Cache_Home", "/c")]);
+        assert_eq!(linux.var("XDG_CACHE_HOME"), None);
+        assert_eq!(linux.var("Xdg_Cache_Home"), Some("/c"));
     }
 }

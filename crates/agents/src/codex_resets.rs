@@ -249,7 +249,7 @@ fn write_stored(path: &Path, stored: &StoredResets) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("no parent directory"))?;
     std::fs::create_dir_all(dir)?;
     let json = serde_json::to_vec(stored).map_err(std::io::Error::other)?;
-    let tmp = dir.join(format!(".codex-resets.json.{}.tmp", std::process::id()));
+    let tmp = crate::fsutil::unique_temp_path(dir, "codex-resets.json");
     std::fs::write(&tmp, json)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);

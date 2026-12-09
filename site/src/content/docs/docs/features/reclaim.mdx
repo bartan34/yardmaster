@@ -240,9 +240,13 @@ It stays where it is when:
 
 - the owner app is running (Xcode, Android Studio, an editor);
 - a process is working inside it;
-- it was written in the last 10 minutes (for an item you picked by hand, the app offers
-  **Move anyway…**: it warns how long ago it was written and asks once more; Quick clean,
-  auto clean, and the CLI never move it);
+- it was written in the last 10 minutes.
+
+These three mean "in use", and in the app the choice is yours: **Move anyway…** on the
+item lists what uses it (the app, the process, when it was written) and asks once more.
+Auto clean and the CLI never move an item in use. It still goes to the Trash, so you can
+put it back. It stays, with no way to overrule, when:
+
 - it is a link, sits on another volume, or is something Yardmaster keeps on purpose
   (such as the default toolchain);
 - it is project build output that no marker file names, or that git does not ignore
@@ -626,7 +630,7 @@ The auto clean settings, in the same Reclaim section, are covered in
 | Low space below | <UiPath path={["Settings", "General", "Reclaim", "Low space below"]} /> | `low_space_gb` (1 to 1000) | 15 GB |
 | Notify when space is low | <UiPath path={["Settings", "General", "Reclaim", "Notify when space is low"]} /> | `notify_low_space` | On |
 
-<SafetyNote>Every move is a dry run first, then a move to the system Trash that you can put back. Yardmaster never deletes your files, and it refuses anything in use or written in the last 10 minutes. The one exception is the owner commands for simulators and the pnpm store: you click Run after a preview, and what they remove does not go to the Trash.</SafetyNote>
+<SafetyNote>Every move is a dry run first, then a move to the system Trash that you can put back. Yardmaster never deletes your files, and it refuses anything in use or written in the last 10 minutes unless you confirm that item. The one exception is the owner commands for simulators and the pnpm store: you click Run after a preview, and what they remove does not go to the Trash.</SafetyNote>
 
 ## Next
 

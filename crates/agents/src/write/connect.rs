@@ -426,6 +426,12 @@ fn remove_step(
 ) -> (Planned, Option<Invocation>) {
     let name = entry.name.as_str();
     let refuse = |why: String| (Planned::new(agent, name, PlanKind::Refuse, why), None);
+    if !crate::write::mcp::valid_name(name) {
+        return refuse(format!(
+            "the server name {name:?} is not safe on a command line; remove it by hand from {}",
+            entry.source.display()
+        ));
+    }
     let Some(binary) = remove_binary(agent) else {
         let place = manual_place(agent).unwrap_or("its configuration");
         return refuse(format!(
@@ -799,5 +805,16 @@ mod tests {
         }
         let codex = remove_invocation(&Agent::Codex, "yardmaster", &roots, program).unwrap();
         assert_eq!(codex.args, vec!["mcp", "remove", "yardmaster"]);
+    }
+
+    #[test]
+    fn disconnect_refuses_invalid_server_names() {
+        let roots = ConfigRoots::under(Path::new("/h"));
+        for bad in ["--scope", "-h", "has space", "../evil"] {
+            let e = entry(bad, stdio("yardmaster-mcp", &[]));
+            let (step, run) = remove_step(&Agent::ClaudeCode, &e, &roots, &fake_find);
+            assert_eq!(step.kind, PlanKind::Refuse, "{bad}: {step:?}");
+            assert!(run.is_none(), "{bad}");
+        }
     }
 }

@@ -10,20 +10,12 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
-#[cfg(target_os = "macos")]
 const SAFE_STORAGE_SERVICE: &str = "Claude Safe Storage";
-#[cfg(target_os = "macos")]
 const SAFE_STORAGE_ACCOUNTS: &[&str] = &["Claude Key", "Claude"];
-const SAFE_STORAGE_SALT: &[u8] = b"saltysalt";
-const SAFE_STORAGE_ROUNDS: u32 = 1003;
-const SAFE_STORAGE_IV: [u8; 16] = [b' '; 16];
-const SEALED_VERSION: &[u8] = b"v10";
 const DOMAIN_HASH_LEN: usize = 32;
 /// Delta in milliseconds between Windows/Chromium epoch (1601-01-01) and Unix epoch (1970-01-01).
 const CHROMIUM_EPOCH_DIFF_MS: i64 = 11_644_473_600_000;
 const MAX_ENCRYPTED: usize = 8192;
-#[cfg(target_os = "macos")]
-const MAX_PASSWORD: usize = 8192;
 
 struct CookieRow {
     value: String,
@@ -45,12 +37,9 @@ pub(crate) fn cookies_db_path(desktop_dir: &Path) -> Option<PathBuf> {
     network.is_file().then_some(network)
 }
 
-/// Chromium's safe-storage key from its Keychain password: PBKDF2-HMAC-SHA1, salt
-/// `saltysalt`, 1003 rounds, 16 bytes.
+/// Chromium's safe-storage key from its Keychain password.
 pub(crate) fn derive_key(password: &[u8]) -> [u8; 16] {
-    let mut key = [0u8; 16];
-    pbkdf2::pbkdf2_hmac::<sha1::Sha1>(password, SAFE_STORAGE_SALT, SAFE_STORAGE_ROUNDS, &mut key);
-    key
+    crate::safe_storage::derive_key(password)
 }
 
 fn cookie_expired(expires_utc: i64, now_ms: u64) -> bool {
@@ -87,19 +76,11 @@ pub(crate) fn decrypt_cookie(
     key: &[u8; 16],
     db_version: Option<u32>,
 ) -> Option<String> {
-    use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
     if encrypted.len() > MAX_ENCRYPTED {
         return None;
     }
-    let cipher = encrypted.strip_prefix(SEALED_VERSION)?;
-    if cipher.is_empty() || cipher.len() % 16 != 0 {
-        return None;
-    }
-    let mut data = cipher.to_vec();
-    let plain = cbc::Decryptor::<aes::Aes128>::new(key.into(), &SAFE_STORAGE_IV.into())
-        .decrypt_padded_mut::<Pkcs7>(&mut data)
-        .ok()?;
-    parse_decrypted_session(plain, db_version)
+    let plain = crate::safe_storage::decrypt_v10(encrypted, key)?;
+    parse_decrypted_session(&plain, db_version)
 }
 
 fn read_cookies_db(db: &Path, now_ms: u64) -> Option<CookieDb> {
@@ -197,37 +178,10 @@ pub(crate) fn extract_session_key(
 }
 
 /// Candidate safe-storage passwords from macOS Keychain (`Claude Safe Storage`).
-#[cfg(target_os = "macos")]
 pub(crate) fn safe_storage_passwords(wait: Duration) -> Option<Vec<Vec<u8>>> {
-    use super::credentials::{hex_decode, run_security};
-    let mut found = Vec::new();
-    for account in SAFE_STORAGE_ACCOUNTS {
-        let args = [
-            "find-generic-password",
-            "-s",
-            SAFE_STORAGE_SERVICE,
-            "-a",
-            account,
-            "-w",
-        ];
-        let Ok(out) = run_security(&args, wait) else {
-            continue;
-        };
-        let text = String::from_utf8_lossy(&out).trim().to_owned();
-        if text.is_empty() || text.len() > MAX_PASSWORD {
-            continue;
-        }
-        if let Some(bytes) = hex_decode(&text) {
-            found.push(bytes);
-        }
-        found.push(text.into_bytes());
-    }
+    let found =
+        crate::safe_storage::keychain_passwords(SAFE_STORAGE_SERVICE, SAFE_STORAGE_ACCOUNTS, wait);
     (!found.is_empty()).then_some(found)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn safe_storage_passwords(_wait: Duration) -> Option<Vec<Vec<u8>>> {
-    None
 }
 
 #[cfg(test)]
@@ -246,18 +200,7 @@ mod tests {
     }
 
     fn seal_cookie(plain: &[u8], password: &[u8]) -> Vec<u8> {
-        use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
-        let key = derive_key(password);
-        let mut buf = plain.to_vec();
-        let len = buf.len();
-        buf.resize(len + 16, 0);
-        let ct = cbc::Encryptor::<aes::Aes128>::new((&key).into(), &SAFE_STORAGE_IV.into())
-            .encrypt_padded_mut::<Pkcs7>(&mut buf, len)
-            .unwrap()
-            .to_vec();
-        let mut out = SEALED_VERSION.to_vec();
-        out.extend(ct);
-        out
+        crate::safe_storage::seal_v10(plain, password)
     }
 
     fn write_db(db_path: &Path, db_version: u32, rows: &[(&str, &str, &str, &[u8], i64)]) {

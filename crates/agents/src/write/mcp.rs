@@ -197,14 +197,32 @@ pub fn apply_mcp_copy(plan: &McpCopyPlan) -> WriteReport {
         if let Some(existing) =
             user_level(&before, &step.agent).find(|s| same_name(&step.agent, &s.name, name))
         {
-            results.push(if existing.identity == plan.source.identity {
-                step.applied(Outcome::Skipped, "already there")
-            } else {
-                step.applied(
-                    Outcome::Refused,
-                    format!("a different server named {name} appeared since the dry run"),
-                )
-            });
+            results.push(
+                if !plan.source.identity.is_empty() && existing.identity == plan.source.identity {
+                    step.applied(
+                        Outcome::Skipped,
+                        if existing.name == *name {
+                            "already there".to_owned()
+                        } else {
+                            format!("already there as {}", existing.name)
+                        },
+                    )
+                } else {
+                    step.applied(
+                        Outcome::Refused,
+                        format!("a different server named {name} appeared since the dry run"),
+                    )
+                },
+            );
+            continue;
+        }
+        if let Some(existing) = user_level(&before, &step.agent)
+            .find(|s| !plan.source.identity.is_empty() && s.identity == plan.source.identity)
+        {
+            results.push(step.applied(
+                Outcome::Skipped,
+                format!("already there as {}", existing.name),
+            ));
             continue;
         }
         match run.run() {
@@ -674,7 +692,7 @@ fn source_problem(source: &McpServer) -> Option<String> {
 
 /// 1 to [`MAX_NAME`] ASCII letters, digits, `-`, `_`, not starting with `-` (Codex's
 /// rule, and safe as a command-line word for the others).
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_NAME
         && !name.starts_with('-')

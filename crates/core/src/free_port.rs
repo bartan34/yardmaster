@@ -1,7 +1,7 @@
 //! Find a port nobody is listening on, probe a single port by binding it, and derive a
 //! stable port per folder.
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6, TcpListener};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::model::{Protocol, Snapshot};
 
-/// What binding `127.0.0.1:<port>` told us.
+/// What binding `127.0.0.1:<port>` (and `[::1]:<port>`) told us.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 pub enum PortProbe {
@@ -24,20 +24,45 @@ pub enum PortProbe {
     },
 }
 
-/// Try to bind `127.0.0.1:<port>` on TCP and report the result.
+/// Try to bind `127.0.0.1:<port>` and `[::1]:<port>` on TCP and report the result.
 ///
 /// Use it when the socket table shows nothing on a port that still refuses to bind:
 /// another user's process (macOS and Linux hide those from unprivileged scans) or, on
-/// Windows, a port range reserved by Hyper-V / WSL.
+/// Windows, a port range reserved by Hyper-V / WSL. Port `0` is rejected because it asks
+/// the OS for an ephemeral port rather than probing a concrete service port.
 #[must_use]
 pub fn probe(port: u16) -> PortProbe {
-    match TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) {
+    if port == 0 {
+        return PortProbe::Bound {
+            error: "port 0 is reserved for OS-assigned ephemeral ports".to_owned(),
+            hint: "pass a port between 1 and 65535".to_owned(),
+        };
+    }
+    if let Err(e) = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) {
+        return PortProbe::Bound {
+            error: e.to_string(),
+            hint: bound_hint(port, e.kind()).to_string(),
+        };
+    }
+    match TcpListener::bind(SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0)) {
         Ok(_) => PortProbe::Free,
+        Err(e) if is_ipv6_unavailable(&e) => PortProbe::Free,
         Err(e) => PortProbe::Bound {
             error: e.to_string(),
             hint: bound_hint(port, e.kind()).to_string(),
         },
     }
+}
+
+fn is_ipv6_unavailable(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::AddrNotAvailable | std::io::ErrorKind::Unsupported
+    ) || matches!(
+        err.raw_os_error(),
+        // EPROTONOSUPPORT / EAFNOSUPPORT on macOS (43, 47), Linux (93, 97), Windows (10043, 10047).
+        Some(43 | 47 | 93 | 97 | 10043 | 10047)
+    )
 }
 
 fn bound_hint(port: u16, kind: std::io::ErrorKind) -> &'static str {
@@ -59,22 +84,27 @@ fn bound_hint(port: u16, kind: std::io::ErrorKind) -> &'static str {
 pub const DEFAULT_RANGE: (u16, u16) = (3000, 3999);
 
 /// First port in `from..=to` that is absent from `snapshot` and can be bound on
-/// `127.0.0.1` right now.
+/// `127.0.0.1` and `[::1]` right now. Port `0` is never returned (`from` is clamped to
+/// at least `1`).
 ///
 /// # Errors
 ///
 /// Returns [`Error::NoFreePort`] when the whole range is busy.
 pub fn find(snapshot: &Snapshot, from: u16, to: u16) -> Result<u16> {
+    let orig_from = from;
+    let from = from.max(1);
+    if from > to {
+        return Err(Error::NoFreePort(orig_from, to));
+    }
     for port in from..=to {
         if snapshot.is_in_use(port, Protocol::Tcp) {
             continue;
         }
-        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
-        if TcpListener::bind(addr).is_ok() {
+        if probe(port) == PortProbe::Free {
             return Ok(port);
         }
     }
-    Err(Error::NoFreePort(from, to))
+    Err(Error::NoFreePort(orig_from, to))
 }
 
 /// A port derived from a folder, so the same worktree gets the same port every run.
@@ -104,8 +134,10 @@ pub struct StablePort {
 /// Returns [`Error::NoFreePort`] when `from > to` or every port in the range is taken
 /// by something else.
 pub fn stable(snapshot: &Snapshot, dir: &Path, from: u16, to: u16) -> Result<StablePort> {
+    let orig_from = from;
+    let from = from.max(1);
     if from > to {
-        return Err(Error::NoFreePort(from, to));
+        return Err(Error::NoFreePort(orig_from, to));
     }
     let preferred = preferred_port(dir, from, to);
     let resolved = resolve(dir);
@@ -130,7 +162,7 @@ pub fn stable(snapshot: &Snapshot, dir: &Path, from: u16, to: u16) -> Result<Sta
             });
         }
     }
-    Err(Error::NoFreePort(from, to))
+    Err(Error::NoFreePort(orig_from, to))
 }
 
 /// The port a folder hashes to inside `from..=to`: `from + fnv1a64(folder) % (to - from + 1)`.
@@ -203,8 +235,19 @@ mod tests {
     fn probe_distinguishes_free_from_bound() {
         let held = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = held.local_addr().expect("addr").port();
-        assert!(matches!(probe(port), PortProbe::Bound { .. }));
+        assert!(
+            matches!(probe(port), PortProbe::Bound { .. }),
+            "a bound port reported free"
+        );
         drop(held);
+        // macOS keeps a closed socket's port unusable for a moment, so give it a few
+        // tries rather than reading the first probe.
+        for _ in 0..50 {
+            if probe(port) == PortProbe::Free {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(probe(port), PortProbe::Free);
     }
 
@@ -299,23 +342,30 @@ mod tests {
 
     #[test]
     fn stable_returns_the_preferred_port_when_it_is_free() {
-        let start = free_block(1);
         let dir = tempfile::tempdir().expect("tempdir");
-        // A one-port range: the only candidate is the preferred port itself.
-        let got = stable(&empty_snapshot(), dir.path(), start, start).expect("stable");
-        assert_eq!(
-            got,
-            StablePort {
-                port: start,
-                preferred: start,
-                running_here: false
+        // Retried: `stable` bind-probes the port, and a sibling test's probe can still hold
+        // the one `free_block` just handed out.
+        for _ in 0..20 {
+            let start = free_block(1);
+            let Ok(got) = stable(&empty_snapshot(), dir.path(), start, start) else {
+                continue;
+            };
+            assert_eq!(
+                got,
+                StablePort {
+                    port: start,
+                    preferred: start,
+                    running_here: false
+                }
+            );
+            // Asking again gives the same answer; if a sibling's probe took the port in
+            // between, that probe's own free run answers this in the next attempt.
+            if stable(&empty_snapshot(), dir.path(), start, start).ok() != Some(got) {
+                continue;
             }
-        );
-        // Asking again gives the same answer.
-        assert_eq!(
-            stable(&empty_snapshot(), dir.path(), start, start).expect("stable"),
-            got
-        );
+            return;
+        }
+        panic!("no port stayed free for stable()");
     }
 
     #[test]
@@ -357,6 +407,18 @@ mod tests {
 
     #[test]
     fn stable_wraps_inside_the_range() {
+        // Retried as a whole: `stable` bind-probes the ports below the preferred one, and a
+        // sibling test's probe can hold one for a moment, which moves the wrap past the
+        // range (`NoFreePort`) rather than into it.
+        for _ in 0..20 {
+            if let Some(()) = try_stable_wraps() {
+                return;
+            }
+        }
+        panic!("no run of stable_wraps_inside_the_range kept its ports free");
+    }
+
+    fn try_stable_wraps() -> Option<()> {
         let from = free_block(4);
         let to = from + 3;
         // A folder whose preferred port is not the first of the range, so there is room
@@ -370,10 +432,13 @@ mod tests {
         let elsewhere = Path::new("/somewhere/else");
         let held: Vec<PortEntry> = (preferred..=to).map(|p| listener(p, elsewhere)).collect();
 
-        let got = stable(&snapshot_with(held), &dir, from, to).expect("wraps to the start");
+        let Ok(got) = stable(&snapshot_with(held), &dir, from, to) else {
+            return None;
+        };
         assert!((from..preferred).contains(&got.port), "{got:?}");
         assert_eq!(got.preferred, preferred);
         assert!(!got.running_here);
+        Some(())
     }
 
     #[test]
@@ -390,6 +455,35 @@ mod tests {
             stable(&empty_snapshot(), dir.path(), 4000, 3000),
             Err(Error::NoFreePort(4000, 3000))
         ));
+    }
+
+    #[test]
+    fn port_zero_is_rejected_by_probe_find_and_stable() {
+        assert!(matches!(probe(0), PortProbe::Bound { .. }));
+        assert!(matches!(
+            find(&empty_snapshot(), 0, 0),
+            Err(Error::NoFreePort(0, 0))
+        ));
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(matches!(
+            stable(&empty_snapshot(), dir.path(), 0, 0),
+            Err(Error::NoFreePort(0, 0))
+        ));
+        let found = find(&empty_snapshot(), 0, 2000).expect("clamps from to 1");
+        assert!(found >= 1);
+    }
+
+    #[test]
+    fn probe_detects_ipv6_only_listeners() {
+        let Ok(held) = TcpListener::bind(SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)) else {
+            return;
+        };
+        let port = held.local_addr().expect("addr").port();
+        assert!(matches!(probe(port), PortProbe::Bound { .. }));
+        drop(held);
+        #[cfg(target_os = "macos")]
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert_eq!(probe(port), PortProbe::Free);
     }
 }
 
@@ -417,6 +511,22 @@ pub(crate) mod test_support {
             }
         }
         panic!("no free block of ports below 25000");
+    }
+
+    /// `check` against a fresh free port, retried: a sibling test's probe briefly holds a
+    /// port it looked at, so even a port that `free_block` just saw free can refuse a bind
+    /// a moment later. `check` returns `Some` once the answer is the one wanted.
+    pub(crate) fn with_free_port<T>(mut check: impl FnMut(u16) -> Option<T>) -> T {
+        let mut tries = 0;
+        loop {
+            let port = free_block(1);
+            if let Some(out) = check(port) {
+                return out;
+            }
+            tries += 1;
+            assert!(tries < 20, "no port stayed free for the check");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 
     /// A listener on a port of its own, retried: `probe` said the port was free, but the

@@ -16,7 +16,7 @@
 //! is missing. On Windows a link needs Developer Mode (or administrator rights); when
 //! it cannot be made the step fails, and nothing is copied instead.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -130,11 +130,30 @@ pub fn plan_skill_unlinks(
     from: &[Agent],
 ) -> Result<SkillLinkPlan> {
     let canonical_dir = roots.skills.clone().unwrap_or_default();
+    let agents = targets(roots, from);
     let names = if names.is_empty() {
-        list_skills(&canonical_dir)
+        let mut set: BTreeSet<String> = list_skills(&canonical_dir)
             .into_iter()
             .map(|(name, _)| name)
-            .collect()
+            .collect();
+        for agent in &agents {
+            if let Some(skills_dir) = host_root(roots, agent).map(|r| r.join("skills")) {
+                if let Ok(entries) = fs::read_dir(&skills_dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        let is_link =
+                            fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+                        if is_link && points_into(&path, &canonical_dir) {
+                            if let Some(name) = entry.file_name().to_str().filter(|n| plain_name(n))
+                            {
+                                set.insert(name.to_owned());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        set.into_iter().collect()
     } else {
         let names = dedup(names);
         if let Some(bad) = names.iter().find(|n| !plain_name(n)) {
@@ -142,7 +161,6 @@ pub fn plan_skill_unlinks(
         }
         names
     };
-    let agents = targets(roots, from);
     let mut plan = SkillLinkPlan {
         steps: Vec::new(),
         ops: Vec::new(),
@@ -824,5 +842,29 @@ mod tests {
             assert!(!plain_name(bad), "{bad}");
         }
         assert_eq!(lexical(Path::new("/a/b/../c/./d")), PathBuf::from("/a/c/d"));
+    }
+
+    #[test]
+    fn unlink_all_includes_dangling_links_into_canonical_dir() {
+        let (home, roots) = home("dangling");
+        std::os::unix::fs::symlink(
+            home.join(".agents/skills/deleted-skill"),
+            home.join(".claude/skills/deleted-skill"),
+        )
+        .unwrap();
+        let plan = plan_skill_unlinks(&roots, &[], &[Agent::ClaudeCode]).unwrap();
+        let items: Vec<(&str, PlanKind)> = plan
+            .steps()
+            .iter()
+            .map(|s| (s.item.as_str(), s.kind))
+            .collect();
+        assert!(
+            items.contains(&("deleted-skill", PlanKind::Write)),
+            "{items:?}"
+        );
+        let report = apply_skill_links(&plan);
+        assert_eq!(report.done(), 2);
+        assert!(fs::symlink_metadata(home.join(".claude/skills/deleted-skill")).is_err());
+        let _ = fs::remove_dir_all(&home);
     }
 }

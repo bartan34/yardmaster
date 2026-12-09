@@ -736,13 +736,20 @@ fn remote_preflight(url: &str, opts: &CheckOptions, report: &mut HealthCheck) ->
         report.detail = "only http and https URLs are checked".into();
         return None;
     }
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        report.detail = "its URL contains whitespace or control characters".into();
+        return None;
+    }
     if redact_text(url) != url {
         report.detail =
             "its URL carries a credential, so Yardmaster does not send it; check it from the agent"
                 .into();
         return None;
     }
-    let curl = opts.curl.clone().or_else(|| cli::find("curl", &opts.home));
+    let curl = opts
+        .curl
+        .clone()
+        .or_else(|| crate::claude_limits::http::curl_path_in(&opts.home));
     if curl.is_none() {
         report.detail = "curl was not found, so remote servers cannot be checked".into();
     }
@@ -835,6 +842,7 @@ fn curl_run(
         "-q".to_owned(), // must come first: no .curlrc
         "--silent".to_owned(),
         "--show-error".to_owned(),
+        "--globoff".to_owned(),
         "--include".to_owned(),
         "--proto".to_owned(),
         "=http,https".to_owned(),
@@ -863,7 +871,8 @@ fn curl_run(
     let out = cli::drain(child.stdout.take().map(|o| o.take(MAX_MESSAGE)));
     let err = cli::drain(child.stderr.take().map(|e| e.take(MAX_MESSAGE)));
     // curl ends itself at --max-time; this is only a backstop.
-    if !wait_for(&mut child, left + Duration::from_secs(2)) {
+    let timed_out = !wait_for(&mut child, left + Duration::from_secs(2));
+    if timed_out {
         let _ = child.kill();
         let _ = child.wait();
     }
@@ -871,6 +880,12 @@ fn curl_run(
     let raw = out.join().unwrap_or_default();
     let err = err.join().unwrap_or_default();
     let parsed = split_response(&raw);
+    if timed_out {
+        return match parsed {
+            Some(reply) if streaming || !reply.body.is_empty() => Ok(reply),
+            _ => Err(CurlFail::Timeout),
+        };
+    }
     match (status, parsed) {
         (Some(0), Some(reply)) => Ok(reply),
         (Some(28), Some(reply)) if streaming || !reply.body.is_empty() => Ok(reply),
@@ -1113,6 +1128,13 @@ mod tests {
             &dir.join("x.json"),
         );
         assert_eq!(check_server(&ftp, &opts).outcome, HealthOutcome::NotChecked);
+        let ws = server(
+            Transport::Http {
+                url: "https://example.com/mcp\n--config".into(),
+            },
+            &dir.join("x.json"),
+        );
+        assert_eq!(check_server(&ws, &opts).outcome, HealthOutcome::NotChecked);
         let _ = fs::remove_dir_all(&dir);
     }
 

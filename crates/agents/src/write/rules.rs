@@ -23,13 +23,16 @@
 //! preview says what would stop loading; the backup keeps them.
 
 use std::fs;
-use std::io::{ErrorKind, Write as _};
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 use yardmaster_core::Agent;
 
-use super::{Applied, Outcome, PlanKind, Planned, WriteReport};
+use super::tx;
+#[cfg(test)]
+use super::tx::back_up;
+use super::{Applied, PlanKind, Planned, WriteReport};
 use crate::config::{DriftState, Inventory, RuleFile, RuleKind, Scope};
 use crate::error::{Error, Result};
 
@@ -152,9 +155,6 @@ pub fn plan_rule_edit(inv: &Inventory, path: &Path, after: &str) -> Result<RuleE
     let before = read_plain(&file.path)?;
     let before_text =
         std::str::from_utf8(&before).map_err(|_| rule_err(path, "is not UTF-8 text"))?;
-    if after.len() > MAX_RULE_BYTES {
-        return Err(rule_err(path, "the new text is larger than 1 MiB"));
-    }
     if after.contains('\0') {
         return Err(rule_err(path, "the new text contains a NUL character"));
     }
@@ -164,6 +164,9 @@ pub fn plan_rule_edit(inv: &Inventory, path: &Path, after: &str) -> Result<RuleE
     } else {
         after.to_owned()
     };
+    if after.len() > MAX_RULE_BYTES {
+        return Err(rule_err(path, "the new text is larger than 1 MiB"));
+    }
     Ok(build(file, RuleChange::Edit, before, after.into_bytes()))
 }
 
@@ -291,21 +294,13 @@ fn editable<'a>(inv: &'a Inventory, path: &Path) -> Result<&'a RuleFile> {
 
 /// The bytes of a plain file (not a link) of at most [`MAX_RULE_BYTES`].
 fn read_plain(path: &Path) -> Result<Vec<u8>> {
-    let meta = fs::symlink_metadata(path).map_err(|e| rule_err(path, &e.to_string()))?;
-    if meta.file_type().is_symlink() {
-        let to = fs::read_link(path).map_or_else(|_| "?".into(), |t| t.display().to_string());
-        return Err(rule_err(
-            path,
-            &format!("is a link to {to}; edit that file"),
-        ));
-    }
-    if !meta.is_file() {
-        return Err(rule_err(path, "is not a plain file"));
-    }
-    if meta.len() > MAX_RULE_BYTES as u64 {
-        return Err(rule_err(path, "is larger than 1 MiB"));
-    }
-    fs::read(path).map_err(|e| rule_err(path, &e.to_string()))
+    tx::read_plain(
+        path,
+        MAX_RULE_BYTES as u64,
+        None,
+        "edit that file",
+        rule_err,
+    )
 }
 
 /// `right` written relative to the folder of `left`, with `/` separators.
@@ -479,130 +474,19 @@ pub fn apply_rule_edit(plan: &RuleEditPlan, backups: &Path) -> WriteReport {
 }
 
 fn write(plan: &RuleEditPlan, backups: &Path) -> Applied {
-    let step = &plan.step;
-    let path = &plan.path;
-    match read_plain(path) {
-        Ok(now) if now == plan.before => {}
-        Ok(_) => {
-            return step.applied(
-                Outcome::Refused,
-                "the file changed since the preview; preview again",
-            );
-        }
-        Err(e) => return step.applied(Outcome::Refused, e.to_string()),
-    }
-    let backup = match back_up(path, &plan.before, backups) {
-        Ok(backup) => backup,
-        Err(why) => {
-            return step.applied(
-                Outcome::Failed,
-                format!("no backup, nothing written: {why}"),
-            )
-        }
-    };
-    let Some(dir) = path.parent() else {
-        return step.applied(Outcome::Failed, "no parent folder");
-    };
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.yardmaster-{}.tmp", std::process::id()));
-    if let Err(e) = write_new(&tmp, &plan.after, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Failed,
-            format!("cannot write {}: {e}", tmp.display()),
-        );
-    }
-    // Checked again right before the rename, so an edit made meanwhile is not lost.
-    if read_plain(path).ok().as_deref() != Some(plan.before.as_slice()) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(
-            Outcome::Refused,
-            "the file changed while writing; nothing replaced",
-        );
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return step.applied(Outcome::Failed, format!("cannot replace the file: {e}"));
-    }
-    match fs::read(path) {
-        Ok(bytes) if bytes == plan.after => step.applied(
-            Outcome::Done,
-            format!("written; backup at {}", backup.display()),
-        ),
-        Ok(_) => step.applied(
-            Outcome::Failed,
-            format!(
-                "the file reads back differently; backup at {}",
-                backup.display()
-            ),
-        ),
-        Err(e) => step.applied(
-            Outcome::Failed,
-            format!("cannot read it back ({e}); backup at {}", backup.display()),
-        ),
-    }
+    tx::replace(
+        &plan.step,
+        &plan.path,
+        Some(&plan.before),
+        &plan.after,
+        backups,
+        "the file",
+        || read_plain(&plan.path).map(Some),
+    )
 }
 
-/// Copy `bytes` (the current content of `path`) into `backups`, named by the time and
-/// the path, and read the copy back.
-pub(super) fn back_up(
-    path: &Path,
-    bytes: &[u8],
-    backups: &Path,
-) -> std::result::Result<PathBuf, String> {
-    fs::create_dir_all(backups).map_err(|e| format!("{}: {e}", backups.display()))?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    let flat = flat_name(path);
-    // Two backups of one file in the same millisecond (fast disks) take the next free
-    // millisecond, so the name keeps its `<ms>-<path>` shape and its order.
-    let mut ms = now;
-    let (backup, mut file) = loop {
-        let backup = backups.join(format!("{ms}-{flat}"));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&backup)
-        {
-            Ok(file) => break (backup, file),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists && ms - now < 1000 => ms += 1,
-            Err(e) => return Err(format!("{}: {e}", backup.display())),
-        }
-    };
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|e| format!("{}: {e}", backup.display()))?;
-    match fs::read(&backup) {
-        Ok(copy) if copy == bytes => Ok(backup),
-        Ok(_) => Err(format!("{} reads back differently", backup.display())),
-        Err(e) => Err(format!("{}: {e}", backup.display())),
-    }
-}
-
-/// The part of a backup's name that says which file it is: the path with every
-/// character other than ASCII letters, digits, `.`, and `-` turned into `_`, leading
-/// `_` dropped, and only the last 180 characters kept. Two paths that differ only in
-/// such characters (or before the last 180) share it; a listing then shows both
-/// files' backups, and a restore still goes through the dry run with its diff.
 fn flat_name(path: &Path) -> String {
-    let flat: String = path
-        .to_string_lossy()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let flat = flat.trim_start_matches('_');
-    // Only ASCII is left, so any byte index is a character boundary.
-    let keep = flat.len().saturating_sub(180);
-    flat[keep..].to_owned()
+    tx::flat_name(path)
 }
 
 /// The most backups [`list_rule_backups`] returns, newest first.
@@ -710,23 +594,9 @@ pub fn read_rule_backup(
     String::from_utf8(bytes).map_err(|_| rule_err(&backups.join(name), "is not UTF-8 text"))
 }
 
-/// Create `tmp` (it must not exist) with `bytes` and the permissions of `like`.
-pub(super) fn write_new(tmp: &Path, bytes: &[u8], like: &Path) -> std::io::Result<()> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    match fs::metadata(like) {
-        Ok(meta) => fs::set_permissions(tmp, meta.permissions()),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::Outcome;
     use super::*;
     use crate::config::{inventory, ConfigRoots};
 

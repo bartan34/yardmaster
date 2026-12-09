@@ -394,7 +394,7 @@ mod tests {
     use super::*;
     use crate::agent::{Agent, Evidence};
     use crate::classify::Classification;
-    use crate::free_port::test_support::{bind_listener, free_block};
+    use crate::free_port::test_support::{bind_listener, with_free_port};
     use crate::model::{BindScope, Protocol};
     use crate::project::{NameSource, ProjectInfo, ProjectKind};
     use std::net::TcpListener;
@@ -812,8 +812,12 @@ mod tests {
 
     #[test]
     fn verdict_on_a_free_port_binds_without_an_alternative() {
-        let port = free_block(1);
-        let v = verdict(&empty_snapshot(), port, &no_ctx());
+        // Retried: a sibling test's probe can hold a port for a moment after it is closed,
+        // and then `verdict` sees it as bound.
+        let v = with_free_port(|port| {
+            let v = verdict(&empty_snapshot(), port, &no_ctx());
+            (v.kind == VerdictKind::Free).then_some(v)
+        });
         assert_eq!(v.kind, VerdictKind::Free);
         assert_eq!(v.action, VerdictAction::Bind);
         assert_eq!(v.alternative, None);

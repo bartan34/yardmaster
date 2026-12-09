@@ -416,7 +416,8 @@ fn extract_markers(environ: &[OsString]) -> BTreeMap<&'static str, String> {
         };
         if let Some(known) = MARKER_KEYS.iter().find(|k| **k == key) {
             let mut value = crate::redact::strip_control(value);
-            value.truncate(MAX_MARKER_LEN);
+            let cut = crate::redact::floor_char_boundary(&value, MAX_MARKER_LEN);
+            value.truncate(cut);
             out.insert(*known, value);
         }
     }
@@ -546,6 +547,16 @@ mod tests {
         let markers = extract_markers(&env);
         assert_eq!(markers.get("CLAUDECODE").map(String::as_str), Some("1"));
         assert_eq!(markers.len(), 1);
+    }
+
+    #[test]
+    fn marker_truncation_respects_utf8_char_boundaries() {
+        // 255 ASCII bytes + a 3-byte UTF-8 char straddling MAX_MARKER_LEN (256).
+        let raw = format!("TERM_PROGRAM={}€trailing", "a".repeat(MAX_MARKER_LEN - 1));
+        let markers = extract_markers(&[OsString::from(raw)]);
+        let val = markers.get("TERM_PROGRAM").expect("marker present");
+        assert_eq!(val.len(), MAX_MARKER_LEN - 1);
+        assert_eq!(val, &"a".repeat(MAX_MARKER_LEN - 1));
     }
 
     fn facts(pid: u32, parent: Option<u32>, started: u64) -> ProcessFacts {

@@ -10,7 +10,7 @@
 //! listeners), PortNanny `ProcessKiller.swift` (MIT, identity check and no silent
 //! escalation), and portiye `ports.rs` (MIT, tree ordering).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -230,7 +230,12 @@ fn protected_in(name: &str, exe: Option<&Path>, extra: &[String]) -> Option<Stri
     PROTECTED_SUBSTRINGS
         .iter()
         .map(|s| (*s).to_owned())
-        .chain(extra.iter().map(|s| s.to_ascii_lowercase()))
+        .chain(
+            extra
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_ascii_lowercase()),
+        )
         .find(|s| name.contains(s.as_str()) || exe.contains(s.as_str()))
 }
 
@@ -359,6 +364,11 @@ struct Run {
 pub fn kill_safely(target: &PortEntry, options: &KillOptions) -> Result<KillReport> {
     let started = Instant::now();
     let process = ProcessTarget::from_entry(target);
+    let hint = if refuse_reason(&process, options).is_none() {
+        detect_supervisor_hint(target)
+    } else {
+        None
+    };
     let run = terminate(&process, options, &|pids| {
         port_free(target, pids).map(|free| !free)
     })?;
@@ -374,11 +384,31 @@ pub fn kill_safely(target: &PortEntry, options: &KillOptions) -> Result<KillRepo
         outcome: run.outcome,
         children: run.children,
         port_free,
-        supervisor_hint: None,
+        supervisor_hint: hint,
         elapsed_ms: 0,
     };
     report.elapsed_ms = elapsed_ms(started);
     Ok(report)
+}
+
+fn detect_supervisor_hint(target: &PortEntry) -> Option<String> {
+    if target.pid <= 1 || target.pid == std::process::id() {
+        return supervisor_hint(target, &[]);
+    }
+    let mut system = System::new();
+    let mut roots = vec![target.pid];
+    if let Some(parent) = target.parent_pid.filter(|p| *p > 1) {
+        roots.push(parent);
+    }
+    let table = ProcessTable::collect(&mut system, &roots);
+    let mut ancestors = table.ancestors(target.pid);
+    if ancestors.is_empty() {
+        if let Some(parent) = target.parent_pid.and_then(|p| table.get(p)) {
+            ancestors.push(parent);
+            ancestors.extend(table.ancestors(parent.pid));
+        }
+    }
+    supervisor_hint(target, &ancestors)
 }
 
 /// Terminate a process that is not addressed by a port (an agent session, a leftover
@@ -453,7 +483,9 @@ fn terminate(
     let graceful = signal_all(&mut system, &all, false);
     let mut survivors = wait_until_gone(&mut system, &all, still_held, options.grace)?;
 
-    let forced = if !survivors.is_empty() && options.force_after_grace {
+    let mut forced_pids: BTreeSet<u32> = BTreeSet::new();
+    let mut forced_sig: BTreeMap<u32, bool> = BTreeMap::new();
+    if !survivors.is_empty() && options.force_after_grace {
         // Only processes still alive with their recorded start time: a pid that
         // exited during the grace period may already belong to someone else.
         let remaining: Vec<Target> = all
@@ -461,41 +493,49 @@ fn terminate(
             .filter(|t| survivors.contains(&t.pid))
             .cloned()
             .collect();
-        signal_all(&mut system, &remaining, true);
-        survivors = wait_until_gone(&mut system, &all, still_held, Duration::from_secs(1))?;
-        true
-    } else {
-        false
-    };
-
-    let outcome_for = |pid: u32| -> KillOutcome {
-        if survivors.contains(&pid) {
-            if graceful.get(&pid) == Some(&false) && !forced {
-                KillOutcome::PermissionDenied
-            } else {
-                KillOutcome::StillRunning
-            }
-        } else if forced {
-            KillOutcome::Forced
-        } else {
-            KillOutcome::Terminated
-        }
-    };
+        forced_pids = remaining.iter().map(|t| t.pid).collect();
+        forced_sig = signal_all(&mut system, &remaining, true);
+        survivors = wait_until_gone(&mut system, &remaining, still_held, Duration::from_secs(1))?;
+    }
 
     Ok(Run {
-        outcome: outcome_for(target.pid),
+        outcome: outcome_for(target.pid, &survivors, &graceful, &forced_pids, &forced_sig),
         children: all
             .iter()
             .skip(1)
             .map(|t| ChildOutcome {
                 pid: t.pid,
                 name: t.name.clone(),
-                outcome: outcome_for(t.pid),
+                outcome: outcome_for(t.pid, &survivors, &graceful, &forced_pids, &forced_sig),
             })
             .chain(refused)
             .collect(),
         pids,
     })
+}
+
+fn outcome_for(
+    pid: u32,
+    survivors: &BTreeSet<u32>,
+    graceful: &BTreeMap<u32, bool>,
+    forced_pids: &BTreeSet<u32>,
+    forced_sig: &BTreeMap<u32, bool>,
+) -> KillOutcome {
+    if survivors.contains(&pid) {
+        if graceful.get(&pid) == Some(&false)
+            && (!forced_pids.contains(&pid) || forced_sig.get(&pid) == Some(&false))
+        {
+            KillOutcome::PermissionDenied
+        } else {
+            KillOutcome::StillRunning
+        }
+    } else if forced_pids.contains(&pid) && forced_sig.get(&pid) == Some(&true) {
+        // Only a SIGKILL that was actually delivered: a process that exits during the
+        // grace period is `Terminated`, and one the signal never reached is not `Forced`.
+        KillOutcome::Forced
+    } else {
+        KillOutcome::Terminated
+    }
 }
 
 fn refuse_reason(target: &ProcessTarget, options: &KillOptions) -> Option<RefuseReason> {
@@ -593,9 +633,11 @@ fn tree_snapshot(system: &mut System) -> Snapshot {
     Snapshot { nodes, me_user }
 }
 
-/// BFS from `root` over `snapshot`, excluding `me` and PIDs <= 1. Returns the
-/// descendants to signal and the ones refused (other user, protected list), which
-/// are reported and never expanded: a refused process keeps its own children.
+/// BFS from `root` over `snapshot`, excluding `me`, PIDs <= 1, and children whose
+/// start time precedes their parent (recycled PID). Bounded by
+/// [`crate::process::MAX_DESCENDANTS`]. Returns the descendants to signal and the ones
+/// refused (other user, protected list), which are reported and never expanded: a
+/// refused process keeps its own children.
 fn walk_tree(
     root: u32,
     snapshot: &Snapshot,
@@ -603,7 +645,11 @@ fn walk_tree(
     options: &KillOptions,
 ) -> (Vec<Target>, Vec<ChildOutcome>) {
     let mut children: BTreeMap<u32, Vec<&Node>> = BTreeMap::new();
+    let mut started: BTreeMap<u32, u64> = BTreeMap::new();
     for node in &snapshot.nodes {
+        if let Some(t) = node.started_at {
+            started.insert(node.pid, t);
+        }
         if let Some(parent) = node.parent {
             children.entry(parent).or_default().push(node);
         }
@@ -611,11 +657,22 @@ fn walk_tree(
     let mut out = Vec::new();
     let mut refused = Vec::new();
     let mut seen = BTreeSet::from([root]);
-    let mut queue = vec![root];
-    while let Some(current) = queue.pop() {
+    let mut queue = VecDeque::from([root]);
+    while let Some(current) = queue.pop_front() {
+        let parent_start = started.get(&current).copied();
         for node in children.get(&current).into_iter().flatten() {
-            if node.pid <= 1 || node.pid == me || !seen.insert(node.pid) {
+            if node.pid <= 1 || node.pid == me {
                 continue;
+            }
+            let plausible = match (parent_start, node.started_at) {
+                (Some(p), Some(c)) => c >= p,
+                _ => true,
+            };
+            if !plausible || !seen.insert(node.pid) {
+                continue;
+            }
+            if out.len() + refused.len() >= crate::process::MAX_DESCENDANTS {
+                return (out, refused);
             }
             // Unknown owners count as different when ours is known (safe side); when
             // ours is unknown the OS still refuses signals to other users.
@@ -644,7 +701,7 @@ fn walk_tree(
                 name: node.name.clone(),
                 started_at: node.started_at,
             });
-            queue.push(node.pid);
+            queue.push_back(node.pid);
         }
     }
     (out, refused)
@@ -1116,5 +1173,102 @@ mod tests {
             .expect("hint")
             .contains("nodemon"));
         assert!(supervisor_hint(&e, &[]).is_none());
+    }
+
+    #[test]
+    fn empty_protected_entries_do_not_match_everything() {
+        let extra = vec![String::new(), "   ".into(), "\t".into()];
+        assert_eq!(protected_in("node", None, &extra), None);
+        assert_eq!(
+            protected_in("my-custom-app", None, &[String::new(), "custom".into()]),
+            Some("custom".into())
+        );
+    }
+
+    #[test]
+    fn outcome_for_tracks_per_pid_forced_and_permission_denied() {
+        // PID 10 needed SIGKILL and exited; PID 11 exited during grace; PID 12 got EPERM on both.
+        let survivors = BTreeSet::from([12]);
+        let graceful = BTreeMap::from([(10, true), (11, true), (12, false)]);
+        let forced_pids = BTreeSet::from([10, 12]);
+        let forced_sig = BTreeMap::from([(10, true), (12, false)]);
+        assert_eq!(
+            outcome_for(10, &survivors, &graceful, &forced_pids, &forced_sig),
+            KillOutcome::Forced
+        );
+        assert_eq!(
+            outcome_for(11, &survivors, &graceful, &forced_pids, &forced_sig),
+            KillOutcome::Terminated
+        );
+        assert_eq!(
+            outcome_for(12, &survivors, &graceful, &forced_pids, &forced_sig),
+            KillOutcome::PermissionDenied
+        );
+        // A process recorded for escalation whose SIGKILL was never delivered (it exited
+        // on its own between the two waits) is `Terminated`, not `Forced`.
+        let exited = BTreeSet::new();
+        let g3 = BTreeMap::from([(14, true)]);
+        let fp3 = BTreeSet::from([14]);
+        let fs3 = BTreeMap::from([(14, false)]);
+        assert_eq!(
+            outcome_for(14, &exited, &g3, &fp3, &fs3),
+            KillOutcome::Terminated
+        );
+        // Surviving PID whose SIGTERM succeeded (or SIGKILL succeeded) is StillRunning.
+        let still = BTreeSet::from([13]);
+        let g2 = BTreeMap::from([(13, true)]);
+        let fp2 = BTreeSet::from([13]);
+        let fs2 = BTreeMap::from([(13, true)]);
+        assert_eq!(
+            outcome_for(13, &still, &g2, &fp2, &fs2),
+            KillOutcome::StillRunning
+        );
+        // EPERM without force escalation is also PermissionDenied.
+        let g3 = BTreeMap::from([(14, false)]);
+        assert_eq!(
+            outcome_for(
+                14,
+                &BTreeSet::from([14]),
+                &g3,
+                &BTreeSet::new(),
+                &BTreeMap::new()
+            ),
+            KillOutcome::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn walk_tree_skips_recycled_pids_older_than_parent_and_uses_bfs() {
+        let snapshot = Snapshot {
+            nodes: vec![
+                Node {
+                    started_at: Some(200),
+                    ..node(10, 1, "root", "me")
+                },
+                Node {
+                    started_at: Some(210),
+                    ..node(11, 10, "child-a", "me")
+                },
+                Node {
+                    started_at: Some(220),
+                    ..node(12, 10, "child-b", "me")
+                },
+                Node {
+                    started_at: Some(230),
+                    ..node(13, 11, "grandchild", "me")
+                },
+                // Started before parent 10: recycled PID, must be skipped.
+                Node {
+                    started_at: Some(50),
+                    ..node(14, 10, "recycled", "me")
+                },
+            ],
+            me_user: Some("me".into()),
+        };
+        let (signal, refused) = walk_tree(10, &snapshot, 999, &KillOptions::default());
+        assert!(refused.is_empty(), "{refused:?}");
+        let pids: Vec<u32> = signal.iter().map(|t| t.pid).collect();
+        // True BFS visits both depth-1 children (11, 12) before depth-2 grandchild (13).
+        assert_eq!(pids, vec![11, 12, 13]);
     }
 }

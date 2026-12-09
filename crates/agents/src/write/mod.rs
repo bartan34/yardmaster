@@ -46,6 +46,7 @@ pub mod permissions;
 pub mod rules;
 pub mod skills;
 pub mod statusline;
+mod tx;
 pub mod update;
 
 pub use connect::{
