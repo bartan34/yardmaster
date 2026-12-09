@@ -873,6 +873,7 @@ pub fn data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("LOCALAPPDATA")
+            .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| home().map(|h| h.join("AppData/Local")))
             .map(|d| d.join(DIR_NAME))
@@ -880,6 +881,7 @@ pub fn data_dir() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         std::env::var_os("XDG_DATA_HOME")
+            .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| home().map(|h| h.join(".local/share")))
             .map(|d| d.join(DIR_NAME))
@@ -887,7 +889,7 @@ pub fn data_dir() -> Option<PathBuf> {
 }
 
 fn config_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("YARDMASTER_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("YARDMASTER_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(dir));
     }
     #[cfg(target_os = "macos")]
@@ -897,6 +899,7 @@ fn config_dir() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("APPDATA")
+            .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| home().map(|h| h.join("AppData/Roaming")))
             .map(|d| d.join(DIR_NAME))
@@ -904,6 +907,7 @@ fn config_dir() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| home().map(|h| h.join(".config")))
             .map(|d| d.join(DIR_NAME))
@@ -912,7 +916,8 @@ fn config_dir() -> Option<PathBuf> {
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|d| !d.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|d| !d.is_empty()))
         .map(PathBuf::from)
 }
 
@@ -927,7 +932,7 @@ impl Config {
         let Some(path) = config_path() else {
             return Ok(Self::default());
         };
-        let overridden = std::env::var_os("YARDMASTER_CONFIG_DIR").is_some();
+        let overridden = std::env::var_os("YARDMASTER_CONFIG_DIR").is_some_and(|d| !d.is_empty());
         let legacy = path
             .parent()
             .and_then(Path::parent)
@@ -958,9 +963,10 @@ impl Config {
     pub fn load_from(path: &Path) -> Result<Self> {
         match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(|c: Self| Self {
-                    app: c.app.clamped(),
-                    ..c
+                .map(|mut c: Self| {
+                    c.app = c.app.clamped();
+                    c.protected.retain(|s| !s.trim().is_empty());
+                    c
                 })
                 .map_err(|e| Error::Config(format!("{}: {e}", path.display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
@@ -988,7 +994,11 @@ impl Config {
             .parent()
             .ok_or_else(|| Error::Config(format!("{}: no parent directory", path.display())))?;
         fs::create_dir_all(dir).map_err(|e| Error::Config(format!("{}: {e}", dir.display())))?;
-        let json = serde_json::to_vec_pretty(self).map_err(|e| Error::Config(e.to_string()))?;
+        let mut normalized = self.clone();
+        normalized.app = normalized.app.clamped();
+        normalized.protected.retain(|s| !s.trim().is_empty());
+        let json =
+            serde_json::to_vec_pretty(&normalized).map_err(|e| Error::Config(e.to_string()))?;
         let tmp = path.with_extension("json.tmp");
         fs::write(&tmp, json).map_err(|e| Error::Config(format!("{}: {e}", tmp.display())))?;
         fs::rename(&tmp, path).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
@@ -1358,8 +1368,11 @@ mod tests {
         assert!(!cfg.is_pinned(Protocol::Tcp, 1));
     }
 
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn config_dir_override() {
+        let _guard = ENV_LOCK.lock().unwrap();
         // Only checks the override branch; the platform branches need a real HOME.
         std::env::set_var("YARDMASTER_CONFIG_DIR", "/tmp/yardmaster-test-cfg");
         assert_eq!(
@@ -1367,6 +1380,47 @@ mod tests {
             Some(PathBuf::from("/tmp/yardmaster-test-cfg/config.json"))
         );
         std::env::remove_var("YARDMASTER_CONFIG_DIR");
+    }
+
+    #[test]
+    fn empty_config_dir_env_is_ignored() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("YARDMASTER_CONFIG_DIR");
+        let default = config_path();
+        std::env::set_var("YARDMASTER_CONFIG_DIR", "");
+        assert_eq!(config_path(), default);
+        std::env::remove_var("YARDMASTER_CONFIG_DIR");
+    }
+
+    #[test]
+    fn load_and_save_prune_empty_protected_and_clamp_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.json");
+        fs::write(
+            &path,
+            br#"{"protected":["","  ","my-db","\t"],"app":{"window_width":1}}"#,
+        )
+        .expect("write");
+        let loaded = Config::load_from(&path).expect("load");
+        assert_eq!(loaded.protected, vec!["my-db".to_owned()]);
+        assert_eq!(loaded.app.window_width, *WINDOW_WIDTH_RANGE.start());
+
+        let raw = Config {
+            protected: vec![String::new(), "   ".into(), "keeper".into()],
+            app: AppSettings {
+                window_width: 9999,
+                ..AppSettings::default()
+            },
+            ..Config::default()
+        };
+        raw.save_to(&path).expect("save");
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(saved["protected"], serde_json::json!(["keeper"]));
+        assert_eq!(
+            saved["app"]["window_width"],
+            serde_json::json!(*WINDOW_WIDTH_RANGE.end())
+        );
     }
 
     #[test]

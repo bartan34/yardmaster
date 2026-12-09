@@ -1,6 +1,6 @@
 //! The volume holding the home folder.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::model::Disk;
 
@@ -12,11 +12,12 @@ use crate::model::Disk;
 /// so the user sees the name Finder shows.
 #[must_use]
 pub fn disk_for(path: &Path) -> Option<Disk> {
+    let resolved = resolve(path);
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let list = disks.list();
     let best = list
         .iter()
-        .filter(|d| path.starts_with(d.mount_point()))
+        .filter(|d| resolved.starts_with(resolve(d.mount_point())))
         .max_by_key(|d| d.mount_point().as_os_str().len())?;
     let own_name = best.name().to_string_lossy().into_owned();
     let root_name = list
@@ -41,17 +42,44 @@ pub fn disk_for(path: &Path) -> Option<Disk> {
     })
 }
 
+/// `path` with symlinks resolved, as the mount points are listed. On Windows the
+/// `\\?\` verbatim prefix that `canonicalize` adds is removed, because `sysinfo`'s
+/// mount points are ordinary (`C:\\`), and a verbatim path never matches one.
+fn resolve(path: &Path) -> PathBuf {
+    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(windows)]
+    {
+        if let Some(rest) = resolved.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            return PathBuf::from(rest);
+        }
+    }
+    resolved
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_temp_folder_is_on_some_disk() {
+    fn the_temp_folder_is_on_the_root_disk() {
         let dir = std::env::temp_dir();
-        if let Some(d) = disk_for(&dir) {
-            assert!(d.total >= d.available);
-            assert!(!d.name.is_empty(), "{:?}", d.name);
-            assert!(dir.starts_with(&d.mount));
-        }
+        // The mount point is required: a `None` here used to pass this test vacuously.
+        let d = disk_for(&dir).expect("the temp folder is on a listed disk");
+        assert!(d.total >= d.available);
+        assert!(!d.name.is_empty(), "{:?}", d.name);
+        assert!(
+            resolve(&dir).starts_with(resolve(&d.mount)),
+            "{:?} is not under {:?}",
+            resolve(&dir),
+            d.mount
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_paths_still_match_a_mount() {
+        let dir = std::env::temp_dir();
+        let verbatim = PathBuf::from(format!(r"\\?\{}", dir.display()));
+        assert!(disk_for(&verbatim).is_some(), "{verbatim:?} found no disk");
     }
 }

@@ -304,13 +304,20 @@ impl Trash {
     #[must_use]
     pub fn batches(&self) -> (Vec<TrashBatch>, Vec<String>) {
         let (lines, problems) = self.read_journal();
+        (self.build_batches(&lines), problems)
+    }
+
+    fn build_batches(&self, lines: &[Line]) -> Vec<TrashBatch> {
         let mut restored: HashMap<(String, u32), u64> = HashMap::new();
         let mut moved: BTreeMap<(String, u32), Vec<Moved>> = BTreeMap::new();
         for line in lines {
             match line {
-                Line::Moved(m) => moved.entry((m.batch.clone(), m.item)).or_default().push(*m),
+                Line::Moved(m) => moved
+                    .entry((m.batch.clone(), m.item))
+                    .or_default()
+                    .push(m.as_ref().clone()),
                 Line::Restored { batch, item, at_ms } => {
-                    restored.insert((batch, item), at_ms);
+                    restored.insert((batch.clone(), *item), *at_ms);
                 }
             }
         }
@@ -320,7 +327,7 @@ impl Trash {
             let Some(first) = paths.first() else { continue };
             let state = match restored.get(&(batch.clone(), item)) {
                 Some(&at_ms) => ItemState::Restored { at_ms },
-                None => self.state_of(&paths, in_bin.as_ref()),
+                None => self.state_of(&paths, in_bin.as_deref()),
             };
             let entry = batches.entry(batch.clone()).or_insert_with(|| TrashBatch {
                 id: batch.clone(),
@@ -350,7 +357,7 @@ impl Trash {
         }
         let mut out: Vec<TrashBatch> = batches.into_values().collect();
         out.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| b.id.cmp(&a.id)));
-        (out, problems)
+        out
     }
 
     /// Puts the items of `batch` (or only item `item`) back where they were. An item
@@ -358,7 +365,8 @@ impl Trash {
     ///
     /// # Errors
     ///
-    /// When `batch` is not a batch id or the journal has no such batch.
+    /// When `batch` is not a batch id, the journal has no such batch, or `item` does not
+    /// match any item in that batch.
     pub fn restore(&self, batch: &str, item: Option<u32>) -> io::Result<RestoreReport> {
         if !is_batch_id(batch) {
             return Err(io::Error::new(
@@ -366,20 +374,29 @@ impl Trash {
                 format!("{batch} is not a batch id"),
             ));
         }
-        let (batches, _) = self.batches();
+        let (lines, _) = self.read_journal();
+        let batches = self.build_batches(&lines);
         let Some(found) = batches.into_iter().find(|b| b.id == batch) else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("no batch {batch} in the Trash journal"),
             ));
         };
-        let (lines, _) = self.read_journal();
-        let mut report = RestoreReport::default();
-        for it in found
+        let selected: Vec<&TrashedItem> = found
             .items
             .iter()
             .filter(|i| item.is_none_or(|n| n == i.item))
-        {
+            .collect();
+        if let Some(n) = item {
+            if selected.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("no item {n} in batch {batch}"),
+                ));
+            }
+        }
+        let mut report = RestoreReport::default();
+        for it in selected {
             match it.state {
                 ItemState::Restored { .. } => {
                     report
@@ -593,7 +610,7 @@ impl Trash {
                 ));
             }
             if let Some(t) = &m.trashed {
-                if !t.starts_with(&self.bin) {
+                if !is_strictly_inside(t, &self.bin) {
                     return Err(format!("{} is not in the Trash", t.display()));
                 }
                 match found_at(t, m.ident.as_ref()) {
@@ -608,6 +625,14 @@ impl Trash {
                             t.display()
                         ));
                     }
+                }
+            }
+            if let Some(info) = &m.info {
+                if !self.is_valid_info_path(info) {
+                    return Err(format!(
+                        "{} is not a valid Trash info record",
+                        info.display()
+                    ));
                 }
             }
         }
@@ -641,12 +666,21 @@ impl Trash {
         // The freedesktop record goes once the item is back.
         for m in paths {
             if let Some(info) = &m.info {
-                if info.starts_with(&self.bin) {
+                if self.is_valid_info_path(info) {
                     let _ = fs::remove_file(info);
                 }
             }
         }
         Ok(())
+    }
+
+    fn is_valid_info_path(&self, info: &Path) -> bool {
+        if self.os == Os::Linux {
+            is_strictly_inside(info, &self.bin.join("info"))
+                && info.extension().is_some_and(|e| e == "trashinfo")
+        } else {
+            is_strictly_inside(info, &self.bin)
+        }
     }
 
     /// Puts one path back. Never over something that is at its place now (a rename
@@ -743,10 +777,17 @@ impl Trash {
         file.sync_data()
     }
 
-    fn state_of(&self, paths: &[Moved], in_bin: Option<&Vec<PathBuf>>) -> ItemState {
+    fn state_of(&self, paths: &[Moved], in_bin: Option<&[(PathBuf, i64)]>) -> ItemState {
         if self.os == Os::Windows {
             return match in_bin {
-                Some(list) if paths.iter().all(|p| list.contains(&p.original)) => {
+                Some(list)
+                    if paths.iter().all(|p| {
+                        let at = i64::try_from(p.at_ms / 1000).unwrap_or(i64::MAX);
+                        list.iter().any(|(orig, deleted)| {
+                            *orig == p.original && deleted.abs_diff(at) <= 120
+                        })
+                    }) =>
+                {
                     ItemState::InTrash
                 }
                 Some(_) => ItemState::Gone,
@@ -772,12 +813,13 @@ impl Trash {
         }
     }
 
-    /// Windows: the original paths of everything in the Recycle Bin, read once.
+    /// Windows: the original paths and deletion times of everything in the Recycle Bin,
+    /// read once.
     #[allow(clippy::unused_self)] // Same shape on every OS; only Windows asks the bin.
     fn recycle_bin_listing(
         &self,
         moved: &BTreeMap<(String, u32), Vec<Moved>>,
-    ) -> Option<Vec<PathBuf>> {
+    ) -> Option<Vec<(PathBuf, i64)>> {
         if self.os != Os::Windows || moved.is_empty() {
             return None;
         }
@@ -929,6 +971,33 @@ fn ends_with_newline(path: &Path) -> io::Result<bool> {
     Ok(last[0] == b'\n')
 }
 
+/// Whether `path` is an absolute, `..`-free descendant strictly inside `root`.
+fn is_strictly_inside(path: &Path, root: &Path) -> bool {
+    !root.as_os_str().is_empty()
+        && path.is_absolute()
+        && !path.components().any(|c| matches!(c, Component::ParentDir))
+        && path.starts_with(root)
+        && path != root
+        && !follows_a_link(path, root)
+}
+
+/// Whether any component of `path` below `root` is a symlink. A journal is a file a user
+/// can edit, so a record pointing through a link would take `remove_file` or a rename
+/// outside the Trash. Checked with `symlink_metadata`, which does not follow.
+fn follows_a_link(path: &Path, root: &Path) -> bool {
+    let Ok(rest) = path.strip_prefix(root) else {
+        return true;
+    };
+    let mut at = root.to_path_buf();
+    for part in rest.components() {
+        at.push(part);
+        if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            return true;
+        }
+    }
+    false
+}
+
 fn is_gone(path: &Path) -> bool {
     matches!(fs::symlink_metadata(path), Err(err) if err.kind() == io::ErrorKind::NotFound)
 }
@@ -1046,14 +1115,17 @@ fn restore_recycle_bin(_m: &Moved) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn list_recycle_bin() -> Option<Vec<PathBuf>> {
-    trash::os_limited::list()
-        .ok()
-        .map(|items| items.iter().map(trash::TrashItem::original_path).collect())
+fn list_recycle_bin() -> Option<Vec<(PathBuf, i64)>> {
+    trash::os_limited::list().ok().map(|items| {
+        items
+            .iter()
+            .map(|i| (i.original_path(), i.time_deleted))
+            .collect()
+    })
 }
 
 #[cfg(not(windows))]
-fn list_recycle_bin() -> Option<Vec<PathBuf>> {
+fn list_recycle_bin() -> Option<Vec<(PathBuf, i64)>> {
     None
 }
 
@@ -1073,6 +1145,27 @@ mod tests {
     fn file(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_path_through_a_link_is_not_inside_the_bin() {
+        let (tmp, _env, trash) = setup(Os::Linux);
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::create_dir_all(&trash.bin).unwrap();
+        let link = trash.bin.join("link");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        // A journal is a file a user can edit: a record pointing through a link must
+        // not let restore reach outside the bin.
+        assert!(!is_strictly_inside(
+            &link.join("keep.trashinfo"),
+            &trash.bin
+        ));
+        assert!(is_strictly_inside(
+            &trash.bin.join("plain/keep.trashinfo"),
+            &trash.bin
+        ));
     }
 
     #[test]
@@ -1453,6 +1546,108 @@ mod tests {
         assert!(trash.restore("../x", None).is_err());
         assert!(trash.restore("", None).is_err());
         assert!(trash.restore("123-4-5", None).is_err()); // well formed, not there
+    }
+
+    #[test]
+    fn restore_returns_not_found_for_unknown_item_index() {
+        let (_tmp, env, trash) = setup(Os::Mac);
+        let dir = env.home.join("cache");
+        file(&dir.join("a"), "1");
+        let mut batch = trash.batch();
+        batch.move_item("t", "cache", &[(dir, 1)]).unwrap();
+        let id = batch.id().to_owned();
+        let err = trash.restore(&id, Some(99)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn put_back_rejects_traversal_and_invalid_info_paths() {
+        let (_tmp, env, trash) = setup(Os::Linux);
+        let outside = env.home.join("outside.txt");
+        file(&outside, "secret");
+        let original = env.home.join("restored");
+        let base = Moved {
+            batch: "1-2-0".into(),
+            item: 0,
+            at_ms: 1_000,
+            what: "t".into(),
+            label: "x".into(),
+            original,
+            trashed: Some(trash.bin().join("files/x")),
+            info: None,
+            ident: None,
+            bytes: 1,
+        };
+
+        // `..` traversal in trashed path.
+        let bad_trashed = Moved {
+            trashed: Some(trash.bin().join("files/../../outside.txt")),
+            ..base.clone()
+        };
+        let err = trash.put_back_item(&[&bad_trashed]).unwrap_err();
+        assert!(err.contains("not in the Trash"), "{err}");
+
+        // Trashed path equal to the bin itself or relative.
+        let equal_bin = Moved {
+            trashed: Some(trash.bin().to_path_buf()),
+            ..base.clone()
+        };
+        assert!(trash.put_back_item(&[&equal_bin]).is_err());
+        let relative = Moved {
+            trashed: Some(PathBuf::from("files/x")),
+            ..base.clone()
+        };
+        assert!(trash.put_back_item(&[&relative]).is_err());
+
+        // Create a real trashed file so `m.info` validation is exercised.
+        file(&trash.bin().join("files/x"), "data");
+
+        // `..` traversal in info path.
+        let bad_info_dotdot = Moved {
+            info: Some(trash.bin().join("info/../../outside.txt")),
+            ..base.clone()
+        };
+        let err = trash.put_back_item(&[&bad_info_dotdot]).unwrap_err();
+        assert!(err.contains("not a valid Trash info"), "{err}");
+        assert!(outside.is_file(), "outside file must never be removed");
+
+        // Info path outside `info/` or without `.trashinfo` extension on Linux.
+        let wrong_dir = Moved {
+            info: Some(trash.bin().join("files/x.trashinfo")),
+            ..base.clone()
+        };
+        assert!(trash.put_back_item(&[&wrong_dir]).is_err());
+        let wrong_ext = Moved {
+            info: Some(trash.bin().join("info/x.txt")),
+            ..base
+        };
+        assert!(trash.put_back_item(&[&wrong_ext]).is_err());
+    }
+
+    #[test]
+    fn windows_state_of_checks_deletion_timestamp_window() {
+        let (_tmp, env, trash) = setup(Os::Windows);
+        let orig = env.home.join("cache");
+        let moved = Moved {
+            batch: "1-2-0".into(),
+            item: 0,
+            at_ms: 1_000_000, // 1000 s
+            what: "t".into(),
+            label: "cache".into(),
+            original: orig.clone(),
+            trashed: None,
+            info: None,
+            ident: None,
+            bytes: 1,
+        };
+        assert_eq!(
+            trash.state_of(std::slice::from_ref(&moved), Some(&[(orig.clone(), 1050)])),
+            ItemState::InTrash
+        );
+        assert_eq!(
+            trash.state_of(&[moved], Some(&[(orig, 5000)])),
+            ItemState::Gone
+        );
     }
 
     #[test]

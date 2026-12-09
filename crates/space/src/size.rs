@@ -104,6 +104,9 @@ pub fn measure_all(items: &[Vec<PathBuf>], threads: usize) -> Vec<Measure> {
             }
         }
     }
+    if tasks.is_empty() {
+        return seed.finish();
+    }
     let queue = Queue {
         state: Mutex::new(QueueState {
             pending: tasks.len(),
@@ -209,11 +212,26 @@ fn walk_one(task: &Task, acc: &mut Acc) -> Vec<Task> {
         acc.per[task.item].unreadable += 1;
         return found;
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(err) => {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    acc.per[task.item].unreadable += 1;
+                }
+                continue;
+            }
+        };
         // `DirEntry::metadata` does not follow links on Unix; on Windows it reads the
         // link itself too.
-        let Ok(meta) = entry.metadata() else {
-            continue;
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(err) => {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    acc.per[task.item].unreadable += 1;
+                }
+                continue;
+            }
         };
         if meta.is_dir() {
             if dev_of(&meta) != task.dev {
@@ -475,6 +493,24 @@ mod tests {
         // Root can read anything; only check when the lock held.
         if m.unreadable > 0 {
             assert_eq!(m.files, 0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_entry_metadata_increments_unreadable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let noexec = dir.path().join("noexec");
+        write(&noexec.join("f.bin"), 1_000);
+        // Read-only (no execute/search bit): read_dir succeeds, entry.metadata() fails EACCES.
+        fs::set_permissions(&noexec, fs::Permissions::from_mode(0o400)).unwrap();
+        let stat_failed = fs::symlink_metadata(noexec.join("f.bin")).is_err();
+        let m = measure(&noexec);
+        fs::set_permissions(&noexec, fs::Permissions::from_mode(0o755)).unwrap();
+        if stat_failed {
+            assert_eq!(m.unreadable, 1, "{m:?}");
+            assert_eq!(m.files, 0, "{m:?}");
         }
     }
 }

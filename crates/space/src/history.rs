@@ -99,18 +99,25 @@ impl History {
     /// missing file is an empty history; lines that do not parse are skipped.
     #[must_use]
     pub fn load(&self) -> Vec<Point> {
-        let Ok(text) = fs::read_to_string(&self.path) else {
-            return Vec::new();
+        self.load_strict().unwrap_or_default()
+    }
+
+    fn load_strict(&self) -> io::Result<Vec<Point>> {
+        let bytes = match fs::read(&self.path) {
+            Ok(b) => b,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(err),
         };
         let mut by_day: BTreeMap<String, Point> = BTreeMap::new();
-        for line in text.lines() {
-            if let Ok(p) = serde_json::from_str::<Point>(line) {
+        for raw_line in bytes.split(|&b| b == b'\n') {
+            let line = String::from_utf8_lossy(raw_line);
+            if let Ok(p) = serde_json::from_str::<Point>(line.trim()) {
                 if day_number(&p.day).is_some() {
                     by_day.insert(p.day.clone(), p);
                 }
             }
         }
-        by_day.into_values().collect()
+        Ok(by_day.into_values().collect())
     }
 
     /// Keep `point` as its day's measurement and drop days more than [`KEEP_DAYS`]
@@ -120,8 +127,9 @@ impl History {
     ///
     /// # Errors
     ///
-    /// Returns the I/O error when the folder or file cannot be written, or
-    /// `InvalidInput` when `point.day` is not a `YYYY-MM-DD` day.
+    /// Returns the I/O error when the existing history cannot be read or the folder or
+    /// file cannot be written, or `InvalidInput` when `point.day` is not a `YYYY-MM-DD`
+    /// day.
     pub fn record(&self, point: Point) -> io::Result<bool> {
         let Some(today) = day_number(&point.day) else {
             return Err(io::Error::new(
@@ -129,7 +137,7 @@ impl History {
                 format!("not a day: {}", point.day),
             ));
         };
-        let mut points = self.load();
+        let mut points = self.load_strict()?;
         if points
             .iter()
             .any(|p| p.day == point.day && p.at_ms == point.at_ms)
@@ -516,5 +524,34 @@ mod tests {
 
         assert!(changes(&points, day_number("2026-12-01").unwrap()).is_none());
         assert!(changes(&[], 0).is_none());
+    }
+
+    #[test]
+    fn record_refuses_to_overwrite_on_read_error_and_survives_invalid_utf8_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        // When history.jsonl is a directory, reading fails with a non-NotFound I/O error.
+        let bad_dir = dir.path().join("as-dir");
+        let bad_history = History::new(&bad_dir);
+        fs::create_dir_all(bad_history.path()).unwrap();
+        assert!(bad_history
+            .record(point("2026-12-04", 1, &[("npm", 10)]))
+            .is_err());
+        assert!(bad_history.path().is_dir());
+
+        // A single line with invalid UTF-8 bytes must not wipe valid lines.
+        let good_dir = dir.path().join("utf8");
+        let history = History::new(&good_dir);
+        history
+            .record(point("2026-12-03", 1, &[("npm", 10)]))
+            .unwrap();
+        let mut raw = fs::read(history.path()).unwrap();
+        raw.extend_from_slice(b"{\"day\":\"\xff\xfe\"}\n");
+        fs::write(history.path(), raw).unwrap();
+
+        history
+            .record(point("2026-12-04", 2, &[("npm", 20)]))
+            .unwrap();
+        let days: Vec<String> = history.load().into_iter().map(|p| p.day).collect();
+        assert_eq!(days, ["2026-12-03", "2026-12-04"]);
     }
 }

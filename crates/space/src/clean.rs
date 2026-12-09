@@ -347,8 +347,12 @@ pub fn plan_clean_confirmed(
 /// with a fresh process list and a fresh walk. An item moves completely or not at all.
 #[must_use]
 pub fn clean_safely(plan: &CleanPlan, trash: &Trash) -> CleanReport {
-    let busy = Busy::scan();
-    execute(plan, trash, &busy)
+    execute_with(plan, trash, None)
+}
+
+#[cfg(all(test, unix))]
+fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
+    execute_with(plan, trash, Some(busy))
 }
 
 /// One candidate before checks.
@@ -473,13 +477,11 @@ fn plan_from(
     plan
 }
 
-fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
-    let mut report = CleanReport::default();
-    let Some(env) = plan.env.as_ref() else {
-        return report;
-    };
-    let home = Home::of(&env.home);
-
+fn re_resolve_ready<'a>(
+    plan: &'a CleanPlan,
+    env: &Env,
+    refused: &mut Vec<CleanRefused>,
+) -> Vec<(&'a CleanItem, &'a Target, ItemSpec)> {
     // Resolve again: each item must still be one the catalog lists, with the same paths.
     // Each target of the plan is resolved once, now (a project target walks its whole
     // root), never the targets the plan does not touch.
@@ -507,7 +509,7 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
             in_use: Vec::new(),
         };
         let Some(target) = plan.targets.iter().find(|t| t.id == item.target) else {
-            report.refused.push(refuse(CleanRefusal::NotListed));
+            refused.push(refuse(CleanRefusal::NotListed));
             continue;
         };
         let listed = resolved
@@ -517,12 +519,22 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
             // An item planned as safe (Quick clean, auto clean) that now needs a review
             // stays.
             Some(spec) if spec.class_in(target) > item.class => {
-                report.refused.push(refuse(CleanRefusal::NowReview));
+                refused.push(refuse(CleanRefusal::NowReview));
             }
             Some(spec) => ready.push((item, target, spec.clone())),
-            None => report.refused.push(refuse(CleanRefusal::NotListed)),
+            None => refused.push(refuse(CleanRefusal::NotListed)),
         }
     }
+    ready
+}
+
+fn execute_with(plan: &CleanPlan, trash: &Trash, fixed_busy: Option<&Busy>) -> CleanReport {
+    let mut report = CleanReport::default();
+    let Some(env) = plan.env.as_ref() else {
+        return report;
+    };
+    let home = Home::of(&env.home);
+    let ready = re_resolve_ready(plan, env, &mut report.refused);
 
     // A fresh walk per path: the newest write for the re-check, the size for the
     // journal.
@@ -531,6 +543,16 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
         .flat_map(|(_, _, spec)| spec.paths.iter().map(|p| vec![p.clone()]))
         .collect();
     let mut sizes = measure_all(&per_path, plan.threads).into_iter();
+
+    // Scan running processes *after* re-measurement so a process started during a slow
+    // walk is still seen before any item moves.
+    let scanned;
+    let busy = if let Some(b) = fixed_busy {
+        b
+    } else {
+        scanned = Busy::scan();
+        &scanned
+    };
 
     let mut batch = trash.batch();
     for (item, target, spec) in ready {
@@ -689,7 +711,7 @@ impl Home {
     fn of(path: &std::path::Path) -> Self {
         Self {
             path: path.to_path_buf(),
-            dev: device(path),
+            dev: device_following(path),
         }
     }
 }
@@ -713,6 +735,21 @@ fn linked_ancestor(path: &std::path::Path, home: &std::path::Path) -> Option<Pat
         }
     }
     None
+}
+
+/// The device a path (following symlinks) lives on (Unix); `None` elsewhere or when
+/// unreadable. Used for `$HOME`, which may itself be a symlink onto another volume.
+fn device_following(path: &std::path::Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path).ok().map(|m| m.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 /// The device a path lives on (Unix); `None` elsewhere or when unreadable.
