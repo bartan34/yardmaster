@@ -48,6 +48,16 @@ impl Running {
         RUNNING.fetch_add(1, Ordering::SeqCst);
         Self(())
     }
+
+    /// Atomically claim the single-flight slot when no full scan is running (`0 -> 1`).
+    /// Returns `None` if another full scan is already in progress.
+    #[must_use]
+    pub fn try_begin() -> Option<Self> {
+        RUNNING
+            .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self(()))
+    }
 }
 
 impl Drop for Running {
@@ -139,7 +149,9 @@ fn tick(app: &AppHandle, shared: &Shared, attempted: &mut Option<u64>) {
     if !due(last, interval, now_ms()) {
         return;
     }
-    let running = Running::begin();
+    let Some(running) = Running::try_begin() else {
+        return;
+    };
     *attempted = Some(now_ms());
     emit_status(app, &before, &settings);
     let sessions = yardmaster_agents::scan_all().sessions;
@@ -211,12 +223,23 @@ mod tests {
     #[test]
     fn running_counts_every_full_scan_until_dropped() {
         assert!(!is_running());
-        let a = Running::begin();
-        let b = Running::begin();
+        let first = Running::try_begin().expect("idle: single-flight succeeds");
         assert!(is_running());
-        drop(a);
+        assert!(
+            Running::try_begin().is_none(),
+            "single-flight refuses concurrent scheduled scan"
+        );
+        let manual = Running::begin();
+        drop(first);
         assert!(is_running());
-        drop(b);
+        assert!(
+            Running::try_begin().is_none(),
+            "single-flight refuses while manual scan runs"
+        );
+        drop(manual);
+        assert!(!is_running());
+        let again = Running::try_begin().expect("free again");
+        drop(again);
         assert!(!is_running());
     }
 

@@ -2398,17 +2398,17 @@ export interface CleanRow {
   detail: string;
   class_label: string;
   size: string;
-  /** The user confirmed it although it was written in the last ten minutes. */
-  recent_ok: boolean;
+  /** The user confirmed it although it is in use: `Xcode is running`, … (empty otherwise). */
+  in_use: string[];
 }
 
-/** Mirrors `space_view::RecentConfirm`: the question before moving something written in the last ten minutes. */
-export interface RecentConfirm {
+/** Mirrors `space_view::InUseConfirm`: the question before moving something that is in use. */
+export interface InUseConfirm {
   target: string;
-  /** The main path as the plan has it; sent back in `recent_ok`. */
+  /** The main path as the plan has it; sent back in `confirmed`. */
   path: string;
-  /** `Written 3 minutes ago. Whatever wrote it may still be using it.` */
-  warning: string;
+  /** `Xcode is running`, `cargo (pid 7) works inside it`, `Written 3 minutes ago`. */
+  reasons: string[];
 }
 
 /** Mirrors `space_view::RefusedRow`: one item a clean leaves in place. */
@@ -2417,8 +2417,8 @@ export interface RefusedRow {
   label: string;
   reason: string;
   size: string;
-  /** Set only when the user may still move it by confirming (a recent write, picked by hand). */
-  confirm: RecentConfirm | null;
+  /** Set only when the user may still move it by confirming (it is in use, nothing else holds it). */
+  confirm: InUseConfirm | null;
 }
 
 /** Mirrors `space_view::CleanPreview`: a clean dry run. */

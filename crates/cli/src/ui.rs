@@ -75,7 +75,7 @@ pub(crate) fn cell(text: &str, tone: Option<Tone>) -> Cell {
 pub(crate) fn table() -> Table {
     let mut table = Table::new();
     table
-        .load_preset(UTF8_FULL_CONDENSED)
+        .load_style(UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic);
     let columns = std::env::var("COLUMNS").ok();
     if let Some(width) = fixed_width(std::io::stdout().is_terminal(), columns.as_deref()) {
@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn a_table_off_a_terminal_wraps_at_columns() {
         let mut t = Table::new();
-        t.load_preset(UTF8_FULL_CONDENSED)
+        t.load_style(UTF8_FULL_CONDENSED)
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_width(40)
             .force_no_tty();

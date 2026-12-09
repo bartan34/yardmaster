@@ -8,7 +8,8 @@
 
 **Mission control for the AI coding agents on your machine.**
 
-See which agents are running, what they hold, what they used, and what they left on disk.<br>
+See which agents are running and what they hold, then clean up what they leave behind:<br>
+dev servers nobody stopped, old worktrees, transcripts, caches, and keys in plain text.<br>
 Local-first. No telemetry, no accounts.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/bartan34/yardmaster/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/bartan34/yardmaster/actions/workflows/ci.yml)
@@ -21,19 +22,30 @@ Local-first. No telemetry, no accounts.
 
 [Website](https://getyardmaster.app) · [Docs](https://getyardmaster.app/docs) · [Install](#install) · [CLI reference](https://getyardmaster.app/docs/reference/cli/) · [MCP reference](https://getyardmaster.app/docs/reference/mcp/) · [Contributing](CONTRIBUTING.md)
 
+```bash
+brew install --cask bartan34/tap/yardmaster-app   # the app (macOS)
+brew install bartan34/tap/yardmaster              # CLI + MCP server
+```
+
+Windows (Scoop), Linux, and direct downloads: [Install](#install).
+
+</div>
+
+<p align="center">
+  <img alt="A full disk, then Yardmaster: the agent session behind port 3000 stopped, transcripts and caches moved to the Trash, keys found in transcripts shown masked, and the same answers from the CLI" src="docs/images/demo.gif" width="900">
+</p>
+
+<details>
+<summary>Screenshots</summary>
+<br>
+
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/now-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/now-light.webp">
   <img alt="The Now tab: live agent sessions with their project, processes, and listening ports" src="docs/images/now-light.webp" width="900">
 </picture>
-
-</div>
-
-<details>
-<summary>More screenshots</summary>
-<br>
-
-<div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pop-now-dark.webp">

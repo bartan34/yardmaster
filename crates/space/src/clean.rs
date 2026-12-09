@@ -20,12 +20,14 @@
 //!   it was written in the last [`RECENT_WRITE_MS`](crate::busy::RECENT_WRITE_MS);
 //! - part of it could not be read, so its newest write is not known.
 //!
-//! The recent write is the one refusal the user may overrule, and only by hand:
-//! [`plan_clean_confirmed`] takes the items they confirmed after seeing the warning
-//! (the plan marks those refusals [`CleanRefused::confirmable`]). Every other check
-//! still runs, again just before the move. A [`Selection::Safe`] plan (Quick clean,
-//! auto clean) never takes a confirmation, so nothing recently written moves on its
-//! own.
+//! "In use" (its owner is running, a process works inside it, a recent write) is the one
+//! kind of refusal the user may overrule, item by item, in the app only:
+//! [`plan_clean_confirmed`] marks those refusals [`CleanRefused::confirmable`] with
+//! every in-use reason it found ([`CleanRefused::in_use`]), and takes back the items the
+//! user confirmed after seeing them. A confirmed item skips the in-use checks, here and
+//! again just before the move; every other check still runs both times.
+//! [`plan_clean`] and [`plan_clean_with_threads`] (the CLI, auto clean) never take a
+//! confirmation, so nothing in use moves on its own.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -132,6 +134,16 @@ pub enum CleanRefusal {
 }
 
 impl CleanRefusal {
+    /// Its owner is running, a process works inside it, or it was written recently:
+    /// the refusals the user may overrule in the app ([`plan_clean_confirmed`]).
+    #[must_use]
+    pub fn is_in_use(&self) -> bool {
+        matches!(
+            self,
+            Self::OwnerRunning { .. } | Self::InUse { .. } | Self::RecentlyWritten { .. }
+        )
+    }
+
     /// One short phrase for lists.
     #[must_use]
     pub fn label(&self) -> &'static str {
@@ -156,9 +168,11 @@ impl CleanRefusal {
 /// One item the plan will move, as it was when planned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CleanItem {
-    /// The user confirmed it although it was written in the last ten minutes; the
-    /// move skips that one check for it (and only that one).
-    pub recent_ok: bool,
+    /// The user confirmed it although it was in use; the move skips the in-use checks
+    /// for it (and only those).
+    pub confirmed: bool,
+    /// What made it in use when planned (empty unless `confirmed`).
+    pub in_use: Vec<CleanRefusal>,
     /// Target id.
     pub target: String,
     /// Target name.
@@ -188,9 +202,11 @@ pub struct CleanRefused {
     pub bytes: u64,
     /// Why it stays.
     pub reason: CleanRefusal,
-    /// The user may still move it by confirming it ([`plan_clean_confirmed`]): only a
-    /// recent write in a plan picked by hand (not [`Selection::Safe`]).
+    /// The user may still move it by confirming it ([`plan_clean_confirmed`]): only an
+    /// item that is in use and passes every other check, in a plan from the app.
     pub confirmable: bool,
+    /// Every in-use reason found (the first is `reason`); empty for other refusals.
+    pub in_use: Vec<CleanRefusal>,
 }
 
 /// The dry run. Built only by [`plan_clean`]; executed only by [`clean_safely`].
@@ -306,24 +322,25 @@ pub fn plan_clean_with_threads(
     threads: usize,
 ) -> CleanPlan {
     let busy = Busy::scan();
-    let mut plan = plan_with(targets, env, selection, &[], &busy, threads);
+    let mut plan = plan_with(targets, env, selection, None, &busy, threads);
     plan.threads = threads;
     plan
 }
 
-/// [`plan_clean`] with `recent_ok`: items (target and main path) the user confirmed
-/// after the plan refused them for a write in the last ten minutes. Those items skip
-/// that check, here and again in [`clean_safely`]; every other check stays. Ignored
-/// for [`Selection::Safe`], which never moves anything recently written.
+/// [`plan_clean`] for the app, where the user may overrule "in use": refusals for an
+/// owner that is running, a process inside, or a recent write are marked
+/// [`CleanRefused::confirmable`], and `confirmed` are the items (target and main path)
+/// the user then confirmed. Those skip the in-use checks, here and again in
+/// [`clean_safely`]; every other check stays.
 #[must_use]
 pub fn plan_clean_confirmed(
     targets: &[Target],
     env: &Env,
     selection: &Selection,
-    recent_ok: &[Pick],
+    confirmed: &[Pick],
 ) -> CleanPlan {
     let busy = Busy::scan();
-    plan_with(targets, env, selection, recent_ok, &busy, 0)
+    plan_with(targets, env, selection, Some(confirmed), &busy, 0)
 }
 
 /// Moves every item of `plan` to `trash`, after resolving and checking each one again
@@ -344,14 +361,11 @@ fn plan_with(
     targets: &[Target],
     env: &Env,
     selection: &Selection,
-    recent_ok: &[Pick],
+    confirm: Option<&[Pick]>,
     busy: &Busy,
     threads: usize,
 ) -> CleanPlan {
     let candidates = crate::projects::session(threads, || candidates(targets, env, selection));
-    // Only a plan picked by hand may overrule a recent write.
-    let by_hand = !matches!(selection, Selection::Safe { .. });
-    let confirm = by_hand.then_some(recent_ok);
     plan_from(candidates, targets, env, confirm, busy, threads)
 }
 
@@ -395,7 +409,7 @@ fn candidates<'a>(targets: &'a [Target], env: &Env, selection: &Selection) -> Ve
 }
 
 /// Measures the candidates in one walk and vets each one. `confirm` is `None` when the
-/// plan may not overrule a recent write at all, else the items the user confirmed.
+/// plan may not overrule "in use" at all, else the items the user confirmed.
 fn plan_from(
     candidates: Vec<Candidate<'_>>,
     targets: &[Target],
@@ -419,36 +433,42 @@ fn plan_from(
         env: Some(env.clone()),
     };
     for (c, measure) in candidates.into_iter().zip(measures) {
-        let recent_ok = confirm.is_some_and(|picks| {
+        let confirmed = confirm.is_some_and(|picks| {
             picks
                 .iter()
                 .any(|p| p.target == c.target.id && c.spec.paths.first() == Some(&p.path))
         });
-        match vet(c.target, &c.spec, &measure, busy, &home, recent_ok) {
-            Ok(()) => {
-                plan.bytes += measure.bytes;
-                plan.frees += measure.frees;
-                plan.items.push(CleanItem {
-                    recent_ok,
-                    target: c.target.id.to_owned(),
-                    target_name: c.target.name.to_owned(),
-                    class: c.spec.class_in(c.target),
-                    label: c.spec.label,
-                    paths: c.spec.paths,
-                    measure,
-                });
-            }
-            Err(reason) => plan.refused.push(CleanRefused {
-                confirmable: confirm.is_some()
-                    && matches!(reason, CleanRefusal::RecentlyWritten { .. }),
-                target: c.target.id.to_owned(),
-                target_name: c.target.name.to_owned(),
-                label: c.spec.label,
-                paths: c.spec.paths,
-                bytes: measure.bytes,
-                reason,
-            }),
+        let refuse = |reason: CleanRefusal, in_use: Vec<CleanRefusal>| CleanRefused {
+            confirmable: confirm.is_some() && !in_use.is_empty(),
+            target: c.target.id.to_owned(),
+            target_name: c.target.name.to_owned(),
+            label: c.spec.label.clone(),
+            paths: c.spec.paths.clone(),
+            bytes: measure.bytes,
+            reason,
+            in_use,
+        };
+        if let Err(reason) = vet(c.target, &c.spec, &measure, busy, &home) {
+            plan.refused.push(refuse(reason, Vec::new()));
+            continue;
         }
+        let found = in_use(c.target, &c.spec, &measure, busy);
+        if let Some(first) = found.first().filter(|_| !confirmed) {
+            plan.refused.push(refuse(first.clone(), found));
+            continue;
+        }
+        plan.bytes += measure.bytes;
+        plan.frees += measure.frees;
+        plan.items.push(CleanItem {
+            confirmed: confirmed && !found.is_empty(),
+            in_use: found,
+            target: c.target.id.to_owned(),
+            target_name: c.target.name.to_owned(),
+            class: c.spec.class_in(c.target),
+            label: c.spec.label,
+            paths: c.spec.paths,
+            measure,
+        });
     }
     plan
 }
@@ -484,6 +504,7 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
             bytes: item.measure.bytes,
             reason,
             confirmable: false,
+            in_use: Vec::new(),
         };
         let Some(target) = plan.targets.iter().find(|t| t.id == item.target) else {
             report.refused.push(refuse(CleanRefusal::NotListed));
@@ -522,7 +543,7 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
         for m in &path_measures {
             measure.add(m);
         }
-        if let Err(reason) = vet(target, &spec, &measure, busy, &home, item.recent_ok) {
+        if let Some(reason) = recheck(item, target, &spec, &measure, busy, &home) {
             report.refused.push(CleanRefused {
                 target: item.target.clone(),
                 target_name: item.target_name.clone(),
@@ -531,6 +552,7 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
                 bytes: measure.bytes,
                 reason,
                 confirmable: false,
+                in_use: Vec::new(),
             });
             continue;
         }
@@ -563,15 +585,33 @@ fn execute(plan: &CleanPlan, trash: &Trash, busy: &Busy) -> CleanReport {
     report
 }
 
-/// The checks shared by the dry run and the move. `recent_ok` (the user confirmed the
-/// item by hand) skips the recent-write check, the last one, and nothing else.
+/// The move's last check of one item: why it must stay now, if anything. A confirmed
+/// item skips only the in-use checks; nothing else is overruled.
+fn recheck(
+    item: &CleanItem,
+    target: &Target,
+    spec: &ItemSpec,
+    measure: &Measure,
+    busy: &Busy,
+    home: &Home,
+) -> Option<CleanRefusal> {
+    if let Err(reason) = vet(target, spec, measure, busy, home) {
+        return Some(reason);
+    }
+    if item.confirmed {
+        return None;
+    }
+    in_use(target, spec, measure, busy).into_iter().next()
+}
+
+/// The checks shared by the dry run and the move that nobody may overrule. Whether the
+/// item is in use is [`in_use`].
 fn vet(
     target: &Target,
     spec: &ItemSpec,
     measure: &Measure,
     busy: &Busy,
     home: &Home,
-    recent_ok: bool,
 ) -> Result<(), CleanRefusal> {
     if spec.class_in(target) == Class::Elsewhere {
         return Err(CleanRefusal::Elsewhere);
@@ -596,9 +636,21 @@ fn vet(
     if !busy.known() {
         return Err(CleanRefusal::ProcessesUnknown);
     }
+    if measure.unreadable > 0 {
+        return Err(CleanRefusal::Unreadable {
+            folders: measure.unreadable,
+        });
+    }
+    Ok(())
+}
+
+/// Why the item is in use right now, every reason in a fixed order (owner, a process
+/// inside, a recent write); empty when it is not. Shared by the dry run and the move.
+fn in_use(target: &Target, spec: &ItemSpec, measure: &Measure, busy: &Busy) -> Vec<CleanRefusal> {
+    let mut found = Vec::new();
     let item_owner = spec.owner.as_deref().and_then(|o| busy.owner(&[o]));
     if let Some(p) = busy.owner(target.owners).or(item_owner) {
-        return Err(CleanRefusal::OwnerRunning {
+        found.push(CleanRefusal::OwnerRunning {
             pid: p.pid,
             name: p.name.clone(),
         });
@@ -614,22 +666,17 @@ fn vet(
         );
     }
     if let Some(p) = busy.working_inside(&watched) {
-        return Err(CleanRefusal::InUse {
+        found.push(CleanRefusal::InUse {
             pid: p.pid,
             name: p.name.clone(),
         });
     }
-    if measure.unreadable > 0 {
-        return Err(CleanRefusal::Unreadable {
-            folders: measure.unreadable,
-        });
-    }
-    if !recent_ok && busy.recent(measure.newest_ms) {
-        return Err(CleanRefusal::RecentlyWritten {
+    if busy.recent(measure.newest_ms) {
+        found.push(CleanRefusal::RecentlyWritten {
             modified_ms: measure.newest_ms.unwrap_or_default(),
         });
     }
-    Ok(())
+    found
 }
 
 /// The home folder and the device it lives on, read once per plan or move.
@@ -741,7 +788,7 @@ mod tests {
     }
 
     fn plan_test(targets: &[Target], env: &Env, selection: &Selection, busy: &Busy) -> CleanPlan {
-        plan_with(targets, env, selection, &[], busy, 0)
+        plan_with(targets, env, selection, None, busy, 0)
     }
 
     fn quiet() -> Busy {
@@ -893,7 +940,7 @@ mod tests {
     }
 
     #[test]
-    fn a_recent_write_moves_only_when_confirmed_by_hand() {
+    fn an_item_in_use_moves_only_when_confirmed_in_the_app() {
         let w = world();
         let home = w.env.home.clone();
         fs::write(home.join("versions/1.0/new"), "x").unwrap();
@@ -909,32 +956,6 @@ mod tests {
         let by_hand = Selection::Items {
             items: vec![version.clone()],
         };
-
-        // Refused, and the user may confirm it.
-        let plan = plan_with(&w.targets, &w.env, &by_hand, &[], &quiet(), 0);
-        assert!(plan.items().is_empty());
-        assert!(matches!(
-            plan.refused()[0].reason,
-            CleanRefusal::RecentlyWritten { .. }
-        ));
-        assert!(plan.refused()[0].confirmable);
-
-        // A confirmation for another item changes nothing.
-        let plan = plan_with(
-            &w.targets,
-            &w.env,
-            &by_hand,
-            std::slice::from_ref(&npm),
-            &quiet(),
-            0,
-        );
-        assert!(plan.items().is_empty());
-
-        // Confirmed: planned, and the move checks every other rule again.
-        let confirmed = std::slice::from_ref(&version);
-        let plan = plan_with(&w.targets, &w.env, &by_hand, confirmed, &quiet(), 0);
-        assert_eq!(plan.items().len(), 1);
-        assert!(plan.items()[0].recent_ok);
         let inside = Busy::from_processes(
             vec![Proc {
                 script: None,
@@ -945,23 +966,35 @@ mod tests {
             }],
             crate::scan::now_ms(),
         );
-        let report = execute(&plan, &w.trash, &inside);
-        assert!(report.moved.is_empty(), "{:?}", report.moved);
-        assert!(matches!(
-            report.refused[0].reason,
-            CleanRefusal::InUse { pid: 7, .. }
-        ));
-        assert!(home.join("versions/1.0/new").is_file());
 
-        // A write after the dry run does not undo the confirmation.
+        // Refused with every in-use reason, and the user may confirm it.
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(&[]), &inside, 0);
+        assert!(plan.items().is_empty());
+        let r = &plan.refused()[0];
+        assert!(matches!(r.reason, CleanRefusal::InUse { pid: 7, .. }));
+        assert!(r.confirmable);
+        assert_eq!(r.in_use.len(), 2, "{:?}", r.in_use);
+        assert!(matches!(r.in_use[1], CleanRefusal::RecentlyWritten { .. }));
+
+        // A confirmation for another item changes nothing.
+        let other = std::slice::from_ref(&npm);
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(other), &inside, 0);
+        assert!(plan.items().is_empty());
+
+        // Confirmed: planned with what it overrules, and moved although still in use.
+        let confirmed = std::slice::from_ref(&version);
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(confirmed), &inside, 0);
+        assert_eq!(plan.items().len(), 1);
+        assert!(plan.items()[0].confirmed);
+        assert_eq!(plan.items()[0].in_use.len(), 2);
         fs::write(home.join("versions/1.0/newer"), "x").unwrap();
-        let report = execute(&plan, &w.trash, &quiet());
+        let report = execute(&plan, &w.trash, &inside);
         assert_eq!(report.moved.len(), 1, "{:?}", report.refused);
         assert!(!home.join("versions/1.0").exists());
 
-        // Quick clean and auto clean never take a confirmation.
+        // The CLI and auto clean (no confirmation possible) never mark it confirmable.
         let safe = Selection::Safe { targets: None };
-        let plan = plan_with(&w.targets, &w.env, &safe, &[npm], &quiet(), 0);
+        let plan = plan_with(&w.targets, &w.env, &safe, None, &quiet(), 0);
         assert!(plan.items().is_empty());
         assert!(matches!(
             plan.refused()[0].reason,
@@ -969,13 +1002,19 @@ mod tests {
         ));
         assert!(!plan.refused()[0].confirmable);
         assert!(home.join(".npm/_cacache/new").is_file());
+
+        // Quick clean in the app may take one, item by item.
+        let plan = plan_with(&w.targets, &w.env, &safe, Some(&[]), &quiet(), 0);
+        assert!(plan.refused()[0].confirmable);
+        let plan = plan_with(&w.targets, &w.env, &safe, Some(&[npm]), &quiet(), 0);
+        assert_eq!(plan.items().len(), 1);
+        assert!(plan.items()[0].confirmed);
     }
 
     #[test]
-    fn a_confirmation_overrules_nothing_but_the_recent_write() {
+    fn a_running_owner_is_confirmable_too() {
         let w = world();
         let home = w.env.home.clone();
-        fs::write(home.join("versions/1.0/new"), "x").unwrap();
         let version = Pick {
             target: "versions".into(),
             path: home.join("versions/1.0"),
@@ -993,14 +1032,58 @@ mod tests {
             }],
             crate::scan::now_ms(),
         );
-        let confirmed = std::slice::from_ref(&version);
-        let plan = plan_with(&w.targets, &w.env, &by_hand, confirmed, &owner, 0);
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(&[]), &owner, 0);
         assert!(plan.items().is_empty());
-        assert!(plan.refused().iter().all(|r| !r.confirmable));
+        assert!(plan.refused().iter().all(|r| r.confirmable));
         assert!(matches!(
             plan.refused()[0].reason,
             CleanRefusal::OwnerRunning { pid: 9, .. }
         ));
+        let confirmed = std::slice::from_ref(&version);
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(confirmed), &owner, 0);
+        assert_eq!(plan.items().len(), 1);
+        assert_eq!(plan.refused().len(), 1, "2.0 was not confirmed");
+    }
+
+    #[test]
+    fn a_confirmation_overrules_nothing_but_in_use() {
+        let w = world();
+        let home = w.env.home.clone();
+        fs::write(home.join("versions/1.0/new"), "x").unwrap();
+        let picks = [
+            Pick {
+                target: "versions".into(),
+                path: home.join("versions/1.0"),
+            },
+            Pick {
+                target: "versions".into(),
+                path: home.join("versions/2.0"),
+            },
+        ];
+        let by_hand = Selection::Target {
+            id: "versions".into(),
+        };
+
+        // An unread process list is no "in use": nothing to confirm.
+        let unknown = Busy::unknown(crate::scan::now_ms());
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(&picks), &unknown, 0);
+        assert!(plan.items().is_empty());
+        assert!(plan.refused().iter().all(|r| !r.confirmable));
+        assert!(plan
+            .refused()
+            .iter()
+            .all(|r| r.reason == CleanRefusal::ProcessesUnknown));
+
+        // Confirmed and planned, then one turns into a link: the move still refuses it.
+        let plan = plan_with(&w.targets, &w.env, &by_hand, Some(&picks), &quiet(), 0);
+        assert_eq!(plan.items().len(), 2);
+        fs::remove_dir_all(home.join("versions/2.0")).unwrap();
+        std::os::unix::fs::symlink(home.join(".npm"), home.join("versions/2.0")).unwrap();
+        let report = execute(&plan, &w.trash, &quiet());
+        assert_eq!(report.moved.len(), 1, "{:?}", report.refused);
+        assert_eq!(report.refused.len(), 1);
+        assert!(!report.refused[0].reason.is_in_use());
+        assert!(home.join(".npm/_cacache/a").is_file());
     }
 
     #[test]

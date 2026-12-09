@@ -12,6 +12,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use crate::poller::now_ms;
 
@@ -132,7 +133,11 @@ fn should_rotate(len: u64) -> bool {
     len >= MAX_BYTES
 }
 
+/// Serialises log rotation and appends across threads.
+static LOG_LOCK: Mutex<()> = Mutex::new(());
+
 fn append(path: &Path, line: &str) -> std::io::Result<()> {
+    let _guard = LOG_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

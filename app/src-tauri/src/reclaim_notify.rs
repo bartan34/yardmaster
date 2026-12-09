@@ -68,13 +68,8 @@ pub fn load(state: &Path) -> Notified {
 }
 
 fn save(state: &Path, notified: &Notified) -> io::Result<()> {
-    fs::create_dir_all(state)?;
     let text = serde_json::to_string(notified).map_err(io::Error::other)?;
-    let tmp = state.join(format!(".{NOTICES_FILE}.{}.tmp", std::process::id()));
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, state.join(NOTICES_FILE)).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+    crate::util::write_atomic_private(&state.join(NOTICES_FILE), text.as_bytes())
 }
 
 /// One target's safe bytes: what moving its safe, not-kept items frees.
@@ -390,6 +385,35 @@ mod clickable {
     /// Notices whose thread waits for a click now.
     static WAITING: AtomicUsize = AtomicUsize::new(0);
 
+    /// Claims one waiter slot and releases it on drop (also on panic or spawn failure).
+    pub(super) struct WaitSlot(());
+
+    impl WaitSlot {
+        pub(super) fn acquire() -> Option<Self> {
+            let mut current = WAITING.load(Ordering::SeqCst);
+            loop {
+                if current >= MAX_WAITING {
+                    return None;
+                }
+                match WAITING.compare_exchange_weak(
+                    current,
+                    current + 1,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                ) {
+                    Ok(_) => return Some(Self(())),
+                    Err(actual) => current = actual,
+                }
+            }
+        }
+    }
+
+    impl Drop for WaitSlot {
+        fn drop(&mut self) {
+            WAITING.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
     /// The action a click on the notice (or its button) reports.
     const OPEN: &str = "default";
 
@@ -397,10 +421,9 @@ mod clickable {
     /// own; `false` (nothing shown) when [`MAX_WAITING`] notices wait already or the
     /// thread cannot start, so the caller sends the plain notice.
     pub fn send(app: &AppHandle, notice: &Notice, request: TabRequest) -> bool {
-        if WAITING.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
-            WAITING.fetch_sub(1, Ordering::SeqCst);
+        let Some(slot) = WaitSlot::acquire() else {
             return false;
-        }
+        };
         // The same sender the notification plugin sets (the first call wins): in
         // `tauri dev` there is no bundle, so macOS would drop a notice from an unknown one.
         #[cfg(target_os = "macos")]
@@ -421,6 +444,7 @@ mod clickable {
         let spawned = thread::Builder::new()
             .name("yardmaster-reclaim-notice".into())
             .spawn(move || {
+                let _slot = slot;
                 match n.show() {
                     Ok(handle) => handle.wait_for_action(|action| {
                         if action == OPEN {
@@ -429,10 +453,8 @@ mod clickable {
                     }),
                     Err(e) => eprintln!("yardmaster: notification failed: {e}"),
                 }
-                WAITING.fetch_sub(1, Ordering::SeqCst);
             });
         if let Err(e) = spawned {
-            WAITING.fetch_sub(1, Ordering::SeqCst);
             eprintln!("yardmaster: could not start a notice thread: {e}");
             return false;
         }
@@ -671,5 +693,24 @@ mod tests {
         fs::write(dir.join(NOTICES_FILE), "not json").unwrap();
         assert_eq!(load(&dir), Notified::default());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn wait_slot_caps_at_max_waiting_and_releases_on_drop_or_unwind() {
+        let mut slots = Vec::new();
+        for _ in 0..MAX_WAITING {
+            slots.push(clickable::WaitSlot::acquire().expect("slot available"));
+        }
+        assert!(clickable::WaitSlot::acquire().is_none(), "cap enforced");
+        drop(slots.pop());
+        let panicked = std::panic::catch_unwind(|| {
+            let _slot = clickable::WaitSlot::acquire().expect("slot reacquired");
+            panic!("boom");
+        });
+        assert!(panicked.is_err());
+        let reclaimed = clickable::WaitSlot::acquire().expect("released on unwind");
+        drop(reclaimed);
+        drop(slots);
     }
 }

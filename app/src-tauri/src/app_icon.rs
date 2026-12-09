@@ -8,6 +8,7 @@
 //! (extracting an icon from an `.exe` needs the Win32 resource API).
 
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD;
@@ -15,14 +16,27 @@ use base64::Engine as _;
 
 /// Preferred pixel sizes for a 16 px tile on a 2× display, best first.
 const PREFERRED_SIZES: [u32; 7] = [32, 64, 128, 256, 16, 512, 1024];
+/// Maximum `.icns` container size read from a macOS app bundle (4 MiB).
+const MAX_ICNS_BYTES: u64 = 4 * 1024 * 1024;
+/// Maximum icon (PNG/SVG) or `Info.plist` size read from disk (256 KiB).
+const MAX_ICON_BYTES: u64 = 256 * 1024;
+
+/// Read `path` up to `max` bytes; returns `None` if the file cannot be opened or is
+/// larger than `max`.
+fn read_capped(path: &Path, max: u64) -> Option<Vec<u8>> {
+    let file = fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take(max + 1).read_to_end(&mut buf).ok()?;
+    (buf.len() as u64 <= max).then_some(buf)
+}
 
 /// `data:` URL for the icon of a macOS bundle, if one can be read.
 #[must_use]
 pub fn macos_bundle_icon(bundle: &Path) -> Option<String> {
     let contents = bundle.join("Contents");
     let resources = contents.join("Resources");
-    let named = fs::read_to_string(contents.join("Info.plist"))
-        .ok()
+    let named = read_capped(&contents.join("Info.plist"), MAX_ICON_BYTES)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
         .and_then(|xml| plist_icon_file(&xml))
         .map(|name| {
             let has_ext = Path::new(&name)
@@ -37,7 +51,7 @@ pub fn macos_bundle_icon(bundle: &Path) -> Option<String> {
         })
         .filter(|p| p.is_file());
     let path = named.or_else(|| first_icns(&resources))?;
-    let bytes = fs::read(path).ok()?;
+    let bytes = read_capped(&path, MAX_ICNS_BYTES)?;
     icns_png(&bytes).map(png_data_url)
 }
 
@@ -74,7 +88,7 @@ pub fn linux_theme_icon(names: &[&str]) -> Option<String> {
 }
 
 fn read_icon(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
+    let bytes = read_capped(path, MAX_ICON_BYTES)?;
     match path.extension().and_then(|e| e.to_str()) {
         Some("png") if bytes.starts_with(PNG_MAGIC) => Some(png_data_url(&bytes)),
         Some("svg") => Some(format!(
@@ -224,6 +238,18 @@ mod tests {
     #[test]
     fn data_url_has_the_png_prefix() {
         assert!(png_data_url(&png(1)).starts_with("data:image/png;base64,iVBOR"));
+    }
+
+    #[test]
+    fn read_capped_enforces_size_limit() {
+        let dir = std::env::temp_dir().join(format!("ym-app-icon-cap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let small = dir.join("small.bin");
+        fs::write(&small, vec![1u8; 64]).unwrap();
+        assert_eq!(read_capped(&small, 64).map(|b| b.len()), Some(64));
+        assert_eq!(read_capped(&small, 63), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[cfg(target_os = "macos")]

@@ -74,7 +74,6 @@ functions, no environment variables, no analytics.
 
 | Package | Why | License |
 |---|---|---|
-| `motion` | word-by-word hero, scroll-flattening capture, reveals, nav condense | MIT |
 | `@phosphor-icons/react` | the eight interface icons | MIT |
 | `@fontsource-variable/geist`, `-geist-mono` | self-hosted Geist, same mono the app uses | MIT (fonts OFL 1.1) |
 | `simple-icons` | brand marks in the "works with" row, same source as the app | CC0 |

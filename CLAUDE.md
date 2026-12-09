@@ -133,10 +133,10 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
     local models, project build output, Downloads): `yardmaster-space`, `plan_clean` then
     `clean_safely`. Only paths a catalog target resolves to, in that target's shape;
     refused when the owner app is running, a process works inside it, or it was written
-    in the last 10 minutes (the one refusal the user may overrule: only in a clean picked
-    by hand in the app, after a warning and a second confirmation, `plan_clean_confirmed`;
-    Quick clean, auto clean, and the CLI never do; every other check still runs again
-    before the move); project build output only when a marker file names it and,
+    in the last 10 minutes ("in use", the one refusal the user may overrule: only in the
+    app, item by item, after a warning naming every reason and a second confirmation,
+    `plan_clean_confirmed`; auto clean and the CLI never do; every other check still runs
+    again before the move); project build output only when a marker file names it and,
     inside a git repository, git ignores it. Items whose owner tracks them (simulator
     devices and runtimes, Android system images, Docker disks, the pnpm store) are
     "clean up elsewhere": shown and handed off, never moved.

@@ -250,9 +250,12 @@ const tauriBackend = {
   spaceOverview: (rescan: boolean): Promise<SpacePayload> => invoke<SpacePayload>("space_overview", { rescan }),
   /** One target with its items. */
   spaceTarget: (id: string): Promise<TargetDetail> => invoke<TargetDetail>("space_target", { id }),
-  /** Dry run; nothing moves until `runClean` with its `plan_id`. */
-  previewClean: (selection: CleanSelection, recentOk: SpacePick[] = []): Promise<CleanPreview> =>
-    invoke<CleanPreview>("preview_clean", { selection, recentOk }),
+  /**
+   * Dry run; nothing moves until `runClean` with its `plan_id`. `confirmed` are items the
+   * user chose to move after the warning that they are in use.
+   */
+  previewClean: (selection: CleanSelection, confirmed: SpacePick[] = []): Promise<CleanPreview> =>
+    invoke<CleanPreview>("preview_clean", { selection, confirmed }),
   /** Move the previewed items to the system Trash. */
   runClean: (planId: number): Promise<ReclaimResult> => invoke<ReclaimResult>("run_clean", { planId }),
   /** Plan how to reach `goalBytes` free, safest items first. */

@@ -20,6 +20,8 @@ use yardmaster_core::redact::redact_text;
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Characters of output kept for a report.
 const MAX_OUTPUT: usize = 600;
+/// Most bytes captured from one pipe of a child process.
+const MAX_CAPTURE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// One command: the program, its arguments, and the environment changes that point it
 /// at the configuration Yardmaster reads.
@@ -130,6 +132,9 @@ impl Invocation {
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let grace = Instant::now() + Duration::from_millis(500);
+                    let _ = join_by(stdout, grace);
+                    let _ = join_by(stderr, grace);
                     return Err(format!(
                         "{name} did not finish within {} s and was stopped",
                         timeout.as_secs()
@@ -168,7 +173,7 @@ pub(crate) const OUTPUT_CUT: &str = "(output cut short: a program it started sti
 
 /// A drain thread's text, or `None` when it is still reading at `until` (the thread
 /// is left to end when the pipe closes).
-fn join_by(handle: std::thread::JoinHandle<String>, until: Instant) -> Option<String> {
+pub(crate) fn join_by(handle: std::thread::JoinHandle<String>, until: Instant) -> Option<String> {
     while !handle.is_finished() {
         if Instant::now() >= until {
             return None;
@@ -204,13 +209,28 @@ fn spawn_error(name: &str, program: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Read a pipe to the end on its own thread, so a chatty child never blocks on a full
-/// pipe while we wait for it.
+/// Read a pipe on its own thread, so a chatty child never blocks on a full pipe or
+/// exhausts memory while we wait for it. The first [`MAX_CAPTURE_BYTES`] are kept and the
+/// rest is read and thrown away: `take(...).read_to_end` stops *reading* at the cap, which
+/// leaves the child blocked on a full pipe and joins forever.
 pub(crate) fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let room = usize::try_from(MAX_CAPTURE_BYTES)
+                            .unwrap_or(usize::MAX)
+                            .saturating_sub(bytes.len());
+                        if room > 0 {
+                            bytes.extend_from_slice(&chunk[..n.min(room)]);
+                        }
+                    }
+                }
+            }
         }
         String::from_utf8_lossy(&bytes).into_owned()
     })

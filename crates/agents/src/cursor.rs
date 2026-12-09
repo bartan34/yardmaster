@@ -44,6 +44,10 @@ const TRANSCRIPTS: &str = "agent-transcripts";
 /// Deepest folder level the slug probe descends to.
 const PROBE_DEPTH: usize = 16;
 
+/// Most directory-probe steps for one slug before giving up (guards against
+/// exponential backtracking on ambiguous hyphenated paths).
+const MAX_PROBE_STEPS: usize = 2000;
+
 /// Reader for Cursor's agent transcripts.
 #[derive(Debug, Clone)]
 pub struct Cursor {
@@ -288,6 +292,7 @@ fn folder_for(slug: &str, known: &mut HashMap<String, Option<PathBuf>>) -> Optio
 /// Walk down from the file-system root, entering only folders whose slug is a prefix
 /// of what is left of `slug`. Unix only: a Windows slug starts with a drive letter.
 fn probe(slug: &str) -> Option<PathBuf> {
+    let mut steps = 0usize;
     if cfg!(windows) {
         // The slug starts with the lower-case drive letter: `c-Users-me-proj`.
         let (letter, rest) = slug.split_once('-')?;
@@ -297,19 +302,23 @@ fn probe(slug: &str) -> Option<PathBuf> {
             return None;
         }
         let root = PathBuf::from(format!("{}:\\", drive.to_ascii_uppercase()));
-        return probe_in(&root, rest, 0);
+        return probe_in(&root, rest, 0, &mut steps);
     }
-    probe_in(Path::new("/"), slug, 0)
+    probe_in(Path::new("/"), slug, 0, &mut steps)
 }
 
-fn probe_in(dir: &Path, rest: &str, depth: usize) -> Option<PathBuf> {
-    if depth >= PROBE_DEPTH {
+fn probe_in(dir: &Path, rest: &str, depth: usize, steps: &mut usize) -> Option<PathBuf> {
+    if depth >= PROBE_DEPTH || *steps >= MAX_PROBE_STEPS {
         return None;
     }
+    *steps += 1;
     let mut children = subdirs(dir).ok()?;
     // Longer names first: `my-app` must win over `my` for `my-app-web`.
     children.sort_by_key(|c| std::cmp::Reverse(c.as_os_str().len()));
     for child in children {
+        if *steps >= MAX_PROBE_STEPS {
+            return None;
+        }
         let Some(Component::Normal(name)) = child.components().next_back() else {
             continue;
         };
@@ -321,7 +330,7 @@ fn probe_in(dir: &Path, rest: &str, depth: usize) -> Option<PathBuf> {
             return Some(child);
         }
         if let Some(below) = rest.strip_prefix(&part).and_then(|r| r.strip_prefix('-')) {
-            if let Some(found) = probe_in(&child, below, depth + 1) {
+            if let Some(found) = probe_in(&child, below, depth + 1, steps) {
                 return Some(found);
             }
         }
@@ -559,6 +568,8 @@ mod tests {
         fs::create_dir_all(dir.join("my")).unwrap();
         let rest = format!("{}-my-app-web-v2", slug(&dir));
         assert_eq!(probe(&rest), Some(target));
+        let mut capped = MAX_PROBE_STEPS;
+        assert_eq!(probe_in(&dir, "my-app-web-v2", 0, &mut capped), None);
         fs::remove_dir_all(dir).unwrap();
     }
 }

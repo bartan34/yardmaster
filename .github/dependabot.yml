@@ -35,3 +35,16 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
+    # The RustCrypto crates that decrypt Chromium safe-storage cookies (Claude Desktop,
+    # Cursor) move to the next generation together (digest 0.11, cipher 0.5): one bump
+    # alone does not compile, and the decrypt code has to be rewritten for them. That is
+    # done by hand as one change; patch releases of the current line still come through.
+    ignore:
+      - dependency-name: aes
+        versions: [">=0.9"]
+      - dependency-name: cbc
+        versions: [">=0.2"]
+      - dependency-name: pbkdf2
+        versions: [">=0.13"]
+      - dependency-name: sha1
+        versions: [">=0.11"]

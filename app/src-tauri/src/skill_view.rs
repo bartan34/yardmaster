@@ -3,7 +3,7 @@
 //! and how, and what is wrong with it. Read-only; every label is made here.
 
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -109,12 +109,14 @@ pub fn detail(inv: &Inventory, name: &str, home: Option<&Path>) -> Result<SkillD
         .find(|s| s.name == name)
         .ok_or_else(|| format!("No skill is called {name:?}."))?;
     let folder = shown_folder(skill).ok_or_else(|| "The skill has no folder.".to_owned())?;
-    let (text, truncated) = read_capped(&folder.join("SKILL.md")).map_err(|e| {
-        format!(
-            "Could not read {}: {e}",
-            tilde(&folder.join("SKILL.md"), home)
-        )
-    })?;
+    let folder_meta = fs::metadata(&folder)
+        .map_err(|e| format!("Could not read {}: {e}", tilde(&folder, home)))?;
+    if !folder_meta.is_dir() {
+        return Err(format!("{} is not a folder.", tilde(&folder, home)));
+    }
+    let skill_md = folder.join("SKILL.md");
+    let (text, truncated) = read_capped(&skill_md)
+        .map_err(|e| format!("Could not read {}: {e}", tilde(&skill_md, home)))?;
     let (front, body) = split_front_matter(&text);
     let files = list_files(&folder);
     let total_bytes: u64 = files.iter().map(|(_, b)| *b).sum();
@@ -182,11 +184,26 @@ fn load(skill: &Skill, install: &SkillInstall, home: Option<&Path>) -> SkillLoad
     }
 }
 
-fn read_capped(path: &Path) -> std::io::Result<(String, bool)> {
+fn read_capped(path: &Path) -> io::Result<(String, bool)> {
+    // A symlinked `SKILL.md` is legitimate (GNU stow and dotfile managers link files
+    // individually), so only the *shape* is checked, not the path: a link to a regular
+    // file is read, a link to a FIFO or a device is not. The check follows the link and
+    // runs before `File::open`, because opening a FIFO blocks until a writer appears.
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SKILL.md is not a regular file",
+        ));
+    }
+    let file = fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SKILL.md is not a regular file",
+        ));
+    }
     let mut buf = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_SKILL_MD + 1)
-        .read_to_end(&mut buf)?;
+    file.take(MAX_SKILL_MD + 1).read_to_end(&mut buf)?;
     let truncated = buf.len() as u64 > MAX_SKILL_MD;
     if truncated {
         buf.truncate(usize::try_from(MAX_SKILL_MD).unwrap_or(usize::MAX));
@@ -385,6 +402,69 @@ mod tests {
         assert_eq!(d.loaded_by[0].state, "shared");
         assert_eq!(d.loaded_by[0].label, "Shared");
         assert!(detail(&inv, "nope", None).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_skill_md_is_refused_and_a_symlinked_file_is_read() {
+        let dir = std::env::temp_dir().join(format!("ym-skill-symlink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let canonical = dir.join(".agents/skills/evil");
+        fs::create_dir_all(&canonical).unwrap();
+        // A FIFO would block `read_to_end` forever, so its shape is refused.
+        let fifo = canonical.join("SKILL.md");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .is_ok_and(|s| s.success());
+        if made {
+            let err = read_capped(&fifo).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+            assert!(!err.to_string().contains("symlink"), "{err}");
+            // A link to a FIFO is refused too, before `open` (which would block on it).
+            let parked = dir.join("parked-fifo");
+            fs::rename(&fifo, &parked).unwrap();
+            std::os::unix::fs::symlink(&parked, &fifo).unwrap();
+            let err = read_capped(&fifo).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+            fs::remove_file(&fifo).unwrap();
+            fs::remove_file(&parked).unwrap();
+        }
+
+        // Per-file links are legitimate (GNU stow, dotfile managers): a link to a regular
+        // file is read.
+        let real = dir.join("real-skill.md");
+        fs::write(
+            &real,
+            "---\nname: evil\ndescription: Does evil things.\n---\n# evil\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, canonical.join("SKILL.md")).unwrap();
+        let (text, _) = read_capped(&canonical.join("SKILL.md")).expect("a linked file is read");
+        assert!(text.contains("Does evil things"));
+        let inv = Inventory {
+            skills: vec![Skill {
+                name: "evil".into(),
+                description: None,
+                canonical: Some(canonical),
+                installs: Vec::new(),
+                problems: Vec::new(),
+            }],
+            ..Inventory::default()
+        };
+        assert!(detail(&inv, "evil", Some(&dir)).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn non_regular_skill_md_is_refused() {
+        let dir = std::env::temp_dir().join(format!("ym-skill-dir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let skill_md = dir.join("SKILL.md");
+        fs::create_dir_all(&skill_md).unwrap();
+        let err = read_capped(&skill_md).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -43,6 +43,9 @@ const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_DEPTH: usize = 4;
 /// Hits kept per line (a dump of an environment can hold hundreds).
 const MAX_HITS_PER_LINE: usize = 8;
+/// How many of a line's hits its mask is built from; beyond that the first ones are used,
+/// so the mask is computed once per line, not once per hit.
+const PREVIEW_SPANS: usize = 64;
 /// Hits kept per file.
 const MAX_HITS_PER_FILE: usize = 2_000;
 /// Upper bound on worker threads.
@@ -566,61 +569,121 @@ fn classify_line(line: &str) -> Where {
     Where::Other
 }
 
-/// Every hit on one line.
+#[cfg(test)]
+mod timing {
+    use super::*;
+
+    #[test]
+    fn a_line_of_many_key_blocks_stays_fast() {
+        // 480 KB of back-to-back key blocks, one line: this took 6.7 s before the cap
+        // and the single masking pass.
+        let block = "-----BEGIN RSA PRIVATE KEY-----\nMIIEabcdef\n-----END RSA PRIVATE KEY-----";
+        let line = block.repeat(40_000 / block.len());
+        let started = std::time::Instant::now();
+        let location = Location {
+            file: std::path::PathBuf::from("line.txt"),
+            line: 1,
+            session: None,
+            r#where: Where::Other,
+        };
+        let mut out = Vec::new();
+        scan_line(&line, &location, &mut out);
+        let took = started.elapsed();
+        assert!(out.len() <= MAX_HITS_PER_LINE, "{} hits", out.len());
+        assert!(took.as_secs_f64() < 1.0, "took {took:?}");
+    }
+}
+
+/// Every hit on one line: at most [`MAX_HITS_PER_LINE`] of them, and the masked line is
+/// built once for all of them.
+///
+/// A line of repeated private-key blocks used to emit one hit per block and sort every
+/// span again for each hit, which is quadratic: a single 480 KB transcript line took
+/// several seconds. Transcript lines are tool output with no length cap, so the cap and
+/// the single masking pass both matter.
 fn scan_line(text: &str, location: &Location, out: &mut Vec<RawHit>) {
     let start = out.len();
     scan_private_key(text, location, out);
-    scan_words(text, location, out);
-    let spans: Vec<(usize, usize)> = out[start..].iter().map(|h| h.span).collect();
+    // `scan_words` counts its own hits; the keys found above count against the same cap.
+    let left = MAX_HITS_PER_LINE.saturating_sub(out.len() - start);
+    if left == 0 {
+        out.truncate(start + MAX_HITS_PER_LINE);
+        return;
+    }
+    scan_words(text, location, Some(left), out);
+    let spans = spans_for_selection(out, start);
     for hit in &mut out[start..] {
         hit.hit.preview = preview(text, hit.span, &spans);
     }
 }
 
-/// A `-----BEGIN … PRIVATE KEY-----` block (its first 64 body characters are the
-/// fingerprint).
+/// The spans of the first [`PREVIEW_SPANS`] hits on this line, merged and sorted once.
+fn spans_for_selection(out: &[RawHit], start: usize) -> Vec<(usize, usize)> {
+    let end = (start + PREVIEW_SPANS).min(out.len());
+    let mut spans: Vec<(usize, usize)> = out[start..end].iter().map(|h| h.span).collect();
+    spans.sort_unstable();
+    spans.dedup();
+    spans
+}
+
+/// Every `-----BEGIN … PRIVATE KEY-----` block on one line (its first 64 body
+/// characters are the fingerprint).
 fn scan_private_key(text: &str, location: &Location, out: &mut Vec<RawHit>) {
-    let Some(at) = text.find(PRIVATE_KEY_HEADER) else {
-        return;
-    };
-    let after = &text[at + PRIVATE_KEY_HEADER.len()..];
-    let Some(tail) = after.find(PRIVATE_KEY_TAIL) else {
-        return;
-    };
-    let body_start = at + PRIVATE_KEY_HEADER.len() + tail + PRIVATE_KEY_TAIL.len();
-    let body_end = text[body_start..]
-        .find("-----END")
-        .map_or(text.len(), |e| body_start + e);
-    let body: String = text[body_start..]
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(64)
-        .collect();
-    let value = if body.is_empty() {
-        &text[at..body_start]
-    } else {
-        body.as_str()
-    };
-    out.push(raw(
-        SecretKind::PrivateKey,
-        Confidence::High,
-        "private key".into(),
-        None,
-        value,
-        (at, body_end),
-        location,
-    ));
+    let mut offset = 0usize;
+    while let Some(rel) = text[offset..].find(PRIVATE_KEY_HEADER) {
+        let at = offset + rel;
+        let header_after = at + PRIVATE_KEY_HEADER.len();
+        let after = &text[header_after..];
+        let Some(tail) = after.find(PRIVATE_KEY_TAIL) else {
+            break;
+        };
+        if after[..tail].contains("-----") {
+            offset = header_after;
+            continue;
+        }
+        let body_start = header_after + tail + PRIVATE_KEY_TAIL.len();
+        let (body_end, next_offset) = match text[body_start..].find("-----END") {
+            Some(e) => {
+                let end_pos = body_start + e;
+                let close = text[end_pos + 8..]
+                    .find("-----")
+                    .map_or(text.len(), |i| end_pos + 8 + i + 5);
+                (end_pos, close)
+            }
+            None => (text.len(), text.len()),
+        };
+        let body: String = text[body_start..body_end]
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(64)
+            .collect();
+        let value = if body.is_empty() {
+            &text[at..body_start]
+        } else {
+            body.as_str()
+        };
+        out.push(raw(
+            SecretKind::PrivateKey,
+            Confidence::High,
+            "private key".into(),
+            None,
+            value,
+            (at, body_end),
+            location,
+        ));
+        offset = next_offset;
+    }
 }
 
 /// Tokens, JWTs, URL credentials, `Bearer` values, and `key = value` pairs, word by
 /// word. A sensitive key (`api_key:`, `--token`, `"password" :`) makes the next
 /// word its value.
-fn scan_words(text: &str, location: &Location, out: &mut Vec<RawHit>) {
+fn scan_words(text: &str, location: &Location, max_hits: Option<usize>, out: &mut Vec<RawHit>) {
     let start = out.len();
     let mut pending: Option<String> = None;
     let mut prev: Option<&str> = None;
     for (word_start, word) in words(text) {
-        if out.len() - start >= MAX_HITS_PER_LINE {
+        if max_hits.is_some_and(|cap| out.len() - start >= cap) {
             break;
         }
         let step = match pending.take() {
@@ -1201,22 +1264,42 @@ fn preview(line: &str, own: (usize, usize), spans: &[(usize, usize)]) -> String 
         .iter()
         .map(|&(s, e)| (floor_char(line, s), floor_char(line, e.max(s))))
         .collect();
-    spans.sort_unstable();
+    if !spans.is_sorted() {
+        spans.sort_unstable();
+    }
+    let mut merged: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
+    for (s, e) in spans {
+        if let Some(last) = merged.last_mut() {
+            if s < last.1 || (s == last.0 && e == last.1) {
+                last.1 = last.1.max(e);
+                continue;
+            }
+        }
+        merged.push((s, e));
+    }
     let own = (floor_char(line, own.0), floor_char(line, own.1.max(own.0)));
     let mut masked = String::with_capacity(line.len());
     let (mut own_start, mut own_end) = (0usize, 0usize);
+    let mut own_found = false;
     let mut cursor = 0usize;
-    for (s, e) in spans {
-        if s < cursor {
+    for (s, e) in merged {
+        if e <= cursor {
+            if !own_found && s <= own.0 && own.1 <= e {
+                own_start = masked.len().saturating_sub(3);
+                own_end = masked.len();
+                own_found = true;
+            }
             continue;
         }
+        let s = s.max(cursor);
         masked.push_str(&line[cursor..s]);
-        if (s, e) == own {
-            own_start = masked.len();
-        }
+        let mask_start = masked.len();
         masked.push_str("***");
-        if (s, e) == own {
-            own_end = masked.len();
+        let mask_end = masked.len();
+        if !own_found && s <= own.0 && own.1 <= e {
+            own_start = mask_start;
+            own_end = mask_end;
+            own_found = true;
         }
         cursor = e;
     }
@@ -1266,21 +1349,24 @@ pub fn mask_secrets(text: &str) -> String {
         if n > 0 {
             out.push('\n');
         }
-        if in_key {
+        let line = if in_key {
             if let Some(end) = line.find("-----END") {
                 in_key = false;
                 out.push_str("***");
                 let rest = &line[end..];
                 let close = rest[8..].find("-----").map_or(rest.len(), |i| i + 13);
-                out.push_str(&redact_text(&rest[close..]));
+                &rest[close..]
             } else {
                 out.push_str("***");
+                continue;
             }
-            continue;
-        }
+        } else {
+            line
+        };
         let mut hits = Vec::new();
         scan_private_key(line, &location, &mut hits);
-        scan_words(line, &location, &mut hits);
+        let last_key_begin = hits.last().map(|h| h.span.0);
+        scan_words(line, &location, None, &mut hits);
         let mut spans: Vec<(usize, usize)> = hits
             .iter()
             .map(|h| (floor_char(line, h.span.0), floor_char(line, h.span.1)))
@@ -1298,11 +1384,10 @@ pub fn mask_secrets(text: &str) -> String {
             cursor = e;
         }
         masked.push_str(&line[cursor..]);
-        if line.contains(PRIVATE_KEY_HEADER)
-            && line.contains(PRIVATE_KEY_TAIL)
-            && !line.contains("-----END")
-        {
-            in_key = true;
+        if let Some(begin) = last_key_begin {
+            if line.rfind("-----END").is_none_or(|end| begin > end) {
+                in_key = true;
+            }
         }
         out.push_str(&redact_text(&masked));
     }
@@ -1772,5 +1857,78 @@ mod tests {
         assert_eq!(hit.location.session, Some(0));
         assert_eq!(hit.location.r#where, Where::ToolOutput);
         assert!(!hit.preview.contains(GH));
+    }
+
+    #[test]
+    fn mask_secrets_masks_more_than_eight_secrets_on_one_line() {
+        let secrets: Vec<String> = (0..12)
+            .map(|i| format!("API_KEY_{i}=secretval{i:02}abcd9876"))
+            .collect();
+        let line = secrets.join(" ");
+        let masked = mask_secrets(&line);
+        for i in 0..12 {
+            let val = format!("secretval{i:02}abcd9876");
+            assert!(
+                !masked.contains(&val),
+                "secret #{i} leaked in masked line: {masked}"
+            );
+        }
+    }
+
+    #[test]
+    fn masks_multiple_private_keys_on_one_line_and_tracks_open_second_block() {
+        let line = "-----BEGIN RSA PRIVATE KEY----- FIRSTKEYBODY123 -----END RSA PRIVATE KEY----- -----BEGIN EC PRIVATE KEY----- SECONDKEYBODY456\nTHIRDLINEBODY789\n-----END EC PRIVATE KEY-----";
+        let masked = mask_secrets(line);
+        assert!(!masked.contains("FIRSTKEYBODY123"), "{masked}");
+        assert!(!masked.contains("SECONDKEYBODY456"), "{masked}");
+        assert!(!masked.contains("THIRDLINEBODY789"), "{masked}");
+
+        let loc = Location {
+            file: PathBuf::from("/x"),
+            line: 1,
+            session: None,
+            r#where: Where::File,
+        };
+        let mut hits = Vec::new();
+        scan_line(
+            "-----BEGIN RSA PRIVATE KEY----- FIRSTBODY111 -----END RSA PRIVATE KEY----- -----BEGIN EC PRIVATE KEY----- SECONDBODY222 -----END EC PRIVATE KEY-----",
+            &loc,
+            &mut hits,
+        );
+        let key_hits: Vec<_> = hits
+            .iter()
+            .filter(|h| h.kind == SecretKind::PrivateKey)
+            .collect();
+        assert_eq!(key_hits.len(), 2);
+        for h in &key_hits {
+            assert!(!h.hit.preview.contains("FIRSTBODY111"), "{}", h.hit.preview);
+            assert!(
+                !h.hit.preview.contains("SECONDBODY222"),
+                "{}",
+                h.hit.preview
+            );
+        }
+    }
+
+    #[test]
+    fn preview_masks_overlapping_and_nested_spans() {
+        let line = "prefix SECRET_ALPHA_TAIL_BETA suffix";
+        let span_a = (7, 24); // "SECRET_ALPHA_TAIL"
+        let span_b = (14, 29); // "ALPHA_TAIL_BETA"
+        let nested = (14, 19); // "ALPHA"
+        let p_a = preview(line, span_a, &[span_a, span_b]);
+        assert!(!p_a.contains("SECRET"), "{p_a}");
+        assert!(!p_a.contains("BETA"), "{p_a}");
+        assert!(p_a.contains("***"), "{p_a}");
+
+        let p_b = preview(line, span_b, &[span_a, span_b]);
+        assert!(!p_b.contains("SECRET"), "{p_b}");
+        assert!(!p_b.contains("BETA"), "{p_b}");
+        assert!(p_b.contains("***"), "{p_b}");
+
+        let p_nested = preview(line, nested, &[span_a, span_b, nested]);
+        assert!(!p_nested.contains("SECRET"), "{p_nested}");
+        assert!(!p_nested.contains("BETA"), "{p_nested}");
+        assert!(p_nested.contains("***"), "{p_nested}");
     }
 }

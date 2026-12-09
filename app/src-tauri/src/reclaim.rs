@@ -5,22 +5,20 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use yardmaster_agents::prune::{PruneItem, Refused, RestoreReport};
 use yardmaster_agents::{kinds_label, Batch, ItemKind, PrunePlan, PruneReport, Scope, Selection};
 use yardmaster_core::Agent;
 
-use crate::sessions::{project_label, size_label, tilde};
+use crate::sessions::{agent_slug, project_label, size_label, tilde};
 use crate::view::human_age;
 
 /// Items listed in a preview; the rest are counted.
 const PREVIEW_ITEMS: usize = 50;
 
 /// The last preview, kept until it is run or replaced. Managed Tauri state.
-#[derive(Default)]
-pub struct PendingPlan(pub Mutex<Option<(u64, PrunePlan)>>);
+pub type PendingPlan = crate::util::PendingSlot<PrunePlan>;
 
 /// Which group the view looks at.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -426,13 +424,6 @@ fn batch_row(batch: &Batch, now_s: u64) -> BatchRow {
         size: size_label(batch.bytes),
         bytes: batch.bytes,
     }
-}
-
-fn agent_slug(agent: &Agent) -> String {
-    serde_json::to_value(agent)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| agent.label())
 }
 
 fn kind_slug(kind: ItemKind) -> String {
