@@ -22,7 +22,7 @@ use yardmaster_agents::hygiene::{Confidence, ScanLog, SecretGroup, SecretReport}
 use yardmaster_agents::usage::{ms_rfc3339, window_label};
 use yardmaster_agents::write::{plan_drift_fix, DiffLine, DiffTag, PlanKind, RuleChange};
 use yardmaster_agents::{AgentLimits, LeftoverReason, LiveScan, SearchResult, Session};
-use yardmaster_core::redact::strip_control;
+use yardmaster_core::redact::{control_to_space, strip_control};
 use yardmaster_core::Agent;
 
 use crate::{LimitsOutput, WindowOutput};
@@ -55,6 +55,8 @@ pub const HISTORY_DEFAULT_LIMIT: usize = 10;
 pub const HISTORY_MAX_LIMIT: usize = 30;
 /// Shortest query `search_history` accepts, in characters.
 pub const HISTORY_MIN_QUERY: usize = 2;
+/// Longest query `search_history` accepts, in characters.
+pub const HISTORY_MAX_QUERY: usize = 512;
 /// Most snippets per session in `search_history`.
 pub const HISTORY_SNIPPETS: usize = 3;
 /// Characters of one history snippet.
@@ -64,7 +66,9 @@ const TITLE_CHARS: usize = 120;
 
 /// Mask credentials (the hygiene scanner's shapes), drop control characters, and cut to `max` characters.
 fn clean(text: &str, max: usize) -> String {
-    let text = strip_control(&mask_secrets(text));
+    // Control characters become spaces *before* masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    let text = strip_control(&mask_secrets(&control_to_space(text)));
     let text = text.trim();
     if text.chars().count() <= max {
         return text.to_owned();
@@ -168,7 +172,8 @@ pub struct SecretsOutput {
     /// none is on record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_scan: Option<LastScan>,
-    /// With `since_last`: how many of `credentials` are new to that record.
+    /// With `since_last`: how many credentials (across the full report, before
+    /// truncation) are new to that record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_total: Option<usize>,
     /// What to do next.
@@ -346,16 +351,17 @@ pub fn secrets_output(
 }
 
 /// Add the `since_last` comparison with the app's scan record `log` to `out`: each
-/// credential's `is_new`, `new_total`, `last_scan`, and a sentence in `advice`. Never
-/// writes the record.
-pub fn add_since_last(out: &mut SecretsOutput, log: &ScanLog) {
+/// credential's `is_new`, `new_total` (computed over the full `report.groups` before
+/// truncation), `last_scan`, and a sentence in `advice`. Never writes the record.
+pub fn add_since_last(out: &mut SecretsOutput, report: &SecretReport, log: &ScanLog) {
     for c in &mut out.credentials {
         c.is_new = Some(log.is_new_to_record(&c.fingerprint));
     }
     out.new_total = Some(
-        out.credentials
+        report
+            .groups
             .iter()
-            .filter(|c| c.is_new == Some(true))
+            .filter(|g| log.is_new_to_record(&g.fingerprint))
             .count(),
     );
     let Some(run) = log.latest() else {
@@ -1124,14 +1130,19 @@ fn leftover_findings(
     counts: &mut DoctorCounts,
     out: &mut Vec<DoctorFinding>,
 ) {
+    let canonical_project = project.map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()));
     let left: Vec<_> = live
         .leftovers
         .iter()
         .filter(|l| l.reason == LeftoverReason::SessionEnded)
-        .filter(|l| match (project, &l.cwd) {
-            (Some(p), Some(cwd)) => cwd.starts_with(p),
-            (Some(_), None) => false,
-            (None, _) => true,
+        .filter(|l| match (project, canonical_project.as_deref(), &l.cwd) {
+            (Some(raw), Some(canon), Some(cwd)) => {
+                cwd.starts_with(raw)
+                    || cwd.starts_with(canon)
+                    || cwd.canonicalize().is_ok_and(|c| c.starts_with(canon))
+            }
+            (None, _, _) => true,
+            _ => false,
         })
         .collect();
     counts.leftover_trees = left.len();
@@ -1643,7 +1654,7 @@ mod tests {
             ..SecretReport::default()
         };
         let mut out = secrets_output("config", None, &report);
-        add_since_last(&mut out, &log);
+        add_since_last(&mut out, &report, &log);
         let marks: Vec<_> = out.credentials.iter().map(|c| c.is_new).collect();
         assert_eq!(marks, [Some(false), Some(true)]);
         assert_eq!(out.new_total, Some(1));
@@ -1676,7 +1687,7 @@ mod tests {
             ..SecretReport::default()
         };
         let mut out = secrets_output("config", None, &report);
-        add_since_last(&mut out, &ScanLog::default());
+        add_since_last(&mut out, &report, &ScanLog::default());
         assert_eq!(out.credentials[0].is_new, Some(false));
         assert_eq!(out.new_total, Some(0));
         assert!(out.last_scan.is_none());
@@ -1701,6 +1712,41 @@ mod tests {
         assert_eq!(out.credentials.len(), SECRETS_MAX_CREDENTIALS);
         assert!(out.truncated);
         assert_eq!(out.credentials_total, 60);
+    }
+
+    #[test]
+    fn since_last_counts_new_credentials_before_truncation() {
+        use yardmaster_agents::hygiene::{scans, ScanRun};
+        let dir = temp_project("since-trunc");
+        let old = recorded("fp-00", Confidence::High);
+        scans::record(
+            &dir,
+            ScanRun {
+                at_ms: NOW,
+                scheduled: false,
+                files_scanned: 1,
+                high: 1,
+                medium: 0,
+                groups: vec![old],
+                ..ScanRun::default()
+            },
+        )
+        .expect("record");
+        let log = ScanLog::load(&dir);
+
+        let report = SecretReport {
+            groups: (0..60)
+                .map(|i| fingerprinted(&format!("fp-{i:02}")))
+                .collect(),
+            ..SecretReport::default()
+        };
+        let mut out = secrets_output("config", None, &report);
+        add_since_last(&mut out, &report, &log);
+        assert!(out.truncated);
+        assert_eq!(out.credentials.len(), SECRETS_MAX_CREDENTIALS);
+        // fp-00 is known; fp-01..fp-59 (59 total) are new, including 10 past the 50-item cap.
+        assert_eq!(out.new_total, Some(59));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn session(id: &str) -> Session {
@@ -2051,6 +2097,31 @@ mod tests {
             NOW,
         );
         assert_eq!(scoped.counts.leftover_trees, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn leftover_findings_matches_symlinked_project_paths() {
+        let base = temp_project("leftover-link");
+        let real_dir = base.join("real");
+        let link_dir = base.join("link");
+        std::fs::create_dir_all(&real_dir).expect("mkdir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).expect("symlink");
+        let canonical_real = real_dir.canonicalize().expect("canon");
+        let live = LiveScan {
+            leftovers: vec![leftover(&canonical_real.display().to_string())],
+            ..LiveScan::default()
+        };
+        let out = doctor_output(
+            &Inventory::default(),
+            &SecretReport::default(),
+            &live,
+            &[],
+            Some(&link_dir),
+            NOW,
+        );
+        assert_eq!(out.counts.leftover_trees, 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

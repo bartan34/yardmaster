@@ -13,7 +13,7 @@ use yardmaster_agents::hygiene::{
 use yardmaster_agents::usage::local_format;
 
 use super::ui::{self, Tone};
-use super::{config::tilde, plural, reclaim::resolve_ids, truncate, AgentFilter};
+use super::{config::tilde, plural, reclaim::resolve_ids, truncate, CliAgent};
 
 mod since_last;
 use since_last::SinceLast;
@@ -44,7 +44,7 @@ impl Scope {
 
 pub(crate) fn secrets(
     json: bool,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     what: Scope,
     limit: usize,
     all: bool,
@@ -113,7 +113,7 @@ pub(crate) enum HygieneAction {
         days: u32,
         /// Only this agent's sessions
         #[arg(long, value_enum)]
-        agent: Option<AgentFilter>,
+        agent: Option<CliAgent>,
         /// Show at most this many rows (0 shows all)
         #[arg(long, default_value_t = 50)]
         limit: usize,
@@ -123,7 +123,7 @@ pub(crate) enum HygieneAction {
 pub(crate) fn risks(
     json: bool,
     days: u32,
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     limit: usize,
 ) -> anyhow::Result<()> {
     let mut scan = yardmaster_agents::scan_all();
@@ -388,13 +388,64 @@ fn confidence_label(c: Confidence) -> &'static str {
     }
 }
 
+fn mask_clean(text: &str) -> String {
+    // Control characters become spaces before masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    let spaced = yardmaster_core::redact::control_to_space(text);
+    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&spaced))
+}
+
+fn mask_clean_segments(text: &str) -> String {
+    let masked = mask_clean(text);
+    masked
+        .split('/')
+        .map(mask_clean)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn sanitize_audit(audit: &mut Audit, risky_only: bool) {
+    for action in &mut audit.actions {
+        if let Some(detail) = &mut action.detail {
+            // Per path segment as well as whole, so a credential inside a written file
+            // name is masked in `target` like it is in `files_written`.
+            *detail = mask_clean_segments(detail);
+        }
+    }
+    for cmd in &mut audit.commands {
+        cmd.text = mask_clean(&cmd.text);
+    }
+    for url in &mut audit.urls {
+        *url = mask_clean_segments(url);
+    }
+    for path in &mut audit.files_written {
+        *path = mask_clean_segments(path);
+    }
+    for path in &mut audit.files_read {
+        *path = mask_clean_segments(path);
+    }
+    if risky_only {
+        audit.actions.retain(|a| !a.risks.is_empty());
+        // `Audit::risky` names positions in `actions`; after the retain those positions
+        // have moved, so renumber to keep the field meaning what `audit.rs` documents.
+        for (at, action) in audit.actions.iter_mut().enumerate() {
+            action.index = at;
+        }
+        audit.commands.clear();
+        audit.files_written.clear();
+        audit.files_read.clear();
+        audit.urls.clear();
+    }
+}
+
 pub(crate) fn audit(json: bool, session: &str, risky_only: bool) -> anyhow::Result<()> {
     let scan = yardmaster_agents::scan_all();
     let ids = resolve_ids(&scan.sessions, &[session.to_owned()])?;
     let Some(found) = scan.sessions.iter().find(|s| Some(&s.id) == ids.first()) else {
         bail!("no stored session matches '{session}'");
     };
-    let audit = audit_session(found)?;
+    let mut audit = audit_session(found)?;
+    sanitize_audit(&mut audit, risky_only);
     if json {
         println!("{}", serde_json::to_string_pretty(&audit)?);
         return Ok(());
@@ -407,7 +458,10 @@ pub(crate) fn audit(json: bool, session: &str, risky_only: bool) -> anyhow::Resu
         header.push(tilde(cwd, home));
     }
     if let Some(text) = found.title.as_ref().or(found.first_prompt.as_ref()) {
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = mask_clean(text)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         if !text.is_empty() {
             header.push(format!("\"{}\"", truncate(&text, 60)));
         }
@@ -519,12 +573,98 @@ fn clock(at: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::clock;
+    use yardmaster_agents::hygiene::{Action, ActionKind, Audit, Counted, Counts, Risk};
+
+    use super::{clock, sanitize_audit};
 
     #[test]
     fn clock_reads_rfc3339() {
         assert_eq!(clock("2026-10-10T14:05:09Z").as_deref(), Some("14:05"));
         assert_eq!(clock("nonsense"), None);
         assert_eq!(clock("2026-10-10T1"), None);
+    }
+
+    #[test]
+    fn a_token_on_its_own_line_is_still_masked() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let mut audit = Audit {
+            actions: vec![Action {
+                index: 0,
+                at: None,
+                kind: ActionKind::Command,
+                tool: "Bash".into(),
+                detail: Some(format!("line one.\n{token}")),
+                risks: vec![Risk::Network],
+            }],
+            commands: Vec::new(),
+            files_written: Vec::new(),
+            files_read: Vec::new(),
+            urls: Vec::new(),
+            counts: Counts::default(),
+            turns: 0,
+            risky: Vec::new(),
+        };
+        sanitize_audit(&mut audit, false);
+        let detail = audit.actions[0].detail.as_deref().unwrap_or_default();
+        assert!(!detail.contains(token), "{detail}");
+        assert!(!detail.contains("ghp_"), "{detail}");
+    }
+
+    #[test]
+    fn sanitize_audit_masks_secrets_and_honors_risky_only() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let mut audit = Audit {
+            actions: vec![
+                Action {
+                    index: 0,
+                    at: None,
+                    kind: ActionKind::Command,
+                    tool: "Bash".into(),
+                    detail: Some(format!("curl -H 'Authorization: Bearer {token}'\u{1b}[31m")),
+                    risks: vec![Risk::Network],
+                },
+                Action {
+                    index: 1,
+                    at: None,
+                    kind: ActionKind::Read,
+                    tool: "Read".into(),
+                    detail: Some("/tmp/readme.md".into()),
+                    risks: Vec::new(),
+                },
+            ],
+            commands: vec![Counted {
+                text: format!("export GITHUB_TOKEN={token}\u{1b}[0m"),
+                count: 1,
+            }],
+            urls: vec![format!("https://api.example.com/?token={token}")],
+            files_written: vec![format!("/tmp/{token}")],
+            files_read: vec!["/tmp/readme.md".into()],
+            risky: vec![0],
+            counts: Counts {
+                commands: 1,
+                reads: 1,
+                risky: 1,
+                ..Counts::default()
+            },
+            turns: 2,
+        };
+
+        let mut all = audit.clone();
+        sanitize_audit(&mut all, false);
+        assert_eq!(all.actions.len(), 2);
+        let detail = all.actions[0].detail.as_deref().unwrap();
+        assert!(!detail.contains(token) && !detail.contains('\u{1b}'));
+        assert!(!all.commands[0].text.contains(token) && !all.commands[0].text.contains('\u{1b}'));
+        assert!(!all.urls[0].contains(token));
+        assert!(!all.files_written[0].contains(token));
+
+        sanitize_audit(&mut audit, true);
+        assert_eq!(audit.actions.len(), 1);
+        assert_eq!(audit.actions[0].index, 0);
+        assert!(audit.commands.is_empty());
+        assert!(audit.urls.is_empty());
+        assert!(audit.files_written.is_empty());
+        assert!(audit.files_read.is_empty());
+        assert_eq!(audit.counts.risky, 1);
     }
 }

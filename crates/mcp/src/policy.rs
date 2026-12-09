@@ -72,7 +72,13 @@ pub fn check(
     if let Some(matched) = kill::protected_match(target, extra_protected) {
         return Some(Refusal::Protected { matched });
     }
-    let Some(owner) = target.agent.as_ref() else {
+    // Only a real agent attribution counts as an owner: an editor terminal or a launcher
+    // that merely looks like one must not unlock a non-dev process.
+    let agent_owner = target
+        .agent
+        .as_ref()
+        .filter(|o| o.confidence == Confidence::Agent);
+    let Some(owner) = agent_owner else {
         if target.classification.category == Category::Dev {
             return None;
         }
@@ -80,7 +86,10 @@ pub fn check(
             process: target.process_name.clone(),
         });
     };
-    if owner.confidence != Confidence::Agent || owner.session_alive != Some(true) {
+    // An ended session stays stoppable, which is the point of leftovers. Liveness is
+    // `Some(false)` for a session known to be over; `None` (no pid, so every env-only
+    // attribution once the agent is gone) keeps main's behaviour: not known to be dead.
+    if owner.session_alive == Some(false) {
         return None;
     }
     if me.is_some_and(|me| owner.same_session(me)) {
@@ -211,5 +220,36 @@ mod tests {
         let mut me = o;
         me.session_pid = None;
         assert_eq!(check(&e, Some(&me), &[]), None);
+    }
+
+    #[test]
+    fn editor_terminal_non_dev_process_is_refused() {
+        let mut app = entry("Spotify");
+        app.classification.category = Category::Other;
+        let mut o = owner(7, true);
+        o.confidence = Confidence::EditorTerminal;
+        app.agent = Some(o);
+        assert!(matches!(
+            check(&app, None, &[]),
+            Some(Refusal::NotDevServer { .. })
+        ));
+    }
+
+    #[test]
+    fn unknown_session_liveness_fails_closed_for_other_callers() {
+        let mut e = entry("node");
+        let mut detached = owner(7, true);
+        detached.session_alive = None;
+        e.agent = Some(detached.clone());
+
+        assert!(matches!(
+            check(&e, Some(&owner(8, true)), &[]),
+            Some(Refusal::OtherAgentSession { .. })
+        ));
+        assert!(matches!(
+            check(&e, None, &[]),
+            Some(Refusal::OtherAgentSession { .. })
+        ));
+        assert_eq!(check(&e, Some(&detached), &[]), None);
     }
 }

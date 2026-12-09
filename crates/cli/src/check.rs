@@ -14,8 +14,8 @@ use yardmaster_core::redact::strip_control;
 use yardmaster_core::Agent;
 
 use super::config::tilde;
-use super::write::{grid, hints, roots, WriteAgent};
-use super::{plural, ui};
+use super::write::{grid, hints, roots};
+use super::{plural, ui, CliAgent};
 
 /// Tool names listed under the table for one server.
 const MAX_LISTED_TOOLS: usize = 12;
@@ -24,7 +24,7 @@ pub(crate) fn run(
     json: bool,
     name: Option<&str>,
     all: bool,
-    agent: Option<WriteAgent>,
+    agent: Option<CliAgent>,
 ) -> anyhow::Result<()> {
     let roots = roots()?;
     let scan = yardmaster_agents::scan_all();
@@ -33,7 +33,7 @@ pub(crate) fn run(
         std::env::current_dir().ok(),
     );
     let inv = inventory(&roots, &hints);
-    let picked = select(&inv.mcp, name, all, agent.map(WriteAgent::agent))?;
+    let picked = select(&inv.mcp, name, all, agent.map(CliAgent::agent))?;
     if !json {
         eprintln!(
             "Starting {} to check {} (each stops within {} s)…",

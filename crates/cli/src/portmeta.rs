@@ -21,6 +21,14 @@ pub(crate) fn protocol(udp: bool) -> Protocol {
     }
 }
 
+/// Reject port 0: it is not a valid listening port.
+fn validate_port(port: u16) -> anyhow::Result<()> {
+    if port == 0 {
+        bail!("port must be between 1 and 65535");
+    }
+    Ok(())
+}
+
 /// Set (`Some(text)`) or clear (`None`) a port's label. Returns the message to print and
 /// whether the config changed.
 pub(crate) fn label_in(
@@ -29,6 +37,7 @@ pub(crate) fn label_in(
     port: u16,
     text: Option<&str>,
 ) -> anyhow::Result<(String, bool)> {
+    validate_port(port)?;
     let key = yardmaster_core::config::port_key(protocol, port);
     let clean = text.map(|t| strip_control(t).trim().to_owned());
     if clean.as_deref() == Some("") {
@@ -52,7 +61,8 @@ pub(crate) fn flag_in(
     port: u16,
     flag: Flag,
     on: bool,
-) -> (String, bool) {
+) -> anyhow::Result<(String, bool)> {
+    validate_port(port)?;
     let key = yardmaster_core::config::port_key(protocol, port);
     let now = match flag {
         Flag::Pin => config.is_pinned(protocol, port),
@@ -65,13 +75,13 @@ pub(crate) fn flag_in(
         (Flag::Hide, false) => "not hidden",
     };
     if now == on {
-        return (format!("{key} is already {word}"), false);
+        return Ok((format!("{key} is already {word}"), false));
     }
     match flag {
         Flag::Pin => config.toggle_pin(protocol, port),
         Flag::Hide => config.toggle_hidden(protocol, port),
     };
-    (format!("{key} is now {word}"), true)
+    Ok((format!("{key} is now {word}"), true))
 }
 
 fn finish(json: bool, config: &Config, message: &str, changed: bool) -> anyhow::Result<()> {
@@ -107,7 +117,7 @@ pub(crate) fn label(
 
 pub(crate) fn flag(json: bool, port: u16, udp: bool, flag: Flag, on: bool) -> anyhow::Result<()> {
     let mut config = Config::load()?;
-    let (message, changed) = flag_in(&mut config, protocol(udp), port, flag, on);
+    let (message, changed) = flag_in(&mut config, protocol(udp), port, flag, on)?;
     finish(json, &config, &message, changed)
 }
 
@@ -135,16 +145,45 @@ mod tests {
     #[test]
     fn pin_and_hide_go_to_the_state_asked_for() {
         let mut c = Config::default();
-        assert!(flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, true).1);
+        assert!(
+            flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, true)
+                .unwrap()
+                .1
+        );
         assert!(c.is_pinned(Protocol::Tcp, 8080));
-        assert!(!flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, true).1);
+        assert!(
+            !flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, true)
+                .unwrap()
+                .1
+        );
         assert!(c.is_pinned(Protocol::Tcp, 8080));
-        assert!(flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, false).1);
+        assert!(
+            flag_in(&mut c, Protocol::Tcp, 8080, Flag::Pin, false)
+                .unwrap()
+                .1
+        );
         assert!(!c.is_pinned(Protocol::Tcp, 8080));
-        assert!(!flag_in(&mut c, Protocol::Tcp, 8080, Flag::Hide, false).1);
-        assert!(flag_in(&mut c, Protocol::Udp, 5353, Flag::Hide, true).1);
+        assert!(
+            !flag_in(&mut c, Protocol::Tcp, 8080, Flag::Hide, false)
+                .unwrap()
+                .1
+        );
+        assert!(
+            flag_in(&mut c, Protocol::Udp, 5353, Flag::Hide, true)
+                .unwrap()
+                .1
+        );
         assert!(c.is_hidden(Protocol::Udp, 5353));
         assert!(!c.is_hidden(Protocol::Tcp, 5353));
         assert!(c.hidden.contains("udp:5353"));
+    }
+
+    #[test]
+    fn port_zero_is_rejected_for_label_pin_and_hide() {
+        let mut c = Config::default();
+        assert!(label_in(&mut c, Protocol::Tcp, 0, Some("web")).is_err());
+        assert!(label_in(&mut c, Protocol::Tcp, 0, None).is_err());
+        assert!(flag_in(&mut c, Protocol::Tcp, 0, Flag::Pin, true).is_err());
+        assert!(flag_in(&mut c, Protocol::Tcp, 0, Flag::Hide, true).is_err());
     }
 }

@@ -7,27 +7,58 @@ use std::time::Instant;
 
 use anyhow::{bail, Context};
 use yardmaster_agents::export::ExportOptions;
+use yardmaster_agents::hygiene::mask_secrets;
 use yardmaster_agents::transcript::{self, Entry};
 use yardmaster_agents::{search as search_sessions, SearchOptions, Session, Snippet, Speaker};
-use yardmaster_core::redact::{redact_text, strip_control};
+use yardmaster_core::redact::{control_to_space, redact_text, strip_control};
 
-use super::{human_bytes, human_uptime, plural, reclaim::resolve_ids, truncate, ui, AgentFilter};
+use super::{human_bytes, human_uptime, plural, reclaim::resolve_ids, truncate, ui, CliAgent};
 
-/// Snippet text is masked like an export: a search result is easy to screen-share.
+fn clean_secret(text: &str) -> String {
+    // Control characters become spaces before masking: deleting them glues a token on
+    // its own line to the previous word, and the detector no longer sees it.
+    strip_control(&mask_secrets(&control_to_space(text)))
+}
+
+/// Snippet text is masked as one combined string so a search query that lands inside a
+/// credential (e.g. `"sk-ant"`, `"ghp_"`) cannot split it across `before`/`matched`/`after`
+/// and slip past the detector.
 fn redact_snippet(s: &Snippet) -> Snippet {
-    Snippet {
-        speaker: s.speaker,
-        at: s.at.clone(),
-        before: redact_text(&s.before),
-        matched: redact_text(&s.matched),
-        after: redact_text(&s.after),
+    let full = format!("{}{}{}", s.before, s.matched, s.after);
+    let masked_full = clean_secret(&full);
+    let before = clean_secret(&s.before);
+    let matched = clean_secret(&s.matched);
+    let after = clean_secret(&s.after);
+    // The split parts keep the match highlighted, so they are preferred. They are only
+    // used when they keep everything the joined string masked: when masking them apart
+    // differs from masking the join, a token spans a boundary (`"see line one.\nghp_…"`),
+    // and the joined string is the less leaky of the two.
+    let split = format!("{before}{matched}{after}");
+    let split_masks = split.matches("***").count();
+    let joined_masks = masked_full.matches("***").count();
+    if split == masked_full || split_masks >= joined_masks {
+        Snippet {
+            speaker: s.speaker,
+            at: s.at.clone(),
+            before,
+            matched,
+            after,
+        }
+    } else {
+        Snippet {
+            speaker: s.speaker,
+            at: s.at.clone(),
+            before: masked_full,
+            matched: String::new(),
+            after: String::new(),
+        }
     }
 }
 
 pub(crate) fn search(
     json: bool,
     query: &[String],
-    agent: Option<AgentFilter>,
+    agent: Option<CliAgent>,
     limit: usize,
 ) -> anyhow::Result<()> {
     let query = query.join(" ");
@@ -52,8 +83,8 @@ pub(crate) fn search(
                 serde_json::json!({
                     "agent": s.agent,
                     "id": s.id,
-                    "title": s.title,
-                    "first_prompt": s.first_prompt,
+                    "title": s.title.as_deref().map(clean_secret),
+                    "first_prompt": s.first_prompt.as_deref().map(clean_secret),
                     "cwd": s.cwd,
                     "modified_ms": s.modified_ms,
                     "matches": h.matches,
@@ -128,10 +159,14 @@ fn heading(s: &Session, matches: u32) -> String {
     let title = s
         .title
         .as_deref()
-        .map(str::to_owned)
-        .or_else(|| s.first_prompt.as_deref().map(|p| format!("\"{p}\"")))
+        .map(clean_secret)
+        .or_else(|| {
+            s.first_prompt
+                .as_deref()
+                .map(|p| format!("\"{}\"", clean_secret(p)))
+        })
         .unwrap_or_else(|| "Untitled".to_owned());
-    parts.push(truncate(&strip_control(&title), 60));
+    parts.push(truncate(&title, 60));
     if let Some(ms) = s.modified_ms {
         parts.push(format!("{} ago", human_uptime(ms / 1000)));
     }
@@ -146,7 +181,9 @@ fn snippet_line(s: &Session, snippet: &Snippet, bold: bool) -> String {
         Speaker::Assistant => s.agent.label(),
     };
     let matched = strip_control(&snippet.matched);
-    let matched = if bold {
+    let matched = if matched.is_empty() {
+        String::new()
+    } else if bold {
         ui::paint(ui::Tone::Bold, &matched)
     } else {
         format!("[{matched}]")
@@ -156,6 +193,31 @@ fn snippet_line(s: &Session, snippet: &Snippet, bold: bool) -> String {
         strip_control(&snippet.before),
         strip_control(&snippet.after)
     )
+}
+
+fn export_json_value(
+    session: &Session,
+    mut entries: Vec<Entry>,
+    redact: bool,
+) -> serde_json::Value {
+    let mut session = session.clone();
+    if redact {
+        session.title = session.title.as_deref().map(clean_secret);
+        session.first_prompt = session.first_prompt.as_deref().map(clean_secret);
+        for entry in &mut entries {
+            match entry {
+                Entry::Message { text, .. } => *text = mask_secrets(&redact_text(text)),
+                Entry::Tool { detail, .. } => {
+                    *detail = detail.as_deref().map(|d| mask_secrets(&redact_text(d)));
+                }
+            }
+        }
+    }
+    serde_json::json!({
+        "session": session,
+        "redacted": redact,
+        "entries": entries,
+    })
 }
 
 pub(crate) fn export(
@@ -171,22 +233,9 @@ pub(crate) fn export(
     };
     let options = ExportOptions { redact: !no_redact };
     let text = if json {
-        let mut entries = transcript::read(session)?;
-        if options.redact {
-            for entry in &mut entries {
-                match entry {
-                    Entry::Message { text, .. } => *text = redact_text(text),
-                    Entry::Tool { detail, .. } => {
-                        *detail = detail.as_deref().map(redact_text);
-                    }
-                }
-            }
-        }
-        let mut out = serde_json::to_string_pretty(&serde_json::json!({
-            "session": session,
-            "redacted": options.redact,
-            "entries": entries,
-        }))?;
+        let entries = transcript::read(session)?;
+        let mut out =
+            serde_json::to_string_pretty(&export_json_value(session, entries, options.redact))?;
         out.push('\n');
         out
     } else {
@@ -219,4 +268,65 @@ pub(crate) fn export(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use yardmaster_core::Agent;
+
+    use super::*;
+
+    #[test]
+    fn redact_snippet_masks_boundary_split_credentials() {
+        let split = Snippet {
+            speaker: Speaker::User,
+            at: None,
+            before: "use key ".into(),
+            matched: "ghp_".into(),
+            after: "abcdefghijklmnopqrstuvwxyz0123456789\u{1b}[31m now".into(),
+        };
+        let clean = redact_snippet(&split);
+        let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
+        assert!(
+            !combined.contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789"),
+            "{combined}"
+        );
+        assert!(!combined.contains("abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(!combined.contains('\u{1b}'));
+
+        let intact = Snippet {
+            speaker: Speaker::Assistant,
+            at: None,
+            before: "check ".into(),
+            matched: "database".into(),
+            after: " settings".into(),
+        };
+        let kept = redact_snippet(&intact);
+        assert_eq!(kept.before, "check ");
+        assert_eq!(kept.matched, "database");
+        assert_eq!(kept.after, " settings");
+    }
+
+    #[test]
+    fn heading_and_export_json_redact_title_and_first_prompt() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let mut s = Session::new(Agent::Codex, "sess-12345678".into(), PathBuf::from("/t"));
+        s.title = Some(format!("debug {token}\u{1b}[31m"));
+        s.first_prompt = Some(format!("use {token}"));
+
+        let head = heading(&s, 2);
+        assert!(!head.contains(token), "{head}");
+        assert!(!head.contains('\u{1b}'));
+
+        let redacted = export_json_value(&s, Vec::new(), true);
+        let json_str = serde_json::to_string(&redacted).unwrap();
+        assert!(!json_str.contains(token), "{json_str}");
+        assert!(!json_str.contains('\u{1b}'));
+
+        let unredacted = export_json_value(&s, Vec::new(), false);
+        assert!(unredacted["session"]["title"]
+            .as_str()
+            .unwrap()
+            .contains(token));
+    }
 }

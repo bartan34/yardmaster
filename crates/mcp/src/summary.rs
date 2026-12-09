@@ -102,7 +102,7 @@ impl PortSummary {
                 BindScope::Network => "network".into(),
             },
             category: format!("{:?}", entry.classification.category).to_lowercase(),
-            protected: entry.classification.protected_by_default,
+            protected: yardmaster_core::kill::protected_match(entry, &config.protected).is_some(),
             hidden_by_default: entry.classification.hidden_by_default,
             memory_mb: entry.memory_bytes / (1 << 20),
             started_at: entry.started_at,
@@ -166,5 +166,16 @@ mod tests {
         let s = PortSummary::from_entry(&e, &Config::default());
         assert!(s.url.is_none());
         assert_eq!(s.category, "database");
+    }
+
+    #[test]
+    fn protected_honors_user_configured_protected_names() {
+        let e = entry();
+        assert!(!PortSummary::from_entry(&e, &Config::default()).protected);
+        let config = Config {
+            protected: vec!["node".into()],
+            ..Config::default()
+        };
+        assert!(PortSummary::from_entry(&e, &config).protected);
     }
 }

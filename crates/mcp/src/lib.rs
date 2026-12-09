@@ -10,6 +10,7 @@
 // Tauri-style command macros need owned `Parameters`; the lint has no way to know.
 #![allow(clippy::needless_pass_by_value)]
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -457,21 +458,21 @@ pub struct AuditArgs {
 /// Result of `get_config`. Never carries secret values, env values, or arguments.
 #[derive(Debug, Default, Serialize, JsonSchema)]
 pub struct ConfigOutput {
-    /// MCP servers, the same server in several agents grouped.
+    /// MCP servers, the same server in several agents grouped (at most 500).
     pub mcp: Vec<ConfigMcp>,
-    /// Skills and where they are installed.
+    /// Skills and where they are installed (at most 500).
     pub skills: Vec<ConfigSkill>,
-    /// `CLAUDE.md`, `AGENTS.md`, and the like.
+    /// `CLAUDE.md`, `AGENTS.md`, and the like (at most 500).
     pub rules: Vec<ConfigRule>,
-    /// Pairs of rule files for one folder that different agents read.
+    /// Pairs of rule files for one folder that different agents read (at most 500).
     pub drift: Vec<ConfigDrift>,
-    /// Hooks.
+    /// Hooks (at most 500).
     pub hooks: Vec<ConfigHook>,
-    /// Permission settings.
+    /// Permission settings (at most 500).
     pub permissions: Vec<ConfigPermission>,
-    /// What deserves a look.
+    /// What deserves a look (at most 500).
     pub findings: Vec<ConfigFinding>,
-    /// Problems reading configuration.
+    /// Problems reading configuration (at most 500).
     pub notes: Vec<String>,
 }
 
@@ -635,11 +636,11 @@ pub struct AuditOutput {
     pub cwd: Option<String>,
     /// Tool calls in order (at most 500; see `truncated`).
     pub actions: Vec<AuditAction>,
-    /// True when `actions` or `commands` was cut.
+    /// True when `actions`, `commands`, or `files_written` was cut.
     pub truncated: bool,
     /// Distinct shell commands, most frequent first (at most 200).
     pub commands: Vec<AuditCommand>,
-    /// Distinct paths written or edited.
+    /// Distinct paths written or edited (at most 500).
     pub files_written: Vec<String>,
     /// Totals per kind (not affected by `risky_only` or truncation).
     pub counts: Option<AuditCounts>,
@@ -742,6 +743,12 @@ impl YardmasterServer {
         Config::load().unwrap_or_default()
     }
 
+    async fn load_config_async() -> Result<Config, ErrorData> {
+        tokio::task::spawn_blocking(Self::load_config)
+            .await
+            .map_err(|e| ErrorData::internal_error(e.to_string(), None))
+    }
+
     #[tool(
         name = "list_ports",
         description = "List every TCP port something is listening on locally, with the owning \
@@ -751,7 +758,7 @@ impl YardmasterServer {
     )]
     async fn list_ports(&self, Parameters(args): Parameters<ListArgs>) -> ToolResult<ListOutput> {
         let snapshot = self.snapshot().await?;
-        let config = Self::load_config();
+        let config = Self::load_config_async().await?;
         let ports = snapshot
             .entries
             .iter()
@@ -779,36 +786,64 @@ impl YardmasterServer {
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
     async fn whois(&self, Parameters(args): Parameters<PortArg>) -> ToolResult<WhoisOutput> {
+        if args.port == 0 {
+            return Err(ErrorData::invalid_params(
+                "`port` must be between 1 and 65535",
+                None,
+            ));
+        }
         let snapshot = self.snapshot().await?;
-        let config = Self::load_config();
-        let listener = snapshot
-            .tcp(args.port)
-            .map(|e| PortSummary::from_entry(e, &config));
-        let probe = if listener.is_none() {
-            Some(probe_output(free_port::probe(args.port)))
-        } else {
-            None
-        };
         let me = self.self_owner.clone();
         let port = args.port;
-        let verdict = tokio::task::spawn_blocking(move || {
+        let out = tokio::task::spawn_blocking(move || {
+            let config = Self::load_config();
             let cwd = std::env::current_dir().ok();
             let ctx = VerdictContext {
                 me: me.as_ref(),
                 cwd: cwd.as_deref(),
                 extra_protected: &config.protected,
             };
-            yardmaster_core::verdict::verdict(&snapshot, port, &ctx)
+            if let Some(entry) = snapshot.tcp(port) {
+                let listener = PortSummary::from_entry(entry, &config);
+                let verdict = yardmaster_core::verdict::verdict(&snapshot, port, &ctx);
+                return WhoisOutput {
+                    port,
+                    listening: true,
+                    listener: Some(listener),
+                    probe: None,
+                    verdict: verdict.into(),
+                };
+            }
+            // Probe once and feed the result into `verdict::classify` so we never bind-probe twice.
+            let raw_probe = free_port::probe(port);
+            let mut verdict =
+                yardmaster_core::verdict::classify(port, None, Some(&raw_probe), &ctx);
+            if verdict.action == yardmaster_core::VerdictAction::UseAnotherPort {
+                let alt = port
+                    .checked_add(1)
+                    .and_then(|from| {
+                        free_port::find(&snapshot, from, port.saturating_add(100)).ok()
+                    })
+                    .or_else(|| {
+                        let (from, to) = free_port::DEFAULT_RANGE;
+                        free_port::find(&snapshot, from, to).ok()
+                    });
+                if let Some(alt) = alt {
+                    verdict.alternative = Some(alt);
+                    let _ = write!(verdict.message, " Use port {alt} instead.");
+                }
+            }
+            WhoisOutput {
+                port,
+                listening: false,
+                listener: None,
+                probe: Some(probe_output(raw_probe)),
+                verdict: verdict.into(),
+            }
         })
         .await
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        Ok(Json(WhoisOutput {
-            port: args.port,
-            listening: listener.is_some(),
-            listener,
-            probe,
-            verdict: verdict.into(),
-        }))
+        Ok(Json(out))
     }
 
     #[tool(
@@ -827,6 +862,12 @@ impl YardmasterServer {
     ) -> ToolResult<FreePortOutput> {
         let from = args.from.unwrap_or(free_port::DEFAULT_RANGE.0);
         let to = args.to.unwrap_or(free_port::DEFAULT_RANGE.1);
+        if from == 0 {
+            return Err(ErrorData::invalid_params(
+                "`from` must be between 1 and 65535",
+                None,
+            ));
+        }
         if from > to {
             return Err(ErrorData::invalid_params(
                 "`from` must not exceed `to`",
@@ -870,35 +911,49 @@ impl YardmasterServer {
         )
     )]
     async fn kill_port(&self, Parameters(args): Parameters<KillArgs>) -> ToolResult<KillOutput> {
-        let snapshot = self.snapshot().await?;
-        let Some(target) = snapshot.tcp(args.port).cloned() else {
-            return Ok(Json(KillOutput {
-                port: args.port,
-                pid: None,
-                process: None,
-                outcome: "not_listening".into(),
-                detail: Some("nothing visible is listening on that port".into()),
-                port_free: matches!(free_port::probe(args.port), PortProbe::Free),
-                supervisor_hint: None,
-                elapsed_ms: 0,
-            }));
-        };
-        let config = Self::load_config();
-        if let Some(refusal) = policy::check(&target, self.self_owner.as_ref(), &config.protected) {
-            return Ok(Json(refused(&target, &refusal)));
+        if args.port == 0 {
+            return Err(ErrorData::invalid_params(
+                "`port` must be between 1 and 65535",
+                None,
+            ));
         }
-        let options = KillOptions {
-            grace: Duration::from_millis(args.grace_ms.unwrap_or(3000).min(60_000)),
-            force_after_grace: args.force,
-            kill_tree: true,
-            allow_protected: false,
-            protected: config.protected,
-        };
-        let report = tokio::task::spawn_blocking(move || kill_safely(&target, &options))
+        let snapshot = self.snapshot().await?;
+        let me = self.self_owner.clone();
+        let port = args.port;
+        let force = args.force;
+        let grace_ms = args.grace_ms;
+        let out =
+            tokio::task::spawn_blocking(move || -> Result<KillOutput, yardmaster_core::Error> {
+                let Some(target) = snapshot.tcp(port).cloned() else {
+                    return Ok(KillOutput {
+                        port,
+                        pid: None,
+                        process: None,
+                        outcome: "not_listening".into(),
+                        detail: Some("nothing visible is listening on that port".into()),
+                        port_free: matches!(free_port::probe(port), PortProbe::Free),
+                        supervisor_hint: None,
+                        elapsed_ms: 0,
+                    });
+                };
+                let config = Self::load_config();
+                if let Some(refusal) = policy::check(&target, me.as_ref(), &config.protected) {
+                    return Ok(refused(&target, &refusal));
+                }
+                let options = KillOptions {
+                    grace: Duration::from_millis(grace_ms.unwrap_or(3000).min(60_000)),
+                    force_after_grace: force,
+                    kill_tree: true,
+                    allow_protected: false,
+                    protected: config.protected,
+                };
+                let report = kill_safely(&target, &options)?;
+                Ok(kill_output(&report))
+            })
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        Ok(Json(kill_output(&report)))
+        Ok(Json(out))
     }
 
     #[tool(
@@ -912,8 +967,8 @@ impl YardmasterServer {
     )]
     async fn my_footprint(&self) -> ToolResult<FootprintOutput> {
         let snapshot = self.snapshot().await?;
-        let protected = Self::load_config().protected;
         let scan = tokio::task::spawn_blocking(move || {
+            let protected = Self::load_config().protected;
             let mut scanner = yardmaster_agents::LiveScanner::new();
             scanner.set_protected(protected);
             scanner.scan(Some(&snapshot))
@@ -974,20 +1029,15 @@ impl YardmasterServer {
         &self,
         Parameters(args): Parameters<ConfigArgs>,
     ) -> ToolResult<ConfigOutput> {
-        let sections = Sections::parse(args.what.as_deref())
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        let section =
+            Section::parse(args.what.as_deref()).map_err(|e| ErrorData::invalid_params(e, None))?;
         let project = args
             .project
-            .filter(|p| !p.is_empty())
+            .filter(|p| !p.trim().is_empty())
             .map(std::path::PathBuf::from);
         let out = tokio::task::spawn_blocking(move || {
-            let roots = yardmaster_agents::ConfigRoots::detect()?;
-            let hints: Vec<std::path::PathBuf> = project.iter().cloned().collect();
-            let mut inv = yardmaster_agents::inventory(&roots, &hints);
-            if let Some(dir) = &project {
-                filter_project(&mut inv, dir);
-            }
-            Some(config_output(&inv, sections))
+            let inv = inventory_here(project.as_deref())?;
+            Some(config_output(&inv, section))
         })
         .await
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
@@ -1007,35 +1057,32 @@ impl YardmasterServer {
         &self,
         Parameters(args): Parameters<AuditArgs>,
     ) -> ToolResult<AuditOutput> {
-        let snapshot = if args.session_id.is_none() {
+        let wanted = args
+            .session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let snapshot = if wanted.is_none() {
             Some(self.snapshot().await?)
         } else {
             None
         };
-        let protected = Self::load_config().protected;
         let risky_only = args.risky_only.unwrap_or(false);
-        let wanted = args.session_id.filter(|s| !s.is_empty());
         let out = tokio::task::spawn_blocking(move || {
             let id = if let Some(id) = wanted {
                 id
             } else {
-                let mut scanner = yardmaster_agents::LiveScanner::new();
-                scanner.set_protected(protected);
-                let live = scanner.scan(snapshot.as_ref());
-                let me = std::process::id();
-                let own = live
-                    .sessions
-                    .iter()
-                    .find(|s| s.footprint.pids.contains(&me))
-                    .and_then(|s| s.session_id.clone());
-                let Some(id) = own else {
+                let protected = Self::load_config().protected;
+                let Some(id) = own_session_id(protected, snapshot.as_ref()) else {
                     return Ok(not_found(NO_OWN_SESSION));
                 };
                 id
             };
             let scan = yardmaster_agents::scan_all();
-            let Some(session) = scan.sessions.iter().find(|s| s.id == id) else {
-                return Ok(not_found("No session with that id was found."));
+            let session = match checks::pick_session(&scan.sessions, &id) {
+                Ok(s) => s,
+                Err(hint) => return Ok(not_found(&hint)),
             };
             yardmaster_agents::hygiene::audit(session).map(|a| {
                 let meta = SessionMeta {
@@ -1081,23 +1128,34 @@ impl YardmasterServer {
                 ))
             }
         };
-        let wanted = args.session_id.filter(|s| !s.trim().is_empty());
+        let wanted = args
+            .session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         let snapshot = if scope == "session" && wanted.is_none() {
             Some(self.snapshot().await?)
         } else {
             None
         };
-        let protected = Self::load_config().protected;
         let since_last = args.since_last;
         let out = tokio::task::spawn_blocking(move || {
-            let mut out = secrets_for(scope, wanted, protected, snapshot.as_ref())?;
+            let protected = if scope == "session" && wanted.is_none() {
+                Self::load_config().protected
+            } else {
+                Vec::new()
+            };
+            let (mut out, report) = secrets_for(scope, wanted, protected, snapshot.as_ref())?;
             if since_last {
                 // Read only: the app owns the record and its baseline.
                 let log = yardmaster_core::config::data_dir()
                     .map(|d| yardmaster_agents::hygiene::ScanLog::load(&d))
                     .unwrap_or_default();
-                if out.found {
-                    checks::add_since_last(&mut out, &log);
+                if let Some(report) = report.as_ref() {
+                    if out.found {
+                        checks::add_since_last(&mut out, report, &log);
+                    }
                 }
             }
             Some(out)
@@ -1177,13 +1235,13 @@ impl YardmasterServer {
         Parameters(args): Parameters<checks::DoctorArgs>,
     ) -> ToolResult<checks::DoctorOutput> {
         let snapshot = self.snapshot().await?;
-        let protected = Self::load_config().protected;
         let project = args
             .project
-            .filter(|p| !p.is_empty())
+            .filter(|p| !p.trim().is_empty())
             .map(std::path::PathBuf::from);
         let out = tokio::task::spawn_blocking(move || {
             use yardmaster_agents::hygiene::{scan_secrets, SecretOptions};
+            let protected = Self::load_config().protected;
             let inv = inventory_here(project.as_deref())?;
             let files = inv.sources.iter().map(|s| s.path.clone()).collect();
             let secrets = scan_secrets(
@@ -1237,12 +1295,11 @@ impl YardmasterServer {
             .map(disk::parse_group)
             .transpose()
             .map_err(|e| ErrorData::invalid_params(e, None))?;
-        let app = Self::load_config().app;
         let out = tokio::task::spawn_blocking(move || {
             // One scan at a time in this process; a result under a minute old is reused.
             static GATE: disk::ScanGate = disk::ScanGate::new();
-            let now = now_ms();
-            let report = GATE.get(group, now, || {
+            let app = Self::load_config().app;
+            let report = GATE.get(group, now_ms, || {
                 let env = yardmaster_agents::reclaim::reclaim_env(&app)?;
                 let targets = yardmaster_space::catalog(&env);
                 let only = group.map(|g| {
@@ -1258,7 +1315,7 @@ impl YardmasterServer {
                     &yardmaster_space::ScanOptions { only, threads: 0 },
                 ))
             })?;
-            Ok::<_, disk::ScanBusy>(report.map(|r| disk::disk_output(&r, args.top, now)))
+            Ok::<_, disk::ScanBusy>(report.map(|r| disk::disk_output(&r, args.top, now_ms())))
         })
         .await
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
@@ -1301,11 +1358,21 @@ impl YardmasterServer {
         Parameters(args): Parameters<checks::HistoryArgs>,
     ) -> ToolResult<checks::HistoryOutput> {
         let query = args.query.trim().to_owned();
-        if query.chars().count() < checks::HISTORY_MIN_QUERY {
+        let query_chars = query.chars().count();
+        if query_chars < checks::HISTORY_MIN_QUERY {
             return Err(ErrorData::invalid_params(
                 format!(
                     "give at least {} characters to search for",
                     checks::HISTORY_MIN_QUERY
+                ),
+                None,
+            ));
+        }
+        if query_chars > checks::HISTORY_MAX_QUERY {
+            return Err(ErrorData::invalid_params(
+                format!(
+                    "query is too long (at most {} characters)",
+                    checks::HISTORY_MAX_QUERY
                 ),
                 None,
             ));
@@ -1350,10 +1417,16 @@ impl YardmasterServer {
         &self,
         Parameters(args): Parameters<WaitArgs>,
     ) -> ToolResult<WaitOutput> {
+        if args.port == 0 {
+            return Err(ErrorData::invalid_params(
+                "`port` must be between 1 and 65535",
+                None,
+            ));
+        }
         let timeout =
             Duration::from_millis(args.timeout_ms.unwrap_or(DEFAULT_WAIT_MS).min(MAX_WAIT_MS));
         let started = Instant::now();
-        let config = Self::load_config();
+        let config = Self::load_config_async().await?;
         loop {
             let snapshot = self.snapshot().await?;
             let listener = snapshot.tcp(args.port);
@@ -1476,21 +1549,25 @@ fn limits_output(r: &yardmaster_agents::RateLimits, now_ms: u64) -> LimitsOutput
 /// The agent a tool's `agent` argument names (`None` for no filter).
 fn parse_agent(name: Option<&str>) -> Result<Option<yardmaster_core::Agent>, ErrorData> {
     use yardmaster_core::Agent;
-    Ok(match name {
-        None | Some("") => None,
-        Some("claude" | "claude-code") => Some(Agent::ClaudeCode),
-        Some("codex") => Some(Agent::Codex),
-        Some("gemini" | "gemini-cli") => Some(Agent::GeminiCli),
-        Some("opencode" | "open-code") => Some(Agent::OpenCode),
-        Some("cursor") => Some(Agent::Cursor),
-        Some("antigravity") => Some(Agent::Antigravity),
-        Some("pi") => Some(Agent::Pi),
-        Some("qwen" | "qwen-code") => Some(Agent::QwenCode),
-        Some("kimi" | "kimi-code") => Some(Agent::KimiCode),
-        Some(other) => {
+    let Some(raw) = name else {
+        return Ok(None);
+    };
+    let normalized = raw.trim().to_ascii_lowercase();
+    Ok(match normalized.as_str() {
+        "" => None,
+        "claude" | "claude-code" => Some(Agent::ClaudeCode),
+        "codex" => Some(Agent::Codex),
+        "gemini" | "gemini-cli" => Some(Agent::GeminiCli),
+        "opencode" | "open-code" => Some(Agent::OpenCode),
+        "cursor" => Some(Agent::Cursor),
+        "antigravity" => Some(Agent::Antigravity),
+        "pi" => Some(Agent::Pi),
+        "qwen" | "qwen-code" => Some(Agent::QwenCode),
+        "kimi" | "kimi-code" => Some(Agent::KimiCode),
+        _ => {
             return Err(ErrorData::invalid_params(
                 format!(
-                    "unknown agent `{other}`; use `claude`, `codex`, `gemini`, `opencode`, `cursor`, `antigravity`, `pi`, `qwen`, or `kimi`"
+                    "unknown agent `{raw}`; use `claude`, `codex`, `gemini`, `opencode`, `cursor`, `antigravity`, `pi`, `qwen`, or `kimi`"
                 ),
                 None,
             ))
@@ -1593,8 +1670,31 @@ fn footprint_output(scan: &yardmaster_agents::LiveScan, me: u32) -> FootprintOut
 const AUDIT_MAX_ACTIONS: usize = 500;
 /// Most distinct commands an `audit_session` call returns.
 const AUDIT_MAX_COMMANDS: usize = 200;
+/// Most distinct files written an `audit_session` call returns.
+const AUDIT_MAX_FILES_WRITTEN: usize = 500;
+/// Most items per section a `get_config` call returns.
+const CONFIG_MAX_ITEMS: usize = 500;
 /// Hint when the calling session cannot be identified.
 const NO_OWN_SESSION: &str = "No running agent session launched this MCP server; pass session_id.";
+
+/// Mask credentials and strip control characters from text returned over MCP.
+fn clean_secret(text: &str) -> String {
+    // Mask first, with control characters turned into spaces: `strip_control` deletes a
+    // newline, and `"note\nghp_…"` then reads as one word to the detector.
+    let spaced = yardmaster_core::redact::control_to_space(text);
+    yardmaster_core::redact::strip_control(&yardmaster_agents::hygiene::mask_secrets(&spaced))
+}
+
+/// Mask credentials in a `/`-separated path or URL path segment by segment as well as as
+/// a whole (`mask_secrets` does not split on `/`).
+fn clean_path_segments(text: &str) -> String {
+    let masked = clean_secret(text);
+    masked
+        .split('/')
+        .map(clean_secret)
+        .collect::<Vec<_>>()
+        .join("/")
+}
 
 /// The parts of a session an audit reports.
 struct SessionMeta {
@@ -1620,7 +1720,9 @@ fn audit_output(
         .iter()
         .filter(|a| !risky_only || !a.risks.is_empty())
         .collect();
-    let truncated = selected.len() > AUDIT_MAX_ACTIONS || audit.commands.len() > AUDIT_MAX_COMMANDS;
+    let truncated = selected.len() > AUDIT_MAX_ACTIONS
+        || audit.commands.len() > AUDIT_MAX_COMMANDS
+        || audit.files_written.len() > AUDIT_MAX_FILES_WRITTEN;
     let c = &audit.counts;
     AuditOutput {
         found: true,
@@ -1635,10 +1737,9 @@ fn audit_output(
                 at: a.at.clone(),
                 kind: a.kind.label().into(),
                 tool: a.tool.clone(),
-                target: a
-                    .detail
-                    .as_deref()
-                    .map(yardmaster_agents::hygiene::mask_secrets),
+                // Per segment as well as whole: a credential embedded in a written
+                // file name is masked in `files_written` and must be here too.
+                target: a.detail.as_deref().map(clean_path_segments),
                 risks: a.risks.iter().map(|r| r.label().into()).collect(),
             })
             .collect(),
@@ -1648,11 +1749,16 @@ fn audit_output(
             .iter()
             .take(AUDIT_MAX_COMMANDS)
             .map(|k| AuditCommand {
-                text: yardmaster_agents::hygiene::mask_secrets(&k.text),
+                text: clean_secret(&k.text),
                 count: k.count,
             })
             .collect(),
-        files_written: audit.files_written.clone(),
+        files_written: audit
+            .files_written
+            .iter()
+            .take(AUDIT_MAX_FILES_WRITTEN)
+            .map(|f| clean_path_segments(f))
+            .collect(),
         counts: Some(AuditCounts {
             commands: c.commands,
             writes: c.writes,
@@ -1673,51 +1779,54 @@ fn audit_output(
     }
 }
 
-/// Which sections of the inventory a `get_config` call wants.
+/// Which section of the inventory a `get_config` call wants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // one flag per section
-struct Sections {
-    mcp: bool,
-    skills: bool,
-    rules: bool,
-    hooks: bool,
-    permissions: bool,
-    findings: bool,
+enum Section {
+    All,
+    Mcp,
+    Skills,
+    Rules,
+    Hooks,
+    Permissions,
+    Findings,
 }
 
-impl Sections {
+impl Section {
     fn parse(what: Option<&str>) -> Result<Self, String> {
-        let all = Self {
-            mcp: true,
-            skills: true,
-            rules: true,
-            hooks: true,
-            permissions: true,
-            findings: true,
+        let Some(raw) = what else {
+            return Ok(Self::All);
         };
-        let none = Self {
-            mcp: false,
-            skills: false,
-            rules: false,
-            hooks: false,
-            permissions: false,
-            findings: false,
-        };
-        Ok(match what.map(str::trim) {
-            None | Some("" | "all") => all,
-            Some("mcp") => Self { mcp: true, ..none },
-            Some("skills") => Self { skills: true, ..none },
-            Some("rules") => Self { rules: true, ..none },
-            Some("hooks") => Self { hooks: true, ..none },
-            Some("permissions") => Self { permissions: true, ..none },
-            Some("findings") => Self { findings: true, ..none },
-            Some(other) => {
+        let normalized = raw.trim().to_ascii_lowercase();
+        Ok(match normalized.as_str() {
+            "" | "all" => Self::All,
+            "mcp" => Self::Mcp,
+            "skills" => Self::Skills,
+            "rules" => Self::Rules,
+            "hooks" => Self::Hooks,
+            "permissions" => Self::Permissions,
+            "findings" => Self::Findings,
+            _ => {
                 return Err(format!(
-                    "unknown section `{other}`; use mcp, skills, rules, hooks, permissions, findings, or all"
+                    "unknown section `{raw}`; use mcp, skills, rules, hooks, permissions, findings, or all"
                 ))
             }
         })
     }
+
+    fn includes(self, section: Self) -> bool {
+        self == Self::All || self == section
+    }
+}
+
+/// Keep the problems of the files still in view: the canonical copy's and those of the
+/// installs that survived a filter.
+fn retain_problems(skill: &mut yardmaster_agents::config::Skill) {
+    let canonical = skill.canonical.clone();
+    let installs: Vec<std::path::PathBuf> = skill.installs.iter().map(|i| i.path.clone()).collect();
+    skill.problems.retain(|p| {
+        canonical.as_ref().is_some_and(|c| p.path.starts_with(c))
+            || installs.iter().any(|i| p.path.starts_with(i))
+    });
 }
 
 /// Keep user-level items and those of `dir` (or below it).
@@ -1730,6 +1839,7 @@ fn filter_project(inv: &mut yardmaster_agents::Inventory, dir: &std::path::Path)
     inv.mcp.retain(|m| keep(m.project.as_ref()));
     for skill in &mut inv.skills {
         skill.installs.retain(|i| keep(i.project.as_ref()));
+        retain_problems(skill);
     }
     inv.skills
         .retain(|s| !s.installs.is_empty() || s.canonical.is_some());
@@ -1738,6 +1848,9 @@ fn filter_project(inv: &mut yardmaster_agents::Inventory, dir: &std::path::Path)
     inv.hooks.retain(|h| keep(h.project.as_ref()));
     inv.permissions.retain(|p| keep(p.project.as_ref()));
     inv.findings.retain(|f| keep(f.project.as_ref()));
+    inv.remove_lines.retain(|r| keep(r.project.as_ref()));
+    inv.sources.retain(|s| keep(s.project.as_ref()));
+    inv.budgets.retain(|b| keep(Some(&b.project)));
 }
 
 /// The folders to look at besides the ones the agents list: the server's own working
@@ -1768,15 +1881,18 @@ fn stored_limits() -> Vec<yardmaster_agents::AgentLimits> {
     yardmaster_agents::all_limits(codex.as_deref(), data.as_deref())
 }
 
-/// The id of the live session whose process tree holds this server, if any.
 /// The `check_secrets` scan for `scope` (`config` or `session`); `None` without a home
-/// directory.
+/// directory. Also returns the raw `SecretReport` when a scan ran so `since_last` can
+/// count new credentials before truncation.
 fn secrets_for(
     scope: &str,
     wanted: Option<String>,
     protected: Vec<String>,
     snapshot: Option<&Snapshot>,
-) -> Option<checks::SecretsOutput> {
+) -> Option<(
+    checks::SecretsOutput,
+    Option<yardmaster_agents::hygiene::SecretReport>,
+)> {
     use yardmaster_agents::hygiene::{scan_secrets, SecretOptions};
     if scope == "config" {
         let roots = yardmaster_agents::ConfigRoots::detect()?;
@@ -1789,26 +1905,28 @@ fn secrets_for(
                 ..SecretOptions::default()
             },
         );
-        return Some(checks::secrets_output("config", None, &report));
+        let out = checks::secrets_output("config", None, &report);
+        return Some((out, Some(report)));
     }
     let id = match wanted {
         Some(id) => id,
         None => match own_session_id(protected, snapshot) {
             Some(id) => id,
-            None => return Some(checks::secrets_not_found(NO_OWN_SESSION)),
+            None => return Some((checks::secrets_not_found(NO_OWN_SESSION), None)),
         },
     };
     let scan = yardmaster_agents::scan_all();
     let session = match checks::pick_session(&scan.sessions, &id) {
         Ok(s) => s,
-        Err(hint) => return Some(checks::secrets_not_found(&hint)),
+        Err(hint) => return Some((checks::secrets_not_found(&hint), None)),
     };
     let report = scan_secrets(std::slice::from_ref(session), &SecretOptions::default());
-    Some(checks::secrets_output(
+    let out = checks::secrets_output(
         "session",
         Some((session.agent.label(), session.id.clone())),
         &report,
-    ))
+    );
+    Some((out, Some(report)))
 }
 
 fn own_session_id(protected: Vec<String>, snapshot: Option<&Snapshot>) -> Option<String> {
@@ -1908,16 +2026,47 @@ fn transport_label(t: &yardmaster_agents::config::Transport) -> String {
     use yardmaster_agents::config::Transport;
     let bare = |url: &str| {
         let no_query = url.split(['?', '#']).next().unwrap_or(url);
-        match no_query.split_once("://") {
+        let stripped = match no_query.split_once("://") {
             Some((scheme, rest)) => {
-                let host = rest.rsplit_once('@').map_or(rest, |(_, h)| h);
-                format!("{scheme}://{host}")
+                // Strip userinfo (`user:pass@`) when there is one. The delimiter is an
+                // `@` that does not sit at the edge of a path segment (`github.com/@org`
+                // has no userinfo), preferring one whose following segment looks like a
+                // host, because a base64 password may itself contain `/`
+                // (`user:pa/ss@host.example.com`). Falling back to the last valid `@`
+                // over-masks, which is the safe side here.
+                let candidates: Vec<usize> = rest
+                    .match_indices('@')
+                    .map(|(i, _)| i)
+                    .filter(|&i| {
+                        let next = rest.as_bytes().get(i + 1).copied();
+                        let prev = rest.as_bytes().get(i.wrapping_sub(1)).copied();
+                        next.is_some_and(|b| b != b'/') && prev.is_some_and(|b| b != b'/')
+                    })
+                    .collect();
+                let host_like = |from: usize| {
+                    let tail = &rest[from..];
+                    let segment = tail.split('/').next().unwrap_or(tail);
+                    segment.contains('.')
+                };
+                let delimiter = candidates
+                    .iter()
+                    .rev()
+                    .find(|&&at| host_like(at + 1))
+                    .or(candidates.last());
+                let tail = delimiter.map_or(rest, |&at| &rest[at + 1..]);
+                let (host, path) = match tail.find('/') {
+                    Some(i) => (&tail[..i], &tail[i..]),
+                    None => (tail, ""),
+                };
+                let masked_path = clean_path_segments(path);
+                format!("{scheme}://{host}{masked_path}")
             }
-            None => no_query.to_owned(),
-        }
+            None => clean_path_segments(no_query),
+        };
+        clean_secret(&stripped)
     };
     match t {
-        Transport::Stdio { command, .. } => format!("stdio {command}"),
+        Transport::Stdio { command, .. } => format!("stdio {}", clean_secret(command)),
         Transport::Http { url } => format!("http {}", bare(url)),
         Transport::Sse { url } => format!("sse {}", bare(url)),
         Transport::Unknown => "unknown".into(),
@@ -1927,6 +2076,7 @@ fn transport_label(t: &yardmaster_agents::config::Transport) -> String {
 fn mcp_out(inv: &yardmaster_agents::Inventory) -> Vec<ConfigMcp> {
     inv.mcp_groups()
         .iter()
+        .take(CONFIG_MAX_ITEMS)
         .map(|g| {
             let members: Vec<&yardmaster_agents::config::McpServer> =
                 g.members.iter().filter_map(|&i| inv.mcp.get(i)).collect();
@@ -1957,9 +2107,10 @@ fn skills_out(inv: &yardmaster_agents::Inventory) -> Vec<ConfigSkill> {
     use yardmaster_agents::config::SkillLink;
     inv.skills
         .iter()
+        .take(CONFIG_MAX_ITEMS)
         .map(|s| ConfigSkill {
             name: s.name.clone(),
-            description: s.description.clone(),
+            description: s.description.as_deref().map(clean_secret),
             canonical: opt_path(s.canonical.as_ref()),
             stale: s.installs.iter().any(|i| i.in_sync == Some(false)),
             installs: s
@@ -1983,56 +2134,72 @@ fn skills_out(inv: &yardmaster_agents::Inventory) -> Vec<ConfigSkill> {
         .collect()
 }
 
-fn config_output(inv: &yardmaster_agents::Inventory, want: Sections) -> ConfigOutput {
-    use yardmaster_agents::config::{DriftState, Severity};
+fn rules_and_drift_out(inv: &yardmaster_agents::Inventory) -> (Vec<ConfigRule>, Vec<ConfigDrift>) {
+    use yardmaster_agents::config::DriftState;
+    let rules = inv
+        .rules
+        .iter()
+        .take(CONFIG_MAX_ITEMS)
+        .map(|r| ConfigRule {
+            kind: r.kind.label().into(),
+            readers: r
+                .readers
+                .iter()
+                .map(yardmaster_core::Agent::label)
+                .collect(),
+            scope: r.scope.label().into(),
+            project: opt_path(r.project.as_ref()),
+            path: path_str(&r.path),
+            lines: r.lines,
+        })
+        .collect();
+    let drift = inv
+        .drift
+        .iter()
+        .take(CONFIG_MAX_ITEMS)
+        .map(|d| ConfigDrift {
+            project: opt_path(d.project.as_ref()),
+            left: path_str(&d.left),
+            right: path_str(&d.right),
+            state: match d.state {
+                DriftState::Same => "same",
+                DriftState::Linked => "linked",
+                DriftState::Imported => "imported",
+                DriftState::Different => "different",
+            }
+            .into(),
+        })
+        .collect();
+    (rules, drift)
+}
+
+fn config_output(inv: &yardmaster_agents::Inventory, want: Section) -> ConfigOutput {
+    use yardmaster_agents::config::Severity;
     let mut out = ConfigOutput {
-        notes: inv.notes.clone(),
+        notes: inv
+            .notes
+            .iter()
+            .take(CONFIG_MAX_ITEMS)
+            .map(|n| clean_secret(n))
+            .collect(),
         ..ConfigOutput::default()
     };
-    if want.mcp {
+    if want.includes(Section::Mcp) {
         out.mcp = mcp_out(inv);
     }
-    if want.skills {
+    if want.includes(Section::Skills) {
         out.skills = skills_out(inv);
     }
-    if want.rules {
-        out.rules = inv
-            .rules
-            .iter()
-            .map(|r| ConfigRule {
-                kind: r.kind.label().into(),
-                readers: r
-                    .readers
-                    .iter()
-                    .map(yardmaster_core::Agent::label)
-                    .collect(),
-                scope: r.scope.label().into(),
-                project: opt_path(r.project.as_ref()),
-                path: path_str(&r.path),
-                lines: r.lines,
-            })
-            .collect();
-        out.drift = inv
-            .drift
-            .iter()
-            .map(|d| ConfigDrift {
-                project: opt_path(d.project.as_ref()),
-                left: path_str(&d.left),
-                right: path_str(&d.right),
-                state: match d.state {
-                    DriftState::Same => "same",
-                    DriftState::Linked => "linked",
-                    DriftState::Imported => "imported",
-                    DriftState::Different => "different",
-                }
-                .into(),
-            })
-            .collect();
+    if want.includes(Section::Rules) {
+        let (rules, drift) = rules_and_drift_out(inv);
+        out.rules = rules;
+        out.drift = drift;
     }
-    if want.hooks {
+    if want.includes(Section::Hooks) {
         out.hooks = inv
             .hooks
             .iter()
+            .take(CONFIG_MAX_ITEMS)
             .map(|h| ConfigHook {
                 agent: h.agent.label(),
                 scope: h.scope.label().into(),
@@ -2040,29 +2207,31 @@ fn config_output(inv: &yardmaster_agents::Inventory, want: Sections) -> ConfigOu
                 event: h.event.clone(),
                 matcher: h.matcher.clone(),
                 kind: h.kind.clone(),
-                command: h.command.clone(),
+                command: h.command.as_deref().map(clean_secret),
                 source: path_str(&h.source),
             })
             .collect();
     }
-    if want.permissions {
+    if want.includes(Section::Permissions) {
         out.permissions = inv
             .permissions
             .iter()
+            .take(CONFIG_MAX_ITEMS)
             .map(|p| ConfigPermission {
                 agent: p.agent.label(),
                 scope: p.scope.label().into(),
                 project: opt_path(p.project.as_ref()),
                 setting: p.setting.clone(),
-                values: p.values.clone(),
+                values: p.values.iter().map(|v| clean_secret(v)).collect(),
                 source: path_str(&p.source),
             })
             .collect();
     }
-    if want.findings {
+    if want.includes(Section::Findings) {
         out.findings = inv
             .findings
             .iter()
+            .take(CONFIG_MAX_ITEMS)
             .map(|f| ConfigFinding {
                 severity: match f.severity {
                     Severity::Warn => "warn",
@@ -2073,7 +2242,7 @@ fn config_output(inv: &yardmaster_agents::Inventory, want: Sections) -> ConfigOu
                 agent: f.agent.as_ref().map(yardmaster_core::Agent::label),
                 project: opt_path(f.project.as_ref()),
                 source: path_str(&f.source),
-                message: f.message.clone(),
+                message: clean_secret(&f.message),
             })
             .collect();
     }
@@ -2143,9 +2312,8 @@ fn elapsed_ms(since: Instant) -> u64 {
 ///
 /// Returns the transport or initialization error.
 pub async fn serve_stdio() -> anyhow::Result<()> {
-    let service = YardmasterServer::new()
-        .serve(rmcp::transport::stdio())
-        .await?;
+    let server = tokio::task::spawn_blocking(YardmasterServer::new).await?;
+    let service = server.serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }
@@ -2391,12 +2559,25 @@ mod tests {
 
     #[test]
     fn sections_parse_and_reject_unknown() {
-        let all = Sections::parse(None).unwrap();
-        assert!(all.mcp && all.findings && all.hooks);
-        assert_eq!(Sections::parse(Some("all")).unwrap(), all);
-        let one = Sections::parse(Some("findings")).unwrap();
-        assert!(one.findings && !one.mcp && !one.skills);
-        assert!(Sections::parse(Some("nope")).is_err());
+        let all = Section::parse(None).unwrap();
+        assert_eq!(all, Section::All);
+        assert!(all.includes(Section::Mcp) && all.includes(Section::Findings));
+        assert_eq!(Section::parse(Some(" ALL ")).unwrap(), Section::All);
+        let one = Section::parse(Some("Findings")).unwrap();
+        assert!(one.includes(Section::Findings) && !one.includes(Section::Mcp));
+        assert!(Section::parse(Some("nope")).is_err());
+    }
+
+    #[test]
+    fn parse_agent_trims_and_lowercases() {
+        assert_eq!(parse_agent(None).unwrap(), None);
+        assert_eq!(parse_agent(Some("   ")).unwrap(), None);
+        assert_eq!(
+            parse_agent(Some(" Claude-Code ")).unwrap(),
+            Some(Agent::ClaudeCode)
+        );
+        assert_eq!(parse_agent(Some("CODEX")).unwrap(), Some(Agent::Codex));
+        assert!(parse_agent(Some("unknown")).is_err());
     }
 
     fn inventory() -> yardmaster_agents::Inventory {
@@ -2453,7 +2634,7 @@ mod tests {
             "web/admin starts with web, api dropped"
         );
 
-        let out = config_output(&inv, Sections::parse(Some("findings")).unwrap());
+        let out = config_output(&inv, Section::parse(Some("findings")).unwrap());
         assert!(
             out.mcp.is_empty() && out.skills.is_empty() && out.rules.is_empty(),
             "expected nothing"
@@ -2462,7 +2643,7 @@ mod tests {
         assert_eq!(out.findings[0].severity, "warn");
         assert_eq!(out.findings[0].code, "blanket_allow");
 
-        let out = config_output(&inv, Sections::parse(Some("mcp")).unwrap());
+        let out = config_output(&inv, Section::parse(Some("mcp")).unwrap());
         assert!(out.findings.is_empty(), "{:?}", out.findings);
         assert_eq!(out.mcp.len(), 1, "same identity groups across agents");
         assert_eq!(out.mcp[0].agents.len(), 2);
@@ -2528,5 +2709,188 @@ mod tests {
 
         let none = not_found(NO_OWN_SESSION);
         assert!(!none.found && none.hint.contains("session_id"));
+    }
+
+    #[test]
+    fn config_and_audit_mask_secrets_and_preserve_at_in_url_paths() {
+        use yardmaster_agents::config::{
+            Finding, FindingCode, Permission, Scope, Severity, Skill, Transport,
+        };
+        use yardmaster_agents::hygiene::Audit;
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+
+        assert_eq!(
+            transport_label(&Transport::Http {
+                url: "https://mcp.example.com/@org/pkg?k=v".into(),
+            }),
+            "http https://mcp.example.com/@org/pkg"
+        );
+        assert_eq!(
+            transport_label(&Transport::Http {
+                url: "https://user:p@ss@mcp.example.com/@org/pkg#frag".into(),
+            }),
+            "http https://mcp.example.com/@org/pkg"
+        );
+        // A base64 password with `/` in it must not reach the client, and a token on its
+        // own line must still be seen after control characters become spaces.
+        assert_eq!(
+            transport_label(&Transport::Http {
+                url: "https://user:pa/ss@host.example.com/mcp".into(),
+            }),
+            "http https://host.example.com/mcp"
+        );
+        assert_eq!(
+            clean_secret("line one.\nghp_abcdefghijklmnopqrstuvwxyz0123456789"),
+            "line one. ***"
+        );
+        assert_eq!(
+            clean_secret("note\nghp_abcdefghijklmnopqrstuvwxyz0123456789\nend"),
+            "note *** end"
+        );
+        let url_with_token = transport_label(&Transport::Http {
+            url: format!("https://mcp.example.com/{token}"),
+        });
+        assert!(!url_with_token.contains(token), "{url_with_token}");
+
+        let inv = yardmaster_agents::Inventory {
+            permissions: vec![Permission {
+                agent: Agent::ClaudeCode,
+                scope: Scope::User,
+                project: None,
+                setting: "allow".into(),
+                values: vec![format!("Bash(curl -H {token})\u{1b}[31m")],
+                source: path("/h/.claude/settings.json"),
+            }],
+            skills: vec![Skill {
+                name: "demo".into(),
+                description: Some(format!("uses {token}\u{1b}[0m")),
+                canonical: None,
+                installs: Vec::new(),
+                problems: Vec::new(),
+            }],
+            findings: vec![Finding {
+                severity: Severity::Warn,
+                code: FindingCode::BlanketAllow,
+                agent: Some(Agent::ClaudeCode),
+                scope: Scope::User,
+                project: None,
+                source: path("/h/.claude/settings.json"),
+                message: format!("contains {token}\u{1b}[0m"),
+            }],
+            ..yardmaster_agents::Inventory::default()
+        };
+        let out = config_output(&inv, Section::All);
+        assert!(!out.permissions[0].values[0].contains(token));
+        assert!(!out.permissions[0].values[0].contains('\u{1b}'));
+        assert!(!out.skills[0]
+            .description
+            .as_deref()
+            .unwrap()
+            .contains(token));
+        assert!(!out.skills[0]
+            .description
+            .as_deref()
+            .unwrap()
+            .contains('\u{1b}'));
+        assert!(!out.findings[0].message.contains(token));
+        assert!(!out.findings[0].message.contains('\u{1b}'));
+
+        let mut files = vec![format!("/tmp/{token}\u{1b}[31m")];
+        files.extend((0..AUDIT_MAX_FILES_WRITTEN + 5).map(|i| format!("/tmp/f{i}")));
+        let audit = Audit {
+            files_written: files,
+            ..Audit::default()
+        };
+        let meta = SessionMeta {
+            agent: "Codex".into(),
+            id: "s1".into(),
+            cwd: None,
+        };
+        let audit_out = audit_output(meta, &audit, false);
+        assert!(audit_out.truncated);
+        assert_eq!(audit_out.files_written.len(), AUDIT_MAX_FILES_WRITTEN);
+        assert!(!audit_out.files_written[0].contains(token));
+        assert!(!audit_out.files_written[0].contains('\u{1b}'));
+    }
+
+    #[test]
+    fn filter_project_filters_sources_remove_lines_budgets_and_skill_problems() {
+        use yardmaster_agents::config::{
+            FindingCode, ProjectBudget, RemoveLine, Scope, Skill, SkillInstall, SkillLink,
+            SkillProblem, SkillProblemCode, Source,
+        };
+        let src = |project: Option<&str>, file: &str| Source {
+            agent: Agent::ClaudeCode,
+            scope: if project.is_some() {
+                Scope::Project
+            } else {
+                Scope::User
+            },
+            project: project.map(path),
+            path: path(file),
+            bytes: 10,
+            modified_ms: None,
+            problem: None,
+        };
+        let rm = |project: &str, line: &str| RemoveLine {
+            code: FindingCode::BlanketAllow,
+            agent: Some(Agent::ClaudeCode),
+            scope: Scope::Project,
+            project: Some(path(project)),
+            source: path(project).join(".claude/settings.json"),
+            line: line.into(),
+        };
+        let install = |project: &str| SkillInstall {
+            agent: Agent::ClaudeCode,
+            scope: Scope::Project,
+            project: Some(path(project)),
+            path: path(project).join(".claude/skills/s"),
+            link: SkillLink::Native,
+            in_sync: None,
+        };
+        let problem = |project: &str, detail: &str| SkillProblem {
+            path: path(project).join(".claude/skills/s/SKILL.md"),
+            code: SkillProblemCode::NoName,
+            detail: detail.into(),
+        };
+        let mut inv = yardmaster_agents::Inventory {
+            sources: vec![
+                src(None, "/h/.claude/settings.json"),
+                src(Some("/w/web"), "/w/web/.mcp.json"),
+                src(Some("/w/other"), "/w/other/.mcp.json"),
+            ],
+            remove_lines: vec![rm("/w/web", "a"), rm("/w/other", "b")],
+            budgets: vec![
+                ProjectBudget {
+                    project: path("/w/web"),
+                    agents: Vec::new(),
+                },
+                ProjectBudget {
+                    project: path("/w/other"),
+                    agents: Vec::new(),
+                },
+            ],
+            skills: vec![Skill {
+                name: "s".into(),
+                description: None,
+                canonical: None,
+                installs: vec![install("/w/web"), install("/w/other")],
+                problems: vec![problem("/w/web", "web"), problem("/w/other", "other")],
+            }],
+            ..yardmaster_agents::Inventory::default()
+        };
+        filter_project(&mut inv, Path::new("/w/web"));
+        assert_eq!(inv.sources.len(), 2);
+        assert!(inv
+            .sources
+            .iter()
+            .all(|s| s.path != path("/w/other/.mcp.json")));
+        assert_eq!(inv.remove_lines.len(), 1);
+        assert_eq!(inv.remove_lines[0].line, "a");
+        assert_eq!(inv.budgets.len(), 1);
+        assert_eq!(inv.budgets[0].project, path("/w/web"));
+        assert_eq!(inv.skills.len(), 1);
+        assert_eq!(inv.skills[0].problems.len(), 1);
+        assert_eq!(inv.skills[0].problems[0].detail, "web");
     }
 }

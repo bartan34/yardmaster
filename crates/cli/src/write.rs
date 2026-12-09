@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
-use clap::{Subcommand, ValueEnum};
+use clap::Subcommand;
 use comfy_table::{Cell, Table};
 use yardmaster_agents::config::{McpServer, Scope, Transport};
 use yardmaster_agents::write::{
@@ -18,43 +18,11 @@ use yardmaster_core::redact::redact_text;
 use yardmaster_core::Agent;
 
 use super::config::tilde;
-use super::plural;
 use super::ui::{self, Tone};
+use super::{plural, CliAgent};
 
-/// The agents `--to` and `--from` name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum WriteAgent {
-    Claude,
-    Codex,
-    Opencode,
-    Cursor,
-    Gemini,
-    #[value(alias = "qwen-code")]
-    Qwen,
-    Pi,
-    #[value(alias = "kimi-code")]
-    Kimi,
-    Antigravity,
-}
-
-impl WriteAgent {
-    pub(crate) fn agent(self) -> Agent {
-        match self {
-            Self::Claude => Agent::ClaudeCode,
-            Self::Codex => Agent::Codex,
-            Self::Opencode => Agent::OpenCode,
-            Self::Cursor => Agent::Cursor,
-            Self::Gemini => Agent::GeminiCli,
-            Self::Qwen => Agent::QwenCode,
-            Self::Pi => Agent::Pi,
-            Self::Kimi => Agent::KimiCode,
-            Self::Antigravity => Agent::Antigravity,
-        }
-    }
-}
-
-pub(crate) fn agents(list: &[WriteAgent]) -> Vec<Agent> {
-    list.iter().copied().map(WriteAgent::agent).collect()
+pub(crate) fn agents(list: &[CliAgent]) -> Vec<Agent> {
+    list.iter().copied().map(CliAgent::agent).collect()
 }
 
 #[derive(Subcommand)]
@@ -67,11 +35,11 @@ pub(crate) enum McpAction {
         name: String,
         /// Copy this agent's entry when agents use the name for different servers
         #[arg(long, value_enum)]
-        from: Option<WriteAgent>,
+        from: Option<CliAgent>,
         /// Add it to these agents (comma-separated; default: every installed agent
         /// that does not have it)
         #[arg(long, value_enum, value_delimiter = ',')]
-        to: Vec<WriteAgent>,
+        to: Vec<CliAgent>,
         /// Actually make the changes; without this flag only a dry run is printed
         #[arg(long)]
         yes: bool,
@@ -92,7 +60,7 @@ pub(crate) enum McpAction {
         all: bool,
         /// Only this agent's entries
         #[arg(long, value_enum)]
-        agent: Option<WriteAgent>,
+        agent: Option<CliAgent>,
     },
     /// Connect Yardmaster's own MCP server to your agents (dry run unless --yes)
     ///
@@ -104,7 +72,7 @@ pub(crate) enum McpAction {
         /// Only these agents (comma-separated; default: every installed agent that is
         /// not connected)
         #[arg(long, value_enum, value_delimiter = ',')]
-        to: Vec<WriteAgent>,
+        to: Vec<CliAgent>,
         /// The server binary agents should start: `yardmaster-mcp`, or the Yardmaster
         /// app binary (started with --mcp). Default: yardmaster-mcp on PATH
         #[arg(long)]
@@ -120,7 +88,7 @@ pub(crate) enum McpAction {
     Disconnect {
         /// Only these agents (comma-separated; default: every agent that has it)
         #[arg(long, value_enum, value_delimiter = ',')]
-        from: Vec<WriteAgent>,
+        from: Vec<CliAgent>,
         /// Actually make the changes; without this flag only a dry run is printed
         #[arg(long)]
         yes: bool,
@@ -204,7 +172,7 @@ pub(crate) enum SkillsAction {
         /// Link into these agents (comma-separated; default: every agent that already
         /// has a skills folder)
         #[arg(long, value_enum, value_delimiter = ',')]
-        to: Vec<WriteAgent>,
+        to: Vec<CliAgent>,
         /// Actually make the links; without this flag only a dry run is printed
         #[arg(long)]
         yes: bool,
@@ -221,7 +189,7 @@ pub(crate) enum SkillsAction {
         /// Remove the links from these agents (comma-separated; default: every agent
         /// that has a skills folder)
         #[arg(long, value_enum, value_delimiter = ',')]
-        from: Vec<WriteAgent>,
+        from: Vec<CliAgent>,
         /// Actually remove the links; without this flag only a dry run is printed
         #[arg(long)]
         yes: bool,
@@ -340,8 +308,8 @@ pub(crate) fn roots() -> anyhow::Result<ConfigRoots> {
 fn mcp_copy(
     json: bool,
     name: &str,
-    from: Option<WriteAgent>,
-    to: &[WriteAgent],
+    from: Option<CliAgent>,
+    to: &[CliAgent],
     yes: bool,
 ) -> anyhow::Result<()> {
     let roots = roots()?;
@@ -352,25 +320,20 @@ fn mcp_copy(
     );
     let pick = McpPick {
         name: name.to_owned(),
-        agent: from.map(WriteAgent::agent),
+        agent: from.map(CliAgent::agent),
     };
     let plan = plan_mcp_copy(&roots, &hints, &pick, &agents(to))?;
     let header = mcp_header(plan.source(), Some(&roots.home));
     execute(json, yes, &plan, &header, Verb::Run)
 }
 
-fn skills_link(json: bool, names: &[String], to: &[WriteAgent], yes: bool) -> anyhow::Result<()> {
+fn skills_link(json: bool, names: &[String], to: &[CliAgent], yes: bool) -> anyhow::Result<()> {
     let plan = plan_skill_links(&roots()?, names, &agents(to))?;
     let header = skills_header(Verb::Link, plan.steps());
     execute(json, yes, &plan, &header, Verb::Link)
 }
 
-fn skills_unlink(
-    json: bool,
-    names: &[String],
-    from: &[WriteAgent],
-    yes: bool,
-) -> anyhow::Result<()> {
+fn skills_unlink(json: bool, names: &[String], from: &[CliAgent], yes: bool) -> anyhow::Result<()> {
     let plan = plan_skill_unlinks(&roots()?, names, &agents(from))?;
     let header = skills_header(Verb::Unlink, plan.steps());
     execute(json, yes, &plan, &header, Verb::Unlink)
@@ -626,17 +589,17 @@ mod tests {
 
     #[test]
     fn write_agents_map_to_the_agents_they_name() {
-        assert_eq!(WriteAgent::Claude.agent(), Agent::ClaudeCode);
-        assert_eq!(WriteAgent::Codex.agent(), Agent::Codex);
-        assert_eq!(WriteAgent::Opencode.agent(), Agent::OpenCode);
-        assert_eq!(WriteAgent::Cursor.agent(), Agent::Cursor);
-        assert_eq!(WriteAgent::Gemini.agent(), Agent::GeminiCli);
-        assert_eq!(WriteAgent::Qwen.agent(), Agent::QwenCode);
-        assert_eq!(WriteAgent::Pi.agent(), Agent::Pi);
-        assert_eq!(WriteAgent::Kimi.agent(), Agent::KimiCode);
-        assert_eq!(WriteAgent::Antigravity.agent(), Agent::Antigravity);
+        assert_eq!(CliAgent::Claude.agent(), Agent::ClaudeCode);
+        assert_eq!(CliAgent::Codex.agent(), Agent::Codex);
+        assert_eq!(CliAgent::Opencode.agent(), Agent::OpenCode);
+        assert_eq!(CliAgent::Cursor.agent(), Agent::Cursor);
+        assert_eq!(CliAgent::Gemini.agent(), Agent::GeminiCli);
+        assert_eq!(CliAgent::Qwen.agent(), Agent::QwenCode);
+        assert_eq!(CliAgent::Pi.agent(), Agent::Pi);
+        assert_eq!(CliAgent::Kimi.agent(), Agent::KimiCode);
+        assert_eq!(CliAgent::Antigravity.agent(), Agent::Antigravity);
         assert_eq!(
-            agents(&[WriteAgent::Gemini, WriteAgent::Claude]),
+            agents(&[CliAgent::Gemini, CliAgent::Claude]),
             vec![Agent::GeminiCli, Agent::ClaudeCode]
         );
         let left = agents(&[]);
@@ -665,14 +628,14 @@ mod tests {
             panic!("expected copy");
         };
         assert_eq!(name, "figma");
-        assert_eq!(from, Some(WriteAgent::Claude));
+        assert_eq!(from, Some(CliAgent::Claude));
         assert_eq!(
             to,
             vec![
-                WriteAgent::Codex,
-                WriteAgent::Opencode,
-                WriteAgent::Cursor,
-                WriteAgent::Gemini
+                CliAgent::Codex,
+                CliAgent::Opencode,
+                CliAgent::Cursor,
+                CliAgent::Gemini
             ]
         );
         assert!(!yes);
@@ -699,7 +662,7 @@ mod tests {
             panic!("expected link");
         };
         assert!(names.is_empty() && all && !yes);
-        assert_eq!(to, vec![WriteAgent::Claude, WriteAgent::Codex]);
+        assert_eq!(to, vec![CliAgent::Claude, CliAgent::Codex]);
 
         let named = Skills::try_parse_from(["t", "unlink", "a", "b", "--from", "cursor", "--yes"])
             .expect("parses");
@@ -714,7 +677,7 @@ mod tests {
         };
         assert_eq!(names, vec!["a", "b"]);
         assert!(!all && yes);
-        assert_eq!(from, vec![WriteAgent::Cursor]);
+        assert_eq!(from, vec![CliAgent::Cursor]);
     }
 
     #[test]

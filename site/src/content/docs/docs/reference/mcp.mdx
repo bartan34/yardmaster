@@ -110,7 +110,7 @@ Takes no arguments.
 
 ## `disk_footprint`
 
-Where development data sits on this machine's disk: free space, then package caches, Xcode and simulators, Android, toolchains, test browsers, editor caches, local AI models, container disks, project build output, and old installers, by group and by target, each `safe` (caches re-created on demand), `review`, or `elsewhere` (cleaned by its owner's command or app). Measures the disk now, which can take several seconds. Call it when a build fails for lack of space or before suggesting a cleanup. Pass group to narrow it, top for more targets. Read-only: it never cleans; the user does that in Yardmaster -&gt; Reclaim.
+Where development data sits on this machine's disk: free space, then package caches, Xcode and simulators, Android, toolchains, test browsers, editor caches, local AI models, container disks, project build output, and old installers, by group and by target, each `safe` (caches re-created on demand), `review`, or `elsewhere` (cleaned by its owner's command or app). Measures the disk, which can take several seconds; one scan runs at a time and a result under a minute old is reused. Call it when a build fails for lack of space or before suggesting a cleanup. Pass group to narrow it, top for more targets. Read-only: it never cleans; the user does that in Yardmaster -&gt; Reclaim.
 
 Annotations: read-only: yes, idempotent: yes.
 
@@ -174,7 +174,7 @@ Annotations: read-only: yes, idempotent: yes.
 
 ## `kill_port`
 
-Stop the process listening on a TCP port. Graceful by default: SIGTERM, wait, verify the port is free. Pass force=true only after a call reported still_running. Refuses databases, Docker, editors, OS services, other users' processes, and servers started by a different agent session that is still running.
+Stop the process listening on a TCP port. Graceful by default: SIGTERM, wait, verify the port is free. Pass force=true only after a call reported still_running. Refuses databases, Docker, editors, OS services, other users' processes, apps that are not a dev server unless an agent started them, and servers started by a different agent session that is still running.
 
 Annotations: read-only: no, destructive: yes, idempotent: no.
 

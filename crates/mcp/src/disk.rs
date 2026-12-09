@@ -66,9 +66,9 @@ impl ScanGate {
         }
     }
 
-    /// The report for `group`: a stored one under [`REUSE_MS`] old at `now_ms`, else the
+    /// The report for `group`: a stored one under [`REUSE_MS`] old at `now_ms()`, else the
     /// result of `scan` (which returns `None` when nothing can be scanned, e.g. no home
-    /// folder), stored for the next call.
+    /// folder), stored with the post-scan timestamp for the next call.
     ///
     /// # Errors
     ///
@@ -76,10 +76,10 @@ impl ScanGate {
     pub fn get(
         &self,
         group: Option<Group>,
-        now_ms: u64,
+        mut now_ms: impl FnMut() -> u64,
         scan: impl FnOnce() -> Option<SpaceReport>,
     ) -> Result<Option<Arc<SpaceReport>>, ScanBusy> {
-        if let Some(report) = self.reusable(group, now_ms) {
+        if let Some(report) = self.reusable(group, now_ms()) {
             return Ok(Some(report));
         }
         if self
@@ -93,10 +93,11 @@ impl ScanGate {
         let Some(report) = scan() else {
             return Ok(None);
         };
+        let finished_ms = now_ms();
         let report = Arc::new(report);
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         last.retain(|(g, _, _)| *g != group);
-        last.push((group, Arc::clone(&report), now_ms));
+        last.push((group, Arc::clone(&report), finished_ms));
         Ok(Some(report))
     }
 
@@ -464,14 +465,20 @@ mod tests {
     #[test]
     fn a_second_scan_is_refused_while_one_runs() {
         let gate = ScanGate::new();
-        let inner = gate.get(None, NOW, || {
-            // Called from inside the first scan.
-            assert_eq!(gate.get(Some(Group::Xcode), NOW, || None), Err(ScanBusy));
-            Some(report())
-        });
+        let inner = gate.get(
+            None,
+            || NOW,
+            || {
+                // Called from inside the first scan.
+                assert_eq!(gate.get(Some(Group::Xcode), || NOW, || None), Err(ScanBusy));
+                Some(report())
+            },
+        );
         assert!(inner.unwrap().is_some());
         // The flag is clear again.
-        assert!(gate.get(Some(Group::Xcode), NOW, || Some(report())).is_ok());
+        assert!(gate
+            .get(Some(Group::Xcode), || NOW, || Some(report()))
+            .is_ok());
         assert!(ScanBusy.to_string().contains("already running"));
     }
 
@@ -480,10 +487,14 @@ mod tests {
         let gate = ScanGate::new();
         let runs = std::cell::Cell::new(0);
         let scan = |group, at| {
-            gate.get(group, at, || {
-                runs.set(runs.get() + 1);
-                Some(report())
-            })
+            gate.get(
+                group,
+                || at,
+                || {
+                    runs.set(runs.get() + 1);
+                    Some(report())
+                },
+            )
             .unwrap()
             .unwrap()
         };
@@ -497,12 +508,60 @@ mod tests {
     }
 
     #[test]
+    fn slow_scan_records_post_scan_timestamp() {
+        let gate = ScanGate::new();
+        let clock = std::cell::Cell::new(NOW);
+        let runs = std::cell::Cell::new(0);
+        let _ = gate
+            .get(
+                None,
+                || clock.get(),
+                || {
+                    runs.set(runs.get() + 1);
+                    // Simulate a 45-second scan.
+                    clock.set(NOW + 45_000);
+                    Some(report())
+                },
+            )
+            .unwrap()
+            .unwrap();
+        // 30 seconds after scan finish (75s after start > REUSE_MS): must still reuse.
+        clock.set(NOW + 75_000);
+        let _ = gate
+            .get(
+                None,
+                || clock.get(),
+                || {
+                    runs.set(runs.get() + 1);
+                    Some(report())
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(runs.get(), 1);
+        // 60 seconds after scan finish: now expired.
+        clock.set(NOW + 45_000 + REUSE_MS);
+        let _ = gate
+            .get(
+                None,
+                || clock.get(),
+                || {
+                    runs.set(runs.get() + 1);
+                    Some(report())
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(runs.get(), 2);
+    }
+
+    #[test]
     fn a_panicking_scan_does_not_leave_the_gate_closed() {
         let gate = ScanGate::new();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = gate.get(None, NOW, || panic!("boom"));
+            let _ = gate.get(None, || NOW, || panic!("boom"));
         }));
         assert!(r.is_err());
-        assert!(gate.get(None, NOW, || Some(report())).is_ok());
+        assert!(gate.get(None, || NOW, || Some(report())).is_ok());
     }
 }

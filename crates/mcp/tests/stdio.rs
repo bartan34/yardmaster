@@ -502,3 +502,26 @@ fn check_tools_read_an_isolated_home_and_never_return_values() {
     assert!(!everything.contains(FAKE_VALUE));
     let _ = Path::new("");
 }
+
+#[test]
+fn invalid_ports_and_overlong_queries_are_rejected() {
+    let sandbox = Sandbox::new("invalid");
+    let mut messages = handshake();
+    messages.push(call(2, "whois", &json!({ "port": 0 })));
+    messages.push(call(3, "kill_port", &json!({ "port": 0 })));
+    messages.push(call(4, "get_free_port", &json!({ "from": 0, "to": 100 })));
+    messages.push(call(
+        5,
+        "search_history",
+        &json!({ "query": "a".repeat(600) }),
+    ));
+    let responses = run_session_in(&messages, &sandbox);
+
+    for id in [2, 3, 4, 5] {
+        let resp = by_id(&responses, id);
+        assert!(
+            resp.get("error").is_some(),
+            "expected invalid_params error for call {id}: {resp}"
+        );
+    }
+}
