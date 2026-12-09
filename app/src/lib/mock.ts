@@ -3903,7 +3903,7 @@ function spaceTargetDetail(id: string): TargetDetail {
     after: t.after,
     handoff: t.handoff && { ...t.handoff, runnable: OWNER_TARGETS.includes(t.id) },
     roots: t.roots,
-    busy: t.owner ? `${t.owner} is running. Nothing here moves until it quits.` : null,
+    busy: t.owner ? `${t.owner} is running. Quit it first, or confirm each item when you clean.` : null,
     items: items.slice(0, 500).map(spaceItemRow),
     more: Math.max(0, items.length - 500),
     movable: items.filter(isMovable).length,
@@ -3911,7 +3911,7 @@ function spaceTargetDetail(id: string): TargetDetail {
   };
 }
 
-function spacePreview(selection: CleanSelection, recentOk: SpacePick[]): CleanPreview {
+function spacePreview(selection: CleanSelection, confirmedPicks: SpacePick[]): CleanPreview {
   const targetOf = (i: MockSpaceItem) => spaceTargets.find((t) => t.id === i.target);
   const candidates = spaceItems.filter((i) => {
     const t = targetOf(i);
@@ -3922,19 +3922,24 @@ function spacePreview(selection: CleanSelection, recentOk: SpacePick[]): CleanPr
     if (selection.kind === "target") return t.id === selection.id;
     return selection.items.some((p) => p.target === i.target && p.path === i.path);
   });
-  // As `plan_clean_confirmed`: only a clean picked by hand takes a confirmation.
-  const byHand = selection.kind !== "safe";
-  const confirmed = (i: MockSpaceItem) => byHand && recentOk.some((p) => p.target === i.target && p.path === i.path);
+  // As `plan_clean_confirmed`: an item in use moves once the user confirms it.
+  const confirmed = (i: MockSpaceItem) => confirmedPicks.some((p) => p.target === i.target && p.path === i.path);
+  const inUse = (i: MockSpaceItem) => {
+    const owner = targetOf(i)?.owner;
+    return [...(owner ? [`${owner} is running`] : []), ...(i.recent ? ["Written 4 minutes ago"] : [])];
+  };
   const moving: MockSpaceItem[] = [];
-  const recentOkItems = new Set<MockSpaceItem>();
-  const refused: { item: MockSpaceItem; reason: string; confirmable?: boolean }[] = [];
+  const confirmedItems = new Set<MockSpaceItem>();
+  const refused: { item: MockSpaceItem; reason: string; inUse?: string[] }[] = [];
   for (const i of candidates) {
+    const found = inUse(i);
     if (i.class === "elsewhere") refused.push({ item: i, reason: "cleaned up by its owner" });
     else if (i.keep !== null) refused.push({ item: i, reason: "kept" });
-    else if (targetOf(i)?.owner) refused.push({ item: i, reason: "its app is running" });
-    else if (i.recent && !confirmed(i)) refused.push({ item: i, reason: "written in the last 10 minutes", confirmable: byHand });
-    else {
-      if (i.recent) recentOkItems.add(i);
+    else if (found.length > 0 && !confirmed(i)) {
+      const reason = targetOf(i)?.owner ? "its app is running" : "written in the last 10 minutes";
+      refused.push({ item: i, reason, inUse: found });
+    } else {
+      if (found.length > 0) confirmedItems.add(i);
       moving.push(i);
     }
   }
@@ -3954,7 +3959,7 @@ function spacePreview(selection: CleanSelection, recentOk: SpacePick[]): CleanPr
       detail: spaceItemRow(i).detail,
       class_label: SPACE_CLASS_LABEL[i.class],
       size: spaceSize(i.bytes),
-      recent_ok: recentOkItems.has(i),
+      in_use: confirmedItems.has(i) ? inUse(i) : [],
     })),
     more: Math.max(0, moving.length - 50),
     refused: refused.slice(0, 50).map((r) => ({
@@ -3962,13 +3967,7 @@ function spacePreview(selection: CleanSelection, recentOk: SpacePick[]): CleanPr
       label: r.item.label,
       reason: r.reason,
       size: spaceSize(r.item.bytes),
-      confirm: r.confirmable
-        ? {
-            target: r.item.target,
-            path: r.item.path,
-            warning: "Written 4 minutes ago. Whatever wrote it may still be using it.",
-          }
-        : null,
+      confirm: r.inUse ? { target: r.item.target, path: r.item.path, reasons: r.inUse } : null,
     })),
     refused_more: Math.max(0, refused.length - 50),
     trash_dir: MOCK_BIN,
@@ -4422,8 +4421,8 @@ export const mockBackend = {
       return Promise.reject(e);
     }
   },
-  previewClean(selection: CleanSelection, recentOk: SpacePick[] = []): Promise<CleanPreview> {
-    return later(spacePreview(selection, recentOk), 300);
+  previewClean(selection: CleanSelection, confirmed: SpacePick[] = []): Promise<CleanPreview> {
+    return later(spacePreview(selection, confirmed), 300);
   },
   spaceSizeLabel(bytes: number): Promise<string> {
     return Promise.resolve(spaceSize(bytes));
