@@ -1136,20 +1136,46 @@ fn bin_match(m: &Moved, deleted: i64) -> BinMatch {
 }
 
 /// Puts one path back from the Recycle Bin: the entry with the same original path that
-/// matches the record best, the one deleted closest to when the path moved among equals.
+/// was deleted within two minutes of when the path moved, the closest one among several.
+/// An entry that only may be it ([`BinMatch::Maybe`]) is never restored: it could be a
+/// later deletion of the same path, so the user picks it in the Recycle Bin instead.
 #[cfg(windows)]
 fn restore_recycle_bin(m: &Moved) -> Result<(), String> {
     let items = trash::os_limited::list().map_err(|err| err.to_string())?;
     let at = i64::try_from(m.moved_ms.unwrap_or(m.at_ms) / 1000).unwrap_or(i64::MAX);
-    let best = items
+    let mut unsure = false;
+    let mut best = None;
+    for item in items
         .into_iter()
         .filter(|i| i.original_path() == m.original)
-        .map(|i| (bin_match(m, i.time_deleted), i))
-        .filter(|(found, _)| *found != BinMatch::No)
-        .max_by_key(|(found, i)| (*found, std::cmp::Reverse(i.time_deleted.abs_diff(at))))
-        .map(|(_, i)| i)
-        .ok_or_else(|| "no longer in the Recycle Bin".to_owned())?;
-    trash::os_limited::restore_all([best]).map_err(|err| err.to_string())
+    {
+        match bin_match(m, item.time_deleted) {
+            BinMatch::Yes => best = closer(best, item, at),
+            BinMatch::Maybe => unsure = true,
+            BinMatch::No => {}
+        }
+    }
+    match best {
+        Some(item) => trash::os_limited::restore_all([item]).map_err(|err| err.to_string()),
+        None if unsure => Err(
+            "cannot tell which Recycle Bin entry this is; restore it from the Recycle Bin"
+                .to_owned(),
+        ),
+        None => Err("no longer in the Recycle Bin".to_owned()),
+    }
+}
+
+/// The one of `best` and `item` deleted closer to `at` (Unix s).
+#[cfg(windows)]
+fn closer(
+    best: Option<trash::TrashItem>,
+    item: trash::TrashItem,
+    at: i64,
+) -> Option<trash::TrashItem> {
+    match best {
+        Some(b) if b.time_deleted.abs_diff(at) <= item.time_deleted.abs_diff(at) => Some(b),
+        _ => Some(item),
+    }
 }
 
 #[cfg(not(windows))]
