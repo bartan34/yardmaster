@@ -86,10 +86,11 @@ pub fn check(
             process: target.process_name.clone(),
         });
     };
-    // An ended session stays stoppable, which is the point of leftovers. Liveness is
-    // `Some(false)` for a session known to be over; `None` (no pid, so every env-only
-    // attribution once the agent is gone) keeps main's behaviour: not known to be dead.
-    if owner.session_alive == Some(false) {
+    // Only a session known to be alive is off limits. `None` is what core reports when
+    // there is no session pid, which is every env-only attribution (Codex, Gemini,
+    // OpenCode, …) once its agent has ended: exactly the leftovers this tool exists to
+    // stop. Refusing it would also call an ended session "still running".
+    if owner.session_alive != Some(true) {
         return None;
     }
     if me.is_some_and(|me| owner.same_session(me)) {
@@ -236,20 +237,13 @@ mod tests {
     }
 
     #[test]
-    fn unknown_session_liveness_fails_closed_for_other_callers() {
+    fn unknown_session_liveness_counts_as_ended() {
+        // No session pid (an env-only attribution whose agent is gone): a leftover.
         let mut e = entry("node");
         let mut detached = owner(7, true);
         detached.session_alive = None;
-        e.agent = Some(detached.clone());
-
-        assert!(matches!(
-            check(&e, Some(&owner(8, true)), &[]),
-            Some(Refusal::OtherAgentSession { .. })
-        ));
-        assert!(matches!(
-            check(&e, None, &[]),
-            Some(Refusal::OtherAgentSession { .. })
-        ));
-        assert_eq!(check(&e, Some(&detached), &[]), None);
+        e.agent = Some(detached);
+        assert_eq!(check(&e, Some(&owner(8, true)), &[]), None);
+        assert_eq!(check(&e, None, &[]), None);
     }
 }

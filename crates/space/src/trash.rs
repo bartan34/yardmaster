@@ -64,8 +64,13 @@ pub struct Moved {
     pub batch: String,
     /// The item within the batch; an item's paths move and come back together.
     pub item: u32,
-    /// When it moved, Unix ms.
+    /// When its batch began, Unix ms.
     pub at_ms: u64,
+    /// When this path itself moved, Unix ms; `None` in journals from before this was
+    /// recorded. A batch can run for minutes, so the Recycle Bin's deletion time is
+    /// matched against this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_ms: Option<u64>,
     /// What moved it: a catalog target id (`npm-cache`) or `agent:<kind>` for agent data.
     pub what: String,
     /// The item's name in the list.
@@ -779,19 +784,26 @@ impl Trash {
 
     fn state_of(&self, paths: &[Moved], in_bin: Option<&[(PathBuf, i64)]>) -> ItemState {
         if self.os == Os::Windows {
-            return match in_bin {
-                Some(list)
-                    if paths.iter().all(|p| {
-                        let at = i64::try_from(p.at_ms / 1000).unwrap_or(i64::MAX);
-                        list.iter().any(|(orig, deleted)| {
-                            *orig == p.original && deleted.abs_diff(at) <= 120
-                        })
-                    }) =>
-                {
-                    ItemState::InTrash
+            let Some(list) = in_bin else {
+                return ItemState::Unknown;
+            };
+            let mut unknown = false;
+            for p in paths {
+                let found = list
+                    .iter()
+                    .filter(|(orig, _)| *orig == p.original)
+                    .map(|(_, deleted)| bin_match(p, *deleted))
+                    .max();
+                match found {
+                    Some(BinMatch::Yes) => {}
+                    Some(BinMatch::Maybe) => unknown = true,
+                    Some(BinMatch::No) | None => return ItemState::Gone,
                 }
-                Some(_) => ItemState::Gone,
-                None => ItemState::Unknown,
+            }
+            return if unknown {
+                ItemState::Unknown
+            } else {
+                ItemState::InTrash
             };
         }
         let mut unknown = false;
@@ -886,6 +898,7 @@ impl BatchWriter<'_> {
                     batch: self.id.clone(),
                     item,
                     at_ms: self.at_ms,
+                    moved_ms: Some(now_ms()),
                     what: what.to_owned(),
                     label: label.to_owned(),
                     original: path.clone(),
@@ -981,15 +994,18 @@ fn is_strictly_inside(path: &Path, root: &Path) -> bool {
         && !follows_a_link(path, root)
 }
 
-/// Whether any component of `path` below `root` is a symlink. A journal is a file a user
+/// Whether a folder between `root` and `path` is a symlink. A journal is a file a user
 /// can edit, so a record pointing through a link would take `remove_file` or a rename
-/// outside the Trash. Checked with `symlink_metadata`, which does not follow.
+/// outside the Trash. The last component may be a link: a trashed item can be one, and
+/// renaming or removing a link moves the link, never what it points to. Checked with
+/// `symlink_metadata`, which does not follow.
 fn follows_a_link(path: &Path, root: &Path) -> bool {
     let Ok(rest) = path.strip_prefix(root) else {
         return true;
     };
+    let parts: Vec<_> = rest.components().collect();
     let mut at = root.to_path_buf();
-    for part in rest.components() {
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
         at.push(part);
         if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
             return true;
@@ -1095,18 +1111,67 @@ fn move_recycle_bin(_path: &Path) -> io::Result<()> {
     Err(io::Error::other("the Recycle Bin exists only on Windows"))
 }
 
-/// Puts one path back from the Recycle Bin: the newest entry with the same original
-/// path deleted within two minutes of the journal's time.
+/// How a Recycle Bin entry with the same original path relates to a journal record,
+/// worst to best.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum BinMatch {
+    /// Deleted at another time: not the path Yardmaster moved.
+    No,
+    /// A record from before per-path times were kept, and an entry deleted after its
+    /// batch's first two minutes: it may be the one (a long batch) or a later deletion.
+    Maybe,
+    /// Deleted within two minutes of when the path moved.
+    Yes,
+}
+
+/// Whether a Recycle Bin entry deleted at `deleted` (Unix s) is the path `m` recorded.
+fn bin_match(m: &Moved, deleted: i64) -> BinMatch {
+    let secs = |ms: u64| i64::try_from(ms / 1000).unwrap_or(i64::MAX);
+    match m.moved_ms {
+        Some(ms) if deleted.abs_diff(secs(ms)) <= 120 => BinMatch::Yes,
+        None if deleted.abs_diff(secs(m.at_ms)) <= 120 => BinMatch::Yes,
+        None if deleted > secs(m.at_ms) => BinMatch::Maybe,
+        Some(_) | None => BinMatch::No,
+    }
+}
+
+/// Puts one path back from the Recycle Bin: the entry with the same original path that
+/// was deleted within two minutes of when the path moved, the closest one among several.
+/// An entry that only may be it ([`BinMatch::Maybe`]) is never restored: it could be a
+/// later deletion of the same path, so the user picks it in the Recycle Bin instead.
 #[cfg(windows)]
 fn restore_recycle_bin(m: &Moved) -> Result<(), String> {
     let items = trash::os_limited::list().map_err(|err| err.to_string())?;
-    let at = i64::try_from(m.at_ms / 1000).unwrap_or(i64::MAX);
-    let best = items
+    let at = i64::try_from(m.moved_ms.unwrap_or(m.at_ms) / 1000).unwrap_or(i64::MAX);
+    let mut unsure = false;
+    let mut best = None;
+    for item in items
         .into_iter()
-        .filter(|i| i.original_path() == m.original && (i.time_deleted - at).abs() <= 120)
-        .max_by_key(|i| i.time_deleted)
-        .ok_or_else(|| "no longer in the Recycle Bin".to_owned())?;
-    trash::os_limited::restore_all([best]).map_err(|err| err.to_string())
+        .filter(|i| i.original_path() == m.original)
+    {
+        match bin_match(m, item.time_deleted) {
+            BinMatch::Yes => best = Some(closer(best, item, at)),
+            BinMatch::Maybe => unsure = true,
+            BinMatch::No => {}
+        }
+    }
+    match best {
+        Some(item) => trash::os_limited::restore_all([item]).map_err(|err| err.to_string()),
+        None if unsure => Err(
+            "cannot tell which Recycle Bin entry this is; restore it from the Recycle Bin"
+                .to_owned(),
+        ),
+        None => Err("no longer in the Recycle Bin".to_owned()),
+    }
+}
+
+/// The one of `best` and `item` deleted closer to `at` (Unix s).
+#[cfg(windows)]
+fn closer(best: Option<trash::TrashItem>, item: trash::TrashItem, at: i64) -> trash::TrashItem {
+    match best {
+        Some(b) if b.time_deleted.abs_diff(at) <= item.time_deleted.abs_diff(at) => b,
+        _ => item,
+    }
 }
 
 #[cfg(not(windows))]
@@ -1166,6 +1231,12 @@ mod tests {
             &trash.bin.join("plain/keep.trashinfo"),
             &trash.bin
         ));
+        // An item that is itself a link can still be put back.
+        assert!(is_strictly_inside(&link, &trash.bin));
+        // `info` as a link is a folder in between, so it is refused.
+        let info = trash.bin.join("info");
+        std::os::unix::fs::symlink(&outside, &info).unwrap();
+        assert!(!is_strictly_inside(&info.join("x.trashinfo"), &trash.bin));
     }
 
     #[test]
@@ -1570,6 +1641,7 @@ mod tests {
             batch: "1-2-0".into(),
             item: 0,
             at_ms: 1_000,
+            moved_ms: None,
             what: "t".into(),
             label: "x".into(),
             original,
@@ -1625,13 +1697,51 @@ mod tests {
     }
 
     #[test]
-    fn windows_state_of_checks_deletion_timestamp_window() {
+    fn windows_state_of_matches_the_time_the_path_moved() {
+        let (_tmp, env, trash) = setup(Os::Windows);
+        let orig = env.home.join("cache");
+        // The batch began at 1000 s; this path moved ten minutes later.
+        let moved = Moved {
+            batch: "1-2-0".into(),
+            item: 0,
+            at_ms: 1_000_000,
+            moved_ms: Some(1_600_000),
+            what: "t".into(),
+            label: "cache".into(),
+            original: orig.clone(),
+            trashed: None,
+            info: None,
+            ident: None,
+            bytes: 1,
+        };
+        let state = |deleted: i64| {
+            trash.state_of(
+                std::slice::from_ref(&moved),
+                Some(&[(orig.clone(), deleted)]),
+            )
+        };
+        assert_eq!(state(1650), ItemState::InTrash);
+        assert_eq!(state(1000), ItemState::Gone);
+        assert_eq!(state(5000), ItemState::Gone);
+        assert_eq!(
+            trash.state_of(std::slice::from_ref(&moved), Some(&[])),
+            ItemState::Gone
+        );
+        assert_eq!(
+            trash.state_of(std::slice::from_ref(&moved), None),
+            ItemState::Unknown
+        );
+    }
+
+    #[test]
+    fn windows_state_of_an_old_record_is_unknown_rather_than_gone_when_unsure() {
         let (_tmp, env, trash) = setup(Os::Windows);
         let orig = env.home.join("cache");
         let moved = Moved {
             batch: "1-2-0".into(),
             item: 0,
             at_ms: 1_000_000, // 1000 s
+            moved_ms: None,
             what: "t".into(),
             label: "cache".into(),
             original: orig.clone(),
@@ -1644,8 +1754,14 @@ mod tests {
             trash.state_of(std::slice::from_ref(&moved), Some(&[(orig.clone(), 1050)])),
             ItemState::InTrash
         );
+        // Deleted long after the batch began: a long batch or a later deletion.
         assert_eq!(
-            trash.state_of(&[moved], Some(&[(orig, 5000)])),
+            trash.state_of(std::slice::from_ref(&moved), Some(&[(orig.clone(), 5000)])),
+            ItemState::Unknown
+        );
+        // Deleted before the batch began: not ours.
+        assert_eq!(
+            trash.state_of(&[moved], Some(&[(orig, 500)])),
             ItemState::Gone
         );
     }

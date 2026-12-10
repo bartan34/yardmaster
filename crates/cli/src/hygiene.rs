@@ -426,11 +426,9 @@ fn sanitize_audit(audit: &mut Audit, risky_only: bool) {
     }
     if risky_only {
         audit.actions.retain(|a| !a.risks.is_empty());
-        // `Audit::risky` names positions in `actions`; after the retain those positions
-        // have moved, so renumber to keep the field meaning what `audit.rs` documents.
-        for (at, action) in audit.actions.iter_mut().enumerate() {
-            action.index = at;
-        }
+        // `Audit::risky` names positions in `actions`, which the retain moved; each
+        // action's `index` stays its place in the session, as `audit.rs` documents.
+        audit.risky = (0..audit.actions.len()).collect();
         audit.commands.clear();
         audit.files_written.clear();
         audit.files_read.clear();
@@ -479,7 +477,7 @@ pub(crate) fn audit(json: bool, session: &str, risky_only: bool) -> anyhow::Resu
     let risky: Vec<_> = audit
         .risky
         .iter()
-        .filter_map(|i| audit.actions.iter().find(|a| a.index == *i))
+        .filter_map(|&i| audit.actions.get(i))
         .collect();
     if !risky.is_empty() {
         println!("\nWORTH A LOOK");
@@ -666,5 +664,36 @@ mod tests {
         assert!(audit.files_written.is_empty());
         assert!(audit.files_read.is_empty());
         assert_eq!(audit.counts.risky, 1);
+    }
+
+    #[test]
+    fn risky_only_keeps_each_action_index_and_renumbers_risky() {
+        let action = |index: usize, risky: bool| Action {
+            index,
+            at: None,
+            kind: ActionKind::Command,
+            tool: "Bash".into(),
+            detail: Some("ls".into()),
+            risks: if risky {
+                vec![Risk::Network]
+            } else {
+                Vec::new()
+            },
+        };
+        let mut audit = Audit {
+            actions: (0..9).map(|i| action(i, i == 8)).collect(),
+            commands: Vec::new(),
+            files_written: Vec::new(),
+            files_read: Vec::new(),
+            urls: Vec::new(),
+            counts: Counts::default(),
+            turns: 1,
+            risky: vec![8],
+        };
+        sanitize_audit(&mut audit, true);
+        assert_eq!(audit.actions.len(), 1);
+        // The session position stays; `risky` points into the filtered list.
+        assert_eq!(audit.actions[0].index, 8);
+        assert_eq!(audit.risky, vec![0]);
     }
 }
