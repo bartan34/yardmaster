@@ -312,10 +312,7 @@ mod tests {
         };
         let clean = redact_snippet(&split);
         let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
-        assert!(
-            !combined.contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789"),
-            "{combined}"
-        );
+        assert!(!combined.contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
         assert!(!combined.contains("abcdefghijklmnopqrstuvwxyz0123456789"));
         assert!(!combined.contains('\u{1b}'));
 
@@ -346,15 +343,9 @@ mod tests {
         };
         let clean = redact_snippet(&snippet);
         let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
-        assert!(!combined.contains(token), "{combined}");
-        assert!(
-            !combined.contains("klmnopqrstuvwxyz0123456789"),
-            "{combined}"
-        );
-        assert!(
-            !combined.contains("sk-ant-api03-abcdefghijklmnopqrstuv"),
-            "{combined}"
-        );
+        assert!(!combined.contains(token));
+        assert!(!combined.contains("klmnopqrstuvwxyz0123456789"));
+        assert!(!combined.contains("sk-ant-api03-abcdefghijklmnopqrstuv"));
     }
 
     #[test]
@@ -370,9 +361,9 @@ mod tests {
         };
         let clean = redact_snippet(&snippet);
         let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
-        assert!(!combined.contains("uvwxyz0123456789"), "{combined}");
-        assert!(!combined.contains("qrst"), "{combined}");
-        assert!(combined.starts_with("use "), "{combined}");
+        assert!(!combined.contains("uvwxyz0123456789"));
+        assert!(!combined.contains("qrst"));
+        assert!(combined.starts_with("use "));
     }
 
     #[test]

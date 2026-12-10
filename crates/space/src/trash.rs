@@ -1150,7 +1150,7 @@ fn restore_recycle_bin(m: &Moved) -> Result<(), String> {
         .filter(|i| i.original_path() == m.original)
     {
         match bin_match(m, item.time_deleted) {
-            BinMatch::Yes => best = closer(best, item, at),
+            BinMatch::Yes => best = Some(closer(best, item, at)),
             BinMatch::Maybe => unsure = true,
             BinMatch::No => {}
         }
@@ -1167,14 +1167,10 @@ fn restore_recycle_bin(m: &Moved) -> Result<(), String> {
 
 /// The one of `best` and `item` deleted closer to `at` (Unix s).
 #[cfg(windows)]
-fn closer(
-    best: Option<trash::TrashItem>,
-    item: trash::TrashItem,
-    at: i64,
-) -> Option<trash::TrashItem> {
+fn closer(best: Option<trash::TrashItem>, item: trash::TrashItem, at: i64) -> trash::TrashItem {
     match best {
-        Some(b) if b.time_deleted.abs_diff(at) <= item.time_deleted.abs_diff(at) => Some(b),
-        _ => Some(item),
+        Some(b) if b.time_deleted.abs_diff(at) <= item.time_deleted.abs_diff(at) => b,
+        _ => item,
     }
 }
 
