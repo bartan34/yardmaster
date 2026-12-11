@@ -96,13 +96,6 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
     impact?.cpu_source === "powerlog" ? t("spotlight.impact.sourcePowerlog", { days }) : t("spotlight.impact.sourceSamples");
   const need = impact?.min_hours ?? 6;
   const have = Math.floor(Math.min(before?.hours ?? 0, after?.hours ?? 0));
-  /** A card's detail line: its parts joined, with the how-it-works tip when a status is in it. */
-  const line = (parts: (string | null)[], status: string | null) => (
-    <span className="inline-flex min-w-0 items-center gap-1">
-      <span className="truncate">{[...parts, status].filter(Boolean).join(" · ")}</span>
-      {status && <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />}
-    </span>
-  );
   // Until there are hours after (Spotlight settling, or the first hour still open) the
   // cards show the live reading, marked "now", so they are never empty.
   const cpuStatus = settlingText ?? (compare ? null : after ? t("spotlight.impact.early", { have, need }) : t("spotlight.impact.gathering", { have, need }));
@@ -111,6 +104,30 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   const memValue = memAfter ? memAfter.rss_avg_mb : now ? now.rss_kb / 1024 : undefined;
   const memStatus = settlingText ?? (memCompare || !memAfter ? null : t("spotlight.impact.early", { have: Math.floor(memAfter.mem_hours), need: 1 }));
   const saved = impact?.cpu_saved_secs ?? null;
+  const savedStatus = saved == null ? cpuStatus : compare ? null : t("spotlight.impact.early", { have, need });
+  // A status takes a second line in its card; when any card has one, every card keeps
+  // two lines so the charts under them stay level.
+  const twoLines = cpuStatus !== null || memStatus !== null || savedStatus !== null;
+  /** A card's detail: the facts on one line, the status (with the how-it-works tip) on the next, each cut short when narrow. */
+  const line = (parts: (string | null)[], status: string | null) => {
+    const facts = parts.filter(Boolean).join(" · ");
+    return (
+      <span className="flex min-w-0 flex-col">
+        {facts && <span className="truncate" title={facts}>{facts}</span>}
+        {status && (
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate" title={status}>
+              {status}
+            </span>
+            <span className="shrink-0">
+              <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />
+            </span>
+          </span>
+        )}
+        {twoLines && (!facts || !status) && <span aria-hidden>&nbsp;</span>}
+      </span>
+    );
+  };
   return (
     <section aria-label={t("spotlight.impact.title")}>
       <SecHead
@@ -184,7 +201,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
         <StatCard
           label={t("spotlight.impact.skipped")}
           value={impact?.skipped_changes == null ? DASH : fmtCount(impact.skipped_changes)}
-          detail={t("spotlight.impact.skippedDetail")}
+          detail={line([t("spotlight.impact.skippedDetail")], null)}
         >
           {impact && <ChangesChart hours={impact.changes_by_hour} pick="kept" label={t("spotlight.impact.skippedAria")} />}
         </StatCard>
@@ -194,11 +211,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           detail={
             !impact
               ? collecting
-              : saved == null
-                ? line([], cpuStatus)
-                : compare
-                  ? t("spotlight.impact.savedDetail")
-                  : line([], t("spotlight.impact.early", { have, need }))
+              : line([saved != null && compare ? t("spotlight.impact.savedDetail") : null], savedStatus)
           }
         >
           {impact && saved != null && <SpotlightSavedSpark impact={impact} />}

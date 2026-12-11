@@ -127,7 +127,7 @@ export function SpotlightSpark({
           </span>
         ))}
       </Stripes>
-      <div className="mt-1 flex items-center gap-3 text-fine text-ink-3" aria-hidden>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 whitespace-nowrap text-fine text-ink-3" aria-hidden>
         {before !== null && (
           <span className="flex items-center gap-1">
             <i className="size-1.5 rounded-full bg-ink-3/45" />

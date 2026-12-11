@@ -180,7 +180,7 @@
   "applying": "{{count}} değişiklik uygulanıyor…",
   "error.applyFailed": "{{count}} değişiklik uygulanamadı: {{reason}}",
   "now.baselineHistory": "Mac'in enerji kaydından",
-  "impact.settling": "Spotlight toparlanıyor · bitiş {{time}}",
+  "impact.settling": "Toparlanıyor · bitiş {{time}}",
   "impact.sourceLabel": "Sayılar nereden geliyor",
   "impact.sourcePowerlog": "CPU: macOS'in tuttuğu enerji kaydı (son {{days}} gün), salt okunur. Bellek: Yardmaster'ın dakikada bir aldığı örnekler.",
   "impact.sourceSamples": "CPU ve bellek: Yardmaster'ın Spotlight süreçlerinden dakikada bir aldığı örnekler (macOS'in enerji kaydı okunamadı).",
