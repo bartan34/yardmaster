@@ -38,7 +38,7 @@ const SAMPLE_EVERY: Duration = Duration::from_secs(60);
 /// How often the skipped-changes count is recomputed.
 const SKIPPED_EVERY: Duration = Duration::from_secs(10 * 60);
 /// Stored change counts older than this are measured again.
-const CHURN_MAX_AGE_MS: u64 = 6 * 60 * 60 * 1000;
+const CHURN_MAX_AGE_MS: u64 = 30 * 60 * 1000;
 const HOUR_MS: u64 = 60 * 60 * 1000;
 
 type SharedState<'a> = State<'a, Arc<Shared>>;
@@ -117,6 +117,26 @@ fn quiet(now: u64, until: u64, measuring: usize) -> bool {
     measuring > 0 || now < until
 }
 
+/// How long samples are left out after an apply that changed the list. Spotlight
+/// purges the folders just kept out (or re-imports the ones put back) then, which is
+/// one-time work that must not count as "after".
+const HOLD_AFTER_APPLY_MS: u64 = 30 * 60 * 1000;
+
+/// The new hold end after an apply: `now` plus [`HOLD_AFTER_APPLY_MS`] when at least one
+/// step succeeded (the list changed), never earlier than the hold already `current`.
+fn hold_after_apply(now: u64, current: u64, done: &ApplyReport) -> u64 {
+    if done.results.iter().any(|r| r.ok) {
+        current.max(now.saturating_add(HOLD_AFTER_APPLY_MS))
+    } else {
+        current
+    }
+}
+
+/// Extends the quiet hold after an apply ([`hold_after_apply`]).
+fn hold_samples_after(done: &ApplyReport) {
+    QUIET_UNTIL_MS.fetch_max(hold_after_apply(now_ms(), 0, done), Ordering::AcqRel);
+}
+
 /// Ends a measurement when dropped, on every path.
 struct Measuring;
 
@@ -130,7 +150,8 @@ impl Measuring {
 impl Drop for Measuring {
     fn drop(&mut self) {
         MEASURING.fetch_sub(1, Ordering::AcqRel);
-        QUIET_UNTIL_MS.store(now_ms() + QUIET_AFTER_MS, Ordering::Release);
+        // fetch_max: a measurement never shortens the longer hold after an apply.
+        QUIET_UNTIL_MS.fetch_max(now_ms() + QUIET_AFTER_MS, Ordering::AcqRel);
     }
 }
 
@@ -445,7 +466,9 @@ fn run_apply(plan: &Plan, settings: &SpotlightSettings) -> Result<ApplyReport, S
         data_dir: &data_dir,
         settings,
     };
-    quietly(|| apply::apply(plan, &cx)).map_err(|e| e.to_string())
+    let done = quietly(|| apply::apply(plan, &cx)).map_err(|e| e.to_string())?;
+    hold_samples_after(&done);
+    Ok(done)
 }
 
 /// The dry run of turning the page off: every entry Yardmaster recorded comes out.
@@ -597,14 +620,21 @@ fn impact_now(range: ImpactRange) -> Result<Impact, String> {
         *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = Some(s);
         Some(s)
     });
-    let lines = impact::load(&impact::file(&data_dir()?));
-    Ok(impact::summarize(
+    let dir = data_dir()?;
+    let lines = impact::load(&impact::file(&dir));
+    let now = now_ms();
+    let mut summary = impact::summarize(
         &lines,
         range,
-        now_ms(),
+        now,
+        yardmaster_agents::usage::local_day_start_ms(now),
         latest,
         impact::logical_cores(),
-    ))
+    );
+    let ours = spotlight::record::load(&spotlight::record::file(&dir)).unwrap_or_default();
+    summary.changes_by_hour =
+        impact::changes_by_hour(&impact::load_churn(&dir), &|p| ours.has(Path::new(p)));
+    Ok(summary)
 }
 
 /// The impact box for the chosen range.
@@ -838,6 +868,31 @@ mod tests {
         assert!(quiet(1000, 1001, 0));
         assert!(!quiet(1000, 1000, 0));
         assert!(!quiet(1000, 0, 0));
+    }
+
+    #[test]
+    fn apply_holds_samples_for_half_an_hour() {
+        use yardmaster_space::spotlight::apply::StepResult;
+        let step = |ok| StepResult {
+            path: PathBuf::from("/h/a"),
+            change: Change::Exclude,
+            ok,
+            indexed_after: None,
+            error: None,
+        };
+        let done = |oks: &[bool]| ApplyReport {
+            results: oks.iter().map(|o| step(*o)).collect(),
+            forgotten: Vec::new(),
+        };
+        assert_eq!(
+            hold_after_apply(1000, 0, &done(&[false, true])),
+            1000 + HOLD_AFTER_APPLY_MS
+        );
+        assert_eq!(hold_after_apply(1000, 5, &done(&[false])), 5);
+        assert_eq!(hold_after_apply(1000, 0, &done(&[])), 0);
+        // Never shortens a longer hold.
+        let long = 1000 + 2 * HOLD_AFTER_APPLY_MS;
+        assert_eq!(hold_after_apply(1000, long, &done(&[true])), long);
     }
 
     #[test]

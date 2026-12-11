@@ -405,6 +405,24 @@ pub fn day_start_ms<Tz: TimeZone>(tz: &Tz, date: &str) -> Option<u64> {
     u64::try_from(start.timestamp_millis()).ok()
 }
 
+/// Start of the local day that contains `now_ms`, in ms since the Unix epoch (the day
+/// starts an hour later where a DST change skips midnight). `now_ms` itself for a time
+/// chrono cannot represent.
+#[must_use]
+pub fn day_start_containing_ms<Tz: TimeZone>(tz: &Tz, now_ms: u64) -> u64 {
+    i64::try_from(now_ms)
+        .ok()
+        .and_then(|ms| tz.timestamp_millis_opt(ms).single())
+        .and_then(|t| day_start_ms(tz, &t.date_naive().to_string()))
+        .unwrap_or(now_ms)
+}
+
+/// Start of today in the user's time zone ([`day_start_containing_ms`] for `Local`).
+#[must_use]
+pub fn local_day_start_ms(now_ms: u64) -> u64 {
+    day_start_containing_ms(&Local, now_ms)
+}
+
 /// `ms` in the user's time zone, formatted with a `strftime` pattern such as
 /// `%a %-d %b %H:%M`. Empty for a time chrono cannot represent.
 #[must_use]
@@ -789,6 +807,17 @@ mod tests {
         let plus3 = FixedOffset::east_opt(3 * 3600).unwrap();
         assert_eq!(day_start_ms(&plus3, "1970-01-02"), Some(21 * HOUR));
         assert_eq!(day_start_ms(&plus3, "not a date"), None);
+    }
+
+    #[test]
+    fn day_start_containing_a_time() {
+        let plus3 = FixedOffset::east_opt(3 * 3600).unwrap();
+        // 1970-01-02 00:00 +03:00 is 21 h; 05:00 local the same day is 26 h.
+        assert_eq!(day_start_containing_ms(&plus3, 26 * HOUR), 21 * HOUR);
+        assert_eq!(day_start_containing_ms(&plus3, 21 * HOUR), 21 * HOUR);
+        let now = 1_800_000_000_000;
+        let start = local_day_start_ms(now);
+        assert!(start <= now && now - start < 25 * HOUR);
     }
 
     #[test]
