@@ -7,7 +7,15 @@ import { SpotlightTable } from "../components/SpotlightTable";
 import { Button, IconButton, SkeletonRows, SwitchButton } from "../components/ui";
 import { useSpotlight } from "../hooks/useSpotlight";
 import { language, useT } from "../i18n";
-import { openSpotlightSettings, spotlightChoose, spotlightDiscard, spotlightEnable, spotlightRemoveFolder } from "../lib/ipc";
+import {
+  openSpotlightSettings,
+  spotlightApplyOff,
+  spotlightChoose,
+  spotlightChooseMany,
+  spotlightDiscard,
+  spotlightEnable,
+  spotlightRemoveFolder,
+} from "../lib/ipc";
 import type { SpotlightPotential, SpotlightReport } from "../types";
 import { ViewHeader } from "./ViewHeader";
 
@@ -66,6 +74,18 @@ export function SpotlightView() {
   else if (impact?.enabled_at_ms) subtitle = t("spotlight.subtitle.on", { date: day(impact.enabled_at_ms), kept, time: checked });
   else subtitle = t("spotlight.subtitle.onNoDate", { kept, time: checked });
 
+  /** Nothing to put back: show the page as off now and let the backend catch up. */
+  const turnOffNow = () => {
+    setActionError(null);
+    accept({ ...report, enabled: false });
+    spotlightApplyOff()
+      .then(() => state.reload())
+      .catch((e: unknown) => {
+        setActionError(String(e));
+        state.reload();
+      });
+  };
+
   const turnOn = () => {
     setEnabling(true);
     setActionError(null);
@@ -119,6 +139,7 @@ export function SpotlightView() {
           others={report.others}
           interactive={interactive}
           onChoose={(path, on) => act(spotlightChoose(path, on))}
+          onChooseMany={(paths, on) => act(spotlightChooseMany(paths, on))}
           onRemove={(path) => act(spotlightRemoveFolder(path))}
           onAdd={() => setSheet("add")}
         />
@@ -146,7 +167,7 @@ export function SpotlightView() {
         </div>
       )}
 
-      {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onDone={state.reload} />}
+      {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onDone={state.reload} onQuick={turnOffNow} />}
       {sheet === "apply" && <ApplySheet onClose={() => setSheet(null)} onDone={state.reload} />}
       {sheet === "add" && <AddFolderSheet onClose={() => setSheet(null)} onAdded={accept} />}
     </div>

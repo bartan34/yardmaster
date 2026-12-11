@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { onSpotlightChanged, spotlightCached, spotlightImpact, spotlightReport } from "../lib/ipc";
 import type { SpotlightImpact, SpotlightReport } from "../types";
 
+/** A measurement older than this is redone when the page opens or the window returns. */
+const STALE_MS = 60 * 60_000;
+/** How often the impact numbers are re-read while the window is visible. */
+const IMPACT_MS = 60_000;
+
 export interface SpotlightState {
   report: SpotlightReport | null;
   /** A full measurement is running (it takes seconds); the last report stays shown. */
@@ -28,9 +33,12 @@ export function useSpotlight(): SpotlightState {
   const [error, setError] = useState<string | null>(null);
   const [impact, setImpact] = useState<SpotlightImpact | null>(null);
   const seq = useRef(0);
+  const measuringRef = useRef(false);
+  const checkedRef = useRef<number | null>(null);
 
   const refresh = useCallback(() => {
     const mine = ++seq.current;
+    measuringRef.current = true;
     setMeasuring(true);
     spotlightReport()
       .then((r) => {
@@ -42,7 +50,10 @@ export function useSpotlight(): SpotlightState {
         if (seq.current === mine) setError(String(e));
       })
       .finally(() => {
-        if (seq.current === mine) setMeasuring(false);
+        if (seq.current === mine) {
+          measuringRef.current = false;
+          setMeasuring(false);
+        }
       });
   }, []);
 
@@ -53,6 +64,7 @@ export function useSpotlight(): SpotlightState {
       .then((r) => {
         if (seq.current !== mine || !r) return;
         setReport(r);
+        measuringRef.current = false;
         setMeasuring(false);
         setError(null);
       })
@@ -64,23 +76,54 @@ export function useSpotlight(): SpotlightState {
   const accept = useCallback((next: SpotlightReport) => {
     // A command's own report is newer than any measurement still running.
     seq.current++;
+    measuringRef.current = false;
     setMeasuring(false);
     setError(null);
     setReport(next);
   }, []);
 
+  const checkedAt = report?.checked_at_ms;
+  const enabled = report?.enabled;
+  useEffect(() => {
+    checkedRef.current = checkedAt ?? null;
+  }, [checkedAt]);
+
+  const stale = () => checkedRef.current === null || Date.now() - checkedRef.current > STALE_MS;
+
+  // On mount: the cached page at once; a full measurement only without a cache or when it is stale.
   useEffect(() => {
     let gone = false;
     spotlightCached()
       .then((cached) => {
-        if (!gone && cached) setReport((prev) => prev ?? cached);
+        if (gone) return;
+        if (cached) {
+          checkedRef.current = cached.checked_at_ms;
+          setReport((prev) => prev ?? cached);
+        }
+        if (stale()) refresh();
       })
-      .catch(() => undefined);
-    refresh();
+      .catch(() => {
+        if (!gone) refresh();
+      });
     return () => {
       gone = true;
     };
   }, [refresh]);
+
+  // Back in view: the cached page, and a measurement when it has gone stale.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      reload();
+      if (stale() && !measuringRef.current) refresh();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [reload, refresh]);
 
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -97,17 +140,28 @@ export function useSpotlight(): SpotlightState {
     };
   }, [reload]);
 
-  const checkedAt = report?.checked_at_ms;
-  const enabled = report?.enabled;
+  // Impact: on mount, when the report changes, every minute while visible, and on return.
   useEffect(() => {
     let gone = false;
-    spotlightImpact()
-      .then((i) => {
-        if (!gone) setImpact(i);
-      })
-      .catch(() => undefined);
+    const load = () => {
+      spotlightImpact()
+        .then((i) => {
+          if (!gone) setImpact(i);
+        })
+        .catch(() => undefined);
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    load();
+    const timer = window.setInterval(visible, IMPACT_MS);
+    window.addEventListener("focus", visible);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       gone = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", visible);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [checkedAt, enabled]);
 

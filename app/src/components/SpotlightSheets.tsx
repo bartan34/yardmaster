@@ -113,6 +113,7 @@ function PlanSheet({
   loadPlan,
   run,
   runEmpty = false,
+  onConfirmEmpty,
   doneLine,
   onClose,
   onDone,
@@ -127,6 +128,8 @@ function PlanSheet({
   run: (plan: SpotlightPlan) => Promise<SpotlightApplyReport>;
   /** Offer the confirm button even when the plan has no steps (turning off still turns off). */
   runEmpty?: boolean;
+  /** With no steps the confirm hands over here and closes at once; the caller runs it in the background. */
+  onConfirmEmpty?: () => void;
   doneLine: (report: SpotlightApplyReport) => string;
   onClose: () => void;
   onDone: () => void;
@@ -147,6 +150,11 @@ function PlanSheet({
   }, []);
 
   const confirm = (plan: SpotlightPlan) => {
+    if (plan.steps.length === 0 && onConfirmEmpty) {
+      onConfirmEmpty();
+      onClose();
+      return;
+    }
     setPhase({ kind: "working", plan });
     run(plan)
       .then((report) => mounted.current && setPhase({ kind: "done", plan, report }))
@@ -266,7 +274,7 @@ export function ApplySheet({ onClose, onDone }: { onClose: () => void; onDone: (
 }
 
 /** Turn off: lists only the entries Yardmaster added, then removes them. */
-export function TurnOffSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function TurnOffSheet({ onClose, onDone, onQuick }: { onClose: () => void; onDone: () => void; onQuick: () => void }) {
   const { t } = useT();
   return (
     <PlanSheet
@@ -279,6 +287,7 @@ export function TurnOffSheet({ onClose, onDone }: { onClose: () => void; onDone:
       loadPlan={spotlightPlanOff}
       run={() => spotlightApplyOff()}
       runEmpty
+      onConfirmEmpty={onQuick}
       doneLine={() => t("spotlight.off.done")}
       onClose={onClose}
       onDone={onDone}

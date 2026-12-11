@@ -135,6 +135,7 @@ import type {
   SpotlightFolderPreview,
   SpotlightForbidden,
   SpotlightImpact,
+  SpotlightPoint,
   SpotlightPlan,
   SpotlightReport,
   SpotlightRow,
@@ -4108,23 +4109,54 @@ function spotReport(): SpotlightReport {
   };
 }
 
+/** A deterministic hourly series: grey hours (higher load) before `keptFrom`, kept hours (lower) after, a few empty hours. */
+function spotSeries(hours: number, keptFrom: number | null): SpotlightPoint[] {
+  const HOUR = 3_600_000;
+  const last = Math.floor(Date.now() / HOUR) * HOUR;
+  const points: SpotlightPoint[] = [];
+  for (let h = 0; h < hours; h++) {
+    const at = last - (hours - 1 - h) * HOUR;
+    const kept = keptFrom !== null && at >= keptFrom;
+    const wave = Math.sin(h * 0.9) * 0.5 + Math.sin(h * 0.13) * 0.35 + 0.9;
+    const cpu = (kept ? 14 : 62) * wave;
+    const empty = h % 97 < 2;
+    points.push({
+      at_ms: at,
+      hours: empty ? 0 : h === hours - 1 ? 0.5 : 1,
+      cpu_avg: empty ? 0 : cpu,
+      cpu_peak: empty ? 0 : cpu * (kept ? 4 : 6) + (h % 11) * 9,
+      rss_avg_mb: empty ? 0 : (kept ? 190 : 410) * (0.85 + wave * 0.15),
+      rss_peak_mb: empty ? 0 : (kept ? 400 : 1020) * (0.85 + wave * 0.15),
+      kept,
+    });
+  }
+  return points;
+}
+
 function spotImpact(): SpotlightImpact {
   const scale = spot.range === "week" ? 0.9 : spot.range === "month" ? 0.96 : 1;
   const hasAfter = spot.enabled && spot.items.some((i) => i.applied);
+  const keptSince = hasAfter ? Date.now() - 14 * 86_400_000 : null;
+  const hours = spot.enabled ? (spot.range === "week" ? 168 : 720) : 48;
   return {
     range: spot.range,
     enabled_at_ms: spot.enabled ? Date.now() - 9 * 86_400_000 : null,
+    kept_since_ms: keptSince,
+    cores: 10,
+    comparable: hasAfter,
+    min_hours: 6,
     before: {
       hours: spot.range === "week" ? 168 : 612,
-      cpu_avg: 11.8 * scale,
+      cpu_avg: 62 * scale,
       cpu_peak: 495,
       rss_avg_mb: 410,
       rss_peak_mb: 1020,
       cpu_secs_per_hour: 424,
     },
     after: hasAfter
-      ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 2.1 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
+      ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 14 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
       : null,
+    series: spotSeries(hours, keptSince),
     skipped_changes: hasAfter ? 1_180_000 : null,
     cpu_saved_secs: hasAfter ? (424 - 76) * (spot.range === "week" ? 168 : 214) : null,
     now: { at_ms: Date.now(), cpu_pct: 38, rss_kb: 402 * 1024, cpu_secs: 912_000 },
@@ -4179,6 +4211,13 @@ const spotlightMock = {
     if (item.byUser) return Promise.reject("you excluded it in System Settings; change it there");
     if (!spot.enabled) return Promise.reject("turn the page on first");
     item.chosen = on;
+    return later(spotReport(), 60);
+  },
+  spotlightChooseMany(paths: string[], on: boolean): Promise<SpotlightReport> {
+    if (!spot.enabled) return Promise.reject("turn the page on first");
+    for (const item of spot.items) {
+      if (paths.includes(item.candidate.path) && !item.byUser) item.chosen = on;
+    }
     return later(spotReport(), 60);
   },
   spotlightDiscard(): Promise<SpotlightReport> {
