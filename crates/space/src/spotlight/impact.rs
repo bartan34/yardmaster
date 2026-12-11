@@ -42,6 +42,37 @@ pub struct Window {
     pub cpu_secs_per_hour: f64,
 }
 
+/// One hour of the chart: the hour's averages and whether a folder was kept out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    /// Start of the hour, ms since the Unix epoch.
+    pub at_ms: u64,
+    /// Hours with samples (at most 1).
+    pub hours: f64,
+    /// Average CPU, percent of one core.
+    pub cpu_avg: f64,
+    /// Highest CPU, percent of one core.
+    pub cpu_peak: f64,
+    /// Average resident memory, MiB.
+    pub rss_avg_mb: f64,
+    /// Highest resident memory, MiB.
+    pub rss_peak_mb: f64,
+    /// Whether Yardmaster kept at least one folder out of Spotlight during the hour.
+    pub kept: bool,
+}
+
+/// The least hours each window needs before they are compared.
+pub const MIN_COMPARE_HOURS: f64 = 6.0;
+
+/// Logical CPU cores of this machine (1 when unknown).
+#[must_use]
+pub fn logical_cores() -> u32 {
+    std::thread::available_parallelism()
+        .ok()
+        .and_then(|n| u32::try_from(n.get()).ok())
+        .unwrap_or(1)
+}
+
 /// The impact box.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
@@ -63,6 +94,23 @@ pub struct Impact {
     /// estimate; `None` without both windows, never below zero.
     #[serde(default)]
     pub cpu_saved_secs: Option<f64>,
+    /// The first hour Yardmaster kept a folder out of Spotlight, since the feature was
+    /// last turned on; `None` while nothing is kept out.
+    #[serde(default)]
+    pub kept_since_ms: Option<u64>,
+    /// Logical cores of this Mac, so CPU percent of one core can be shown as a share
+    /// of the whole machine.
+    #[serde(default)]
+    pub cores: u32,
+    /// Whether both windows have at least `min_hours` of samples.
+    #[serde(default)]
+    pub comparable: bool,
+    /// Hours each window needs before they are compared ([`MIN_COMPARE_HOURS`]).
+    #[serde(default)]
+    pub min_hours: f64,
+    /// One point per hour for the chart, oldest first.
+    #[serde(default)]
+    pub series: Vec<Point>,
 }
 
 /// One line of `impact.jsonl`.
@@ -73,7 +121,8 @@ pub enum Line {
     Hour {
         /// Start of the hour, ms since the Unix epoch.
         at_ms: u64,
-        /// Whether the feature was on for that hour.
+        /// Whether Yardmaster kept at least one folder out of Spotlight during that
+        /// hour (the field keeps its old name so older logs still read).
         enabled: bool,
         /// Samples in it.
         samples: u32,
@@ -330,9 +379,19 @@ fn combine<'a>(windows: impl Iterator<Item = &'a Window>) -> Window {
     total
 }
 
-/// The impact box for `range`, from the log and the latest reading.
+/// The impact box for `range`, from the log and the latest reading. `cores` is the
+/// machine's logical core count.
+///
+/// "After" starts with the first hour a folder was kept out; hours before that (or
+/// while nothing is kept out) are "before", since Spotlight had not changed.
 #[must_use]
-pub fn summarize(lines: &[Line], range: ImpactRange, now_ms: u64, now: Option<Sample>) -> Impact {
+pub fn summarize(
+    lines: &[Line],
+    range: ImpactRange,
+    now_ms: u64,
+    now: Option<Sample>,
+    cores: u32,
+) -> Impact {
     let mut enabled_at_ms = None;
     for l in lines {
         match l {
@@ -346,13 +405,32 @@ pub fn summarize(lines: &[Line], range: ImpactRange, now_ms: u64, now: Option<Sa
         ImpactRange::Month => now_ms.saturating_sub(30 * DAY_MS),
         ImpactRange::Total => 0,
     };
-    let (before_from, before_to) = match enabled_at_ms {
-        Some(t) => (t.saturating_sub(30 * DAY_MS), t),
+    let series_cutoff = match range {
+        ImpactRange::Total => now_ms.saturating_sub(90 * DAY_MS),
+        _ => cutoff,
+    };
+    let kept_since_ms = enabled_at_ms.and_then(|t| {
+        let from = t - t % HOUR_MS;
+        lines
+            .iter()
+            .filter_map(|l| match l {
+                Line::Hour {
+                    at_ms,
+                    enabled: true,
+                    ..
+                } if *at_ms >= from => Some(*at_ms),
+                _ => None,
+            })
+            .min()
+    });
+    let (before_from, before_to) = match kept_since_ms {
+        Some(k) => (k.saturating_sub(30 * DAY_MS), k),
         None => (cutoff, u64::MAX),
     };
     let mut after = Vec::new();
     let mut before = Vec::new();
     let mut skipped = 0u64;
+    let mut points: Vec<Point> = Vec::new();
     for l in lines {
         if let Line::Hour {
             at_ms,
@@ -368,12 +446,28 @@ pub fn summarize(lines: &[Line], range: ImpactRange, now_ms: u64, now: Option<Sa
             } else if !*enabled && *at_ms >= before_from && *at_ms < before_to {
                 before.push(window);
             }
+            if *at_ms >= series_cutoff {
+                points.push(Point {
+                    at_ms: *at_ms,
+                    hours: window.hours,
+                    cpu_avg: window.cpu_avg,
+                    cpu_peak: window.cpu_peak,
+                    rss_avg_mb: window.rss_avg_mb,
+                    rss_peak_mb: window.rss_peak_mb,
+                    kept: *enabled,
+                });
+            }
         }
     }
+    let series = merge_points(points);
     let before = (!before.is_empty()).then(|| combine(before.into_iter()));
     let after = (!after.is_empty()).then(|| combine(after.into_iter()));
+    let comparable = before
+        .zip(after)
+        .is_some_and(|(b, a)| b.hours >= MIN_COMPARE_HOURS && a.hours >= MIN_COMPARE_HOURS);
     let cpu_saved_secs = before
         .zip(after)
+        .filter(|_| comparable)
         .map(|(b, a)| ((b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours).max(0.0));
     Impact {
         range,
@@ -383,7 +477,47 @@ pub fn summarize(lines: &[Line], range: ImpactRange, now_ms: u64, now: Option<Sa
         after,
         now,
         cpu_saved_secs,
+        kept_since_ms,
+        cores,
+        comparable,
+        min_hours: MIN_COMPARE_HOURS,
+        series,
     }
+}
+
+/// Points sharing an hour merged (weighted by hours, `kept` if any was), oldest first.
+fn merge_points(points: Vec<Point>) -> Vec<Point> {
+    let mut by_hour: std::collections::BTreeMap<u64, Vec<Point>> =
+        std::collections::BTreeMap::new();
+    for p in points {
+        by_hour.entry(p.at_ms).or_default().push(p);
+    }
+    by_hour
+        .into_iter()
+        .map(|(at_ms, ps)| {
+            let windows: Vec<Window> = ps
+                .iter()
+                .map(|p| Window {
+                    hours: p.hours,
+                    cpu_avg: p.cpu_avg,
+                    cpu_peak: p.cpu_peak,
+                    rss_avg_mb: p.rss_avg_mb,
+                    rss_peak_mb: p.rss_peak_mb,
+                    cpu_secs_per_hour: 0.0,
+                })
+                .collect();
+            let w = combine(windows.iter());
+            Point {
+                at_ms,
+                hours: w.hours,
+                cpu_avg: w.cpu_avg,
+                cpu_peak: w.cpu_peak,
+                rss_avg_mb: w.rss_avg_mb,
+                rss_peak_mb: w.rss_peak_mb,
+                kept: ps.iter().any(|p| p.kept),
+            }
+        })
+        .collect()
 }
 
 /// Files in `folder` modified since `since` (walks at most `max_entries` entries, does
@@ -656,29 +790,119 @@ mod tests {
         let on = now - 10 * DAY_MS;
         let lines = vec![
             hour(on - 40 * DAY_MS, false, 99.0, 1.0, 0),
-            hour(on - 2 * DAY_MS, false, 20.0, 1.0, 0),
+            hour(on - 2 * DAY_MS, false, 20.0, 3.0, 0),
             hour(on - DAY_MS, false, 40.0, 3.0, 0),
             Line::Enabled { at_ms: on },
-            hour(on + DAY_MS, true, 10.0, 1.0, 5),
+            hour(on + DAY_MS, true, 10.0, 3.0, 5),
             hour(now - HOUR_MS, true, 30.0, 3.0, 7),
         ];
-        let i = summarize(&lines, ImpactRange::Total, now, None);
+        let i = summarize(&lines, ImpactRange::Total, now, None, 8);
         assert_eq!(i.enabled_at_ms, Some(on));
         let b = i.before.unwrap();
-        assert!((b.hours - 4.0).abs() < 1e-9);
-        assert!((b.cpu_avg - 35.0).abs() < 1e-9);
+        assert!((b.hours - 6.0).abs() < 1e-9);
+        assert!((b.cpu_avg - 30.0).abs() < 1e-9);
         assert!((b.cpu_peak - 80.0).abs() < 1e-9);
         let a = i.after.unwrap();
-        assert!((a.hours - 4.0).abs() < 1e-9);
-        assert!((a.cpu_avg - 25.0).abs() < 1e-9);
-        assert!((a.cpu_secs_per_hour - 250.0).abs() < 1e-9);
+        assert!((a.hours - 6.0).abs() < 1e-9);
+        assert!((a.cpu_avg - 20.0).abs() < 1e-9);
+        assert!((a.cpu_secs_per_hour - 200.0).abs() < 1e-9);
         assert_eq!(i.skipped_changes, Some(12));
+        assert!(i.comparable);
+        assert_eq!((i.cores, i.kept_since_ms), (8, Some(on + DAY_MS)));
         let saved = (b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours;
         assert!(saved > 0.0);
         assert!((i.cpu_saved_secs.unwrap() - saved).abs() < 1e-9);
-        let w = summarize(&lines, ImpactRange::Week, now, None);
+        let w = summarize(&lines, ImpactRange::Week, now, None, 8);
         assert!((w.after.unwrap().hours - 3.0).abs() < 1e-9);
         assert_eq!(w.skipped_changes, Some(7));
+    }
+
+    #[test]
+    fn kept_since_is_the_first_kept_hour() {
+        let now = 100 * DAY_MS;
+        let on = now - 10 * DAY_MS;
+        let lines = vec![
+            hour(on - 5 * HOUR_MS, true, 1.0, 1.0, 0), // an earlier run, before this on
+            Line::Enabled { at_ms: on + 5 },
+            hour(on, false, 10.0, 1.0, 0),
+            hour(on + HOUR_MS, false, 10.0, 1.0, 0),
+            hour(on + 2 * HOUR_MS, true, 5.0, 1.0, 0),
+            hour(on + 3 * HOUR_MS, true, 5.0, 1.0, 0),
+        ];
+        let i = summarize(&lines, ImpactRange::Total, now, None, 4);
+        assert_eq!(i.kept_since_ms, Some(on + 2 * HOUR_MS));
+        assert!((i.before.unwrap().hours - 2.0).abs() < 1e-9);
+        let off = summarize(&lines[..1], ImpactRange::Total, now, None, 4);
+        assert_eq!(off.kept_since_ms, None);
+    }
+
+    #[test]
+    fn on_but_nothing_kept_counts_as_before() {
+        let now = 100 * DAY_MS;
+        let on = now - 2 * DAY_MS;
+        let lines = vec![
+            hour(on - DAY_MS, false, 10.0, 1.0, 0),
+            Line::Enabled { at_ms: on },
+            hour(on + HOUR_MS, false, 30.0, 1.0, 0),
+        ];
+        let i = summarize(&lines, ImpactRange::Week, now, None, 4);
+        assert_eq!(i.enabled_at_ms, Some(on));
+        assert_eq!(i.kept_since_ms, None);
+        assert!((i.before.unwrap().hours - 2.0).abs() < 1e-9);
+        assert!(i.after.is_none() && !i.comparable);
+    }
+
+    #[test]
+    fn comparable_needs_six_hours_each() {
+        let now = 100 * DAY_MS;
+        let on = now - 5 * DAY_MS;
+        let mk = |after_hours: f64| {
+            vec![
+                hour(on - DAY_MS, false, 40.0, 6.0, 0),
+                Line::Enabled { at_ms: on },
+                hour(on + HOUR_MS, true, 10.0, after_hours, 0),
+            ]
+        };
+        let short = summarize(&mk(5.0), ImpactRange::Total, now, None, 4);
+        assert!(!short.comparable && short.cpu_saved_secs.is_none());
+        assert!((short.min_hours - MIN_COMPARE_HOURS).abs() < 1e-9);
+        let long = summarize(&mk(6.0), ImpactRange::Total, now, None, 4);
+        assert!(long.comparable && long.cpu_saved_secs.is_some());
+    }
+
+    #[test]
+    fn series_merges_hours_and_caps_total() {
+        let now = 200 * DAY_MS;
+        let lines = vec![
+            hour(now - 100 * DAY_MS, false, 9.0, 1.0, 0),
+            hour(now - 2 * HOUR_MS, false, 10.0, 0.5, 0),
+            hour(now - 2 * HOUR_MS, true, 30.0, 0.5, 0),
+            hour(now - HOUR_MS, false, 4.0, 1.0, 0),
+        ];
+        let t = summarize(&lines, ImpactRange::Total, now, None, 4);
+        assert_eq!(t.series.len(), 2);
+        let p = t.series[0];
+        assert_eq!(p.at_ms, now - 2 * HOUR_MS);
+        assert!(p.kept && (p.hours - 1.0).abs() < 1e-9);
+        assert!((p.cpu_avg - 20.0).abs() < 1e-9);
+        assert!((p.cpu_peak - 60.0).abs() < 1e-9);
+        assert!(!t.series[1].kept);
+        let w = summarize(&lines, ImpactRange::Week, now, None, 4);
+        assert_eq!(w.series.len(), 2);
+    }
+
+    #[test]
+    fn old_impact_json_still_parses() {
+        let old = r#"{"range":"week","enabled_at_ms":null,"before":null,"after":null,"skipped_changes":null,"now":null}"#;
+        let i: Impact = serde_json::from_str(old).unwrap();
+        assert!(i.series.is_empty() && !i.comparable && i.cores == 0);
+        let line = r#"{"kind":"hour","at_ms":3600000,"enabled":true,"samples":2,"window":{"hours":0.03,"cpu_avg":1.0,"cpu_peak":2.0,"rss_avg_mb":3.0,"rss_peak_mb":4.0,"cpu_secs_per_hour":5.0},"skipped_changes":0}"#;
+        assert!(serde_json::from_str::<Line>(line).is_ok());
+    }
+
+    #[test]
+    fn cores_is_at_least_one() {
+        assert!(logical_cores() >= 1);
     }
 
     #[test]
@@ -690,13 +914,13 @@ mod tests {
             hour(now - 20 * DAY_MS, false, 10.0, 1.0, 0),
             hour(now - HOUR_MS, false, 30.0, 1.0, 0),
         ];
-        let m = summarize(&lines, ImpactRange::Month, now, None);
+        let m = summarize(&lines, ImpactRange::Month, now, None, 8);
         assert_eq!(m.enabled_at_ms, None);
         assert!((m.before.unwrap().cpu_avg - 20.0).abs() < 1e-9);
         assert!(m.after.is_none() && m.skipped_changes.is_none() && m.cpu_saved_secs.is_none());
-        let w = summarize(&lines, ImpactRange::Week, now, None);
+        let w = summarize(&lines, ImpactRange::Week, now, None, 8);
         assert!((w.before.unwrap().cpu_avg - 30.0).abs() < 1e-9);
-        let e = summarize(&[], ImpactRange::Total, now, Some(Sample::default()));
+        let e = summarize(&[], ImpactRange::Total, now, Some(Sample::default()), 8);
         assert!(e.before.is_none() && e.after.is_none());
         assert_eq!(e.now, Some(Sample::default()));
     }

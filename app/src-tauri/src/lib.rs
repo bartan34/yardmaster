@@ -148,6 +148,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         spotlight_view::spotlight_cached,
         spotlight_view::spotlight_enable,
         spotlight_view::spotlight_choose,
+        spotlight_view::spotlight_choose_many,
         spotlight_view::spotlight_discard,
         spotlight_view::spotlight_plan,
         spotlight_view::spotlight_apply,
