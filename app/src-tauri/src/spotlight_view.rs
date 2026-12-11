@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -104,6 +104,43 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// How many of Yardmaster's own measurements run right now.
+static MEASURING: AtomicUsize = AtomicUsize::new(0);
+/// Until when (ms since the epoch) samples are left out after a measurement.
+static QUIET_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+/// How long after a measurement the sampler stays quiet (`mds` is still busy).
+const QUIET_AFTER_MS: u64 = 90_000;
+
+/// Whether a sample would only show Yardmaster's own measuring: one is running, or
+/// one ended less than the quiet time ago (`until`).
+fn quiet(now: u64, until: u64, measuring: usize) -> bool {
+    measuring > 0 || now < until
+}
+
+/// Ends a measurement when dropped, on every path.
+struct Measuring;
+
+impl Measuring {
+    fn start() -> Self {
+        MEASURING.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for Measuring {
+    fn drop(&mut self) {
+        MEASURING.fetch_sub(1, Ordering::AcqRel);
+        QUIET_UNTIL_MS.store(now_ms() + QUIET_AFTER_MS, Ordering::Release);
+    }
+}
+
+/// Runs `f` as one of Yardmaster's own measurements: samples taken meanwhile and for
+/// 90 s after are left out of the impact record.
+fn quietly<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = Measuring::start();
+    f()
+}
+
 fn data_dir() -> Result<PathBuf, String> {
     yardmaster_core::config::data_dir().ok_or_else(|| "no data folder".to_owned())
 }
@@ -134,7 +171,8 @@ fn measure_now(settings: &SpotlightSettings) -> Result<SpotlightReport, String> 
     if !cfg!(target_os = "macos") {
         return Ok(unsupported(settings));
     }
-    report::measure(&data_dir()?, settings).ok_or_else(|| "no home folder".to_owned())
+    let dir = data_dir()?;
+    quietly(|| report::measure(&dir, settings)).ok_or_else(|| "no home folder".to_owned())
 }
 
 /// The cache restated from `settings`, if there is one.
@@ -297,6 +335,41 @@ pub async fn spotlight_choose(
     .await
 }
 
+/// Choose (or unchoose) many folders at once, for a per-group switch. A path that is
+/// refused is skipped silently; the rest are saved in one config update. Nothing is
+/// applied to Spotlight's privacy list here (choices only): the user still applies
+/// through the plan sheet.
+///
+/// # Errors
+///
+/// A message when there is no home folder, saving fails, or measuring fails.
+#[tauri::command]
+pub async fn spotlight_choose_many(
+    app: AppHandle,
+    shared: SharedState<'_>,
+    paths: Vec<String>,
+    on: bool,
+) -> Result<SpotlightReport, String> {
+    let shared = Arc::clone(shared.inner());
+    blocking(move || {
+        let home = env()?.home;
+        let current = restated_or_measure(&settings(&shared))?;
+        let mut probe = settings(&shared);
+        let kept: Vec<&String> = paths
+            .iter()
+            .filter(|p| choices::choose(&mut probe, &current, &home, p, on).is_ok())
+            .collect();
+        shared.update_config(&app, |c| {
+            for p in &kept {
+                // Same inputs as the probe, so the same outcome.
+                let _ = choices::choose(&mut c.app.spotlight, &current, &home, p, on);
+            }
+        })?;
+        restated_or_measure(&settings(&shared))
+    })
+    .await
+}
+
 /// Drop unapplied choices.
 ///
 /// # Errors
@@ -363,21 +436,24 @@ fn run_apply(plan: &Plan, settings: &SpotlightSettings) -> Result<ApplyReport, S
         data_dir: &data_dir,
         settings,
     };
-    apply::apply(plan, &cx).map_err(|e| e.to_string())
+    quietly(|| apply::apply(plan, &cx)).map_err(|e| e.to_string())
 }
 
-/// The dry run of turning the page off: every entry Yardmaster added comes out.
+/// The dry run of turning the page off: every entry Yardmaster recorded comes out.
 ///
 /// # Errors
 ///
-/// A message when measuring fails.
+/// A message when the record cannot be read.
 #[tauri::command]
 pub async fn spotlight_plan_off(shared: SharedState<'_>) -> Result<Plan, String> {
     let shared = Arc::clone(shared.inner());
     blocking(move || {
-        Ok(apply::plan_undo_all(&restated_or_measure(&settings(
-            &shared,
-        ))?))
+        let applied = spotlight::record::load(&spotlight::record::file(&data_dir()?))
+            .map_err(|e| format!("record: {e}"))?;
+        Ok(apply::plan_undo_recorded(
+            &applied,
+            restated(&settings(&shared)).as_ref(),
+        ))
     })
     .await
 }
@@ -399,20 +475,22 @@ pub async fn spotlight_apply_off(
             eprintln!("yardmaster: spotlight impact log: {e}");
         }
         let settings = settings(&shared);
-        // Measured fresh: turning off must find every entry Yardmaster recorded.
-        let plan = apply::plan_undo_all(&measure_now(&settings)?);
-        let recorded = spotlight::record::load(&spotlight::record::file(&data_dir()?))
-            .map_or(true, |a| !a.entries.is_empty());
-        if plan.steps.is_empty() && !recorded {
+        // From the record, not a measurement: turning off must find every entry
+        // Yardmaster added, and needs no `mdfind` (apply reads the live list itself).
+        let applied = spotlight::record::load(&spotlight::record::file(&data_dir()?))
+            .map_err(|e| format!("record: {e}"))?;
+        if applied.entries.is_empty() {
             // Nothing of ours on the list: the switch is the whole change.
-            let r = restated_or_measure(&settings)?;
-            cache_set(&r);
+            if let Some(r) = restated(&settings) {
+                cache_set(&r);
+            }
             changed(&app);
             return Ok(ApplyReport {
                 results: Vec::new(),
                 forgotten: Vec::new(),
             });
         }
+        let plan = apply::plan_undo_recorded(&applied, cache_get().as_ref());
         let done = run_apply(&plan, &settings)?;
         settle_cache(&done, &settings);
         remeasure_later(app, settings);
@@ -435,12 +513,9 @@ pub async fn spotlight_preview_folder(
     blocking(move || {
         let env = env()?;
         let current = restated_or_measure(&settings(&shared))?;
-        Ok(report::preview_folder(
-            &SystemRunner,
-            &env,
-            &input,
-            &current,
-        ))
+        Ok(quietly(|| {
+            report::preview_folder(&SystemRunner, &env, &input, &current)
+        }))
     })
     .await
 }
@@ -514,7 +589,13 @@ fn impact_now(range: ImpactRange) -> Result<Impact, String> {
         Some(s)
     });
     let lines = impact::load(&impact::file(&data_dir()?));
-    Ok(impact::summarize(&lines, range, now_ms(), latest))
+    Ok(impact::summarize(
+        &lines,
+        range,
+        now_ms(),
+        latest,
+        impact::logical_cores(),
+    ))
 }
 
 /// The impact box for the chosen range.
@@ -643,7 +724,12 @@ fn sampler(shared: &Shared, data_dir: &Path) {
     };
     loop {
         let s = settings(shared);
-        if s.sample {
+        let quiet_now = quiet(
+            now_ms(),
+            QUIET_UNTIL_MS.load(Ordering::Acquire),
+            MEASURING.load(Ordering::Acquire),
+        );
+        if s.sample && !quiet_now {
             if let Some(sample) = impact::sample(&SystemRunner) {
                 *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = Some(sample);
                 let folders = cache_get()
@@ -654,7 +740,7 @@ fn sampler(shared: &Shared, data_dir: &Path) {
                 } else {
                     skipped.get(&folders, now_ms())
                 };
-                if let Err(e) = recorder.push(sample, s.enabled, extra) {
+                if let Err(e) = recorder.push(sample, s.enabled && !folders.is_empty(), extra) {
                     eprintln!("yardmaster: spotlight impact log: {e}");
                 }
             }
@@ -735,6 +821,22 @@ mod tests {
         assert_eq!(kept[0].path, PathBuf::from("/h/b/target"));
         keep_steps(&mut plan, &[]);
         assert!(plan.steps.is_empty());
+    }
+
+    #[test]
+    fn quiet_while_measuring_and_just_after() {
+        assert!(quiet(1000, 0, 1));
+        assert!(quiet(1000, 1001, 0));
+        assert!(!quiet(1000, 1000, 0));
+        assert!(!quiet(1000, 0, 0));
+    }
+
+    #[test]
+    fn quietly_counts_and_sets_the_hold() {
+        let before = MEASURING.load(Ordering::Acquire);
+        let inside = quietly(|| MEASURING.load(Ordering::Acquire));
+        assert!(inside > before);
+        assert!(QUIET_UNTIL_MS.load(Ordering::Acquire) > now_ms());
     }
 
     #[test]

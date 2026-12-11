@@ -346,6 +346,7 @@ fn show_impact(json: bool, range: Option<RangeArg>) -> anyhow::Result<()> {
         range,
         super::usage::now_ms(),
         impact::sample(&SystemRunner),
+        impact::logical_cores(),
     );
     if json {
         return print_json!(&summary);
@@ -550,10 +551,17 @@ fn apply_text(applied: &ApplyReport, home: Option<&Path>) -> String {
     out
 }
 
-fn window_text(label: &str, w: &impact::Window) -> String {
+fn window_text(label: &str, w: &impact::Window, cores: u32) -> String {
+    let c = f64::from(cores.max(1));
     format!(
-        "{label}: CPU avg {:.1}% peak {:.1}% · memory avg {:.0} MB peak {:.0} MB · {:.0} CPU s/hour · {:.0} h sampled\n",
-        w.cpu_avg, w.cpu_peak, w.rss_avg_mb, w.rss_peak_mb, w.cpu_secs_per_hour, w.hours
+        "{label}: CPU avg {:.1}% peak {:.1}% of this Mac (avg {:.1}% of one core, {cores} cores) · memory avg {:.0} MB peak {:.0} MB · {:.0} CPU s/hour · {:.0} h sampled\n",
+        w.cpu_avg / c,
+        w.cpu_peak / c,
+        w.cpu_avg,
+        w.rss_avg_mb,
+        w.rss_peak_mb,
+        w.cpu_secs_per_hour,
+        w.hours
     )
 }
 
@@ -566,11 +574,11 @@ fn impact_text(i: &impact::Impact) -> String {
     };
     let _ = writeln!(out, "Spotlight's load ({range}):");
     match &i.before {
-        Some(w) => out.push_str(&window_text("  before", w)),
+        Some(w) => out.push_str(&window_text("  before", w, i.cores)),
         None => out.push_str("  before: no samples\n"),
     }
     match &i.after {
-        Some(w) => out.push_str(&window_text("  after ", w)),
+        Some(w) => out.push_str(&window_text("  after ", w, i.cores)),
         None => out.push_str("  after : no samples yet\n"),
     }
     if let Some(n) = i.skipped_changes {
@@ -578,6 +586,17 @@ fn impact_text(i: &impact::Impact) -> String {
             out,
             "  file changes Spotlight skipped in kept-out folders: {}",
             count(n)
+        );
+    }
+    if !i.comparable {
+        let have = i
+            .before
+            .map_or(0.0, |b| b.hours)
+            .min(i.after.map_or(0.0, |a| a.hours));
+        let _ = writeln!(
+            out,
+            "  comparison still collecting: have {have:.1} h of {:.0} h in each window",
+            i.min_hours
         );
     }
     if let Some(secs) = i.cpu_saved_secs {
@@ -733,10 +752,18 @@ mod tests {
                 cpu_secs: 0.0,
             }),
             cpu_saved_secs: None,
+            kept_since_ms: None,
+            cores: 8,
+            comparable: false,
+            min_hours: 6.0,
+            series: Vec::new(),
         };
         let text = impact_text(&i);
         assert!(text.contains("last 7 days"));
-        assert!(text.contains("before: CPU avg 12.5% peak 80.0%"));
+        assert!(text.contains(
+            "before: CPU avg 1.6% peak 10.0% of this Mac (avg 12.5% of one core, 8 cores)"
+        ));
+        assert!(text.contains("have 0.0 h of 6 h"));
         assert!(text.contains("after : no samples yet"));
         assert!(text.contains("1,500"));
         assert!(text.contains("memory 2 MB"));

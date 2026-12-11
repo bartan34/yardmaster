@@ -123,6 +123,36 @@ pub fn plan_undo_all(report: &SpotlightReport) -> Plan {
     Plan { steps }
 }
 
+/// A plan that removes every entry in Yardmaster's record, for turning the feature off
+/// without measuring the page first (no `mdfind`). Labels and counts come from `report`
+/// (the last measured page) when it has a row for the folder. [`apply`] checks each step
+/// against the live list, so an entry already gone from it is only forgotten.
+#[must_use]
+pub fn plan_undo_recorded(applied: &Applied, report: Option<&SpotlightReport>) -> Plan {
+    let steps = applied
+        .entries
+        .iter()
+        .map(|e| {
+            let row = report.and_then(|r| r.rows.iter().find(|r| r.candidate.path == e.path));
+            Step {
+                path: e.path.clone(),
+                label: row.map_or_else(
+                    || {
+                        e.path
+                            .file_name()
+                            .map_or_else(|| e.path.to_string_lossy(), |n| n.to_string_lossy())
+                            .into_owned()
+                    },
+                    |r| r.candidate.label.clone(),
+                ),
+                change: Change::Include,
+                indexed_before: row.and_then(|r| r.indexed),
+            }
+        })
+        .collect();
+    Plan { steps }
+}
+
 /// One apply at a time in this process.
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -414,6 +444,31 @@ mod tests {
             vec!["/Users/someone/theirs".to_string()]
         );
         assert!(!record::load(&record::file(&data)).unwrap().has(&target));
+    }
+
+    #[test]
+    fn undo_from_the_record_covers_every_entry() {
+        let mut applied = Applied::default();
+        let known = PathBuf::from("/Users/someone/p/target");
+        let unknown = PathBuf::from("/Users/someone/gone/build");
+        applied.add(&known, "/Users/someone/p/target/".into(), 1);
+        applied.add(&unknown, "/Users/someone/gone/build/".into(), 2);
+        let mut r = row(&known, Status::ExcludedByYardmaster, None);
+        r.indexed = Some(7);
+        let label = r.candidate.label.clone();
+        let page = report(vec![r]);
+
+        let plan = plan_undo_recorded(&applied, Some(&page));
+        assert_eq!(plan.steps.len(), 2);
+        assert!(plan.steps.iter().all(|s| s.change == Change::Include));
+        assert_eq!(plan.steps[0].label, label);
+        assert_eq!(plan.steps[0].indexed_before, Some(7));
+        assert_eq!(plan.steps[1].label, "build");
+        assert_eq!(plan.steps[1].indexed_before, None);
+
+        assert!(plan_undo_recorded(&Applied::default(), Some(&page))
+            .steps
+            .is_empty());
     }
 
     #[test]
