@@ -61,6 +61,17 @@ pub struct Point {
     pub kept: bool,
 }
 
+/// Files changed during one hour (see [`changes_by_hour`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangeHour {
+    /// Start of the hour, ms since the Unix epoch.
+    pub at_ms: u64,
+    /// Files changed in every measured folder.
+    pub all: u64,
+    /// Files changed in the folders Yardmaster keeps out of Spotlight.
+    pub kept: u64,
+}
+
 /// The least hours each window needs before they are compared.
 pub const MIN_COMPARE_HOURS: f64 = 6.0;
 
@@ -111,6 +122,11 @@ pub struct Impact {
     /// One point per hour for the chart, oldest first.
     #[serde(default)]
     pub series: Vec<Point>,
+    /// Files changed per hour over the last 24 hours, in all measured folders and in
+    /// the kept-out ones, oldest first. [`summarize`] leaves it empty; the caller fills
+    /// it with [`changes_by_hour`].
+    #[serde(default)]
+    pub changes_by_hour: Vec<ChangeHour>,
 }
 
 /// One line of `impact.jsonl`.
@@ -384,11 +400,14 @@ fn combine<'a>(windows: impl Iterator<Item = &'a Window>) -> Window {
 ///
 /// "After" starts with the first hour a folder was kept out; hours before that (or
 /// while nothing is kept out) are "before", since Spotlight had not changed.
+/// `day_start_ms` is local midnight, which the caller supplies; `Today` counts hours at
+/// or after it.
 #[must_use]
 pub fn summarize(
     lines: &[Line],
     range: ImpactRange,
     now_ms: u64,
+    day_start_ms: u64,
     now: Option<Sample>,
     cores: u32,
 ) -> Impact {
@@ -401,6 +420,7 @@ pub fn summarize(
         }
     }
     let cutoff = match range {
+        ImpactRange::Today => day_start_ms,
         ImpactRange::Week => now_ms.saturating_sub(7 * DAY_MS),
         ImpactRange::Month => now_ms.saturating_sub(30 * DAY_MS),
         ImpactRange::Total => 0,
@@ -482,6 +502,7 @@ pub fn summarize(
         comparable,
         min_hours: MIN_COMPARE_HOURS,
         series,
+        changes_by_hour: Vec::new(),
     }
 }
 
@@ -554,6 +575,57 @@ pub fn changes_since(folder: &Path, since: SystemTime, max_entries: usize) -> Op
     Some(changed)
 }
 
+/// Like [`changes_since`], also bucketing each changed file's mtime into 24 hourly
+/// buckets starting at `hour0_ms` (files outside them count only in the total).
+fn walk_changes(
+    folder: &Path,
+    since: SystemTime,
+    max_entries: usize,
+    hour0_ms: u64,
+) -> Option<(u64, Vec<u64>)> {
+    let root = fs::read_dir(folder).ok()?;
+    let mut stack = vec![root];
+    let mut seen = 0usize;
+    let mut changed = 0u64;
+    let mut buckets = vec![0u64; CHURN_HOURS];
+    while let Some(dir) = stack.pop() {
+        for entry in dir.flatten() {
+            seen += 1;
+            if seen > max_entries {
+                return None;
+            }
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if let Ok(rd) = fs::read_dir(entry.path()) {
+                    stack.push(rd);
+                }
+            } else if kind.is_file() {
+                let Some(t) = entry.metadata().and_then(|m| m.modified()).ok() else {
+                    continue;
+                };
+                if t < since {
+                    continue;
+                }
+                changed += 1;
+                let ms = t
+                    .duration_since(UNIX_EPOCH)
+                    .ok()
+                    .and_then(|d| u64::try_from(d.as_millis()).ok())
+                    .unwrap_or(0);
+                if ms >= hour0_ms {
+                    let i = usize::try_from((ms - hour0_ms) / HOUR_MS).unwrap_or(usize::MAX);
+                    if let Some(b) = buckets.get_mut(i) {
+                        *b += 1;
+                    }
+                }
+            }
+        }
+    }
+    Some((changed, buckets))
+}
+
 /// Files changed over the last 24 hours in each measured folder (`churn.json`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Churn {
@@ -561,6 +633,47 @@ pub struct Churn {
     pub at_ms: u64,
     /// Folder path → files changed in the 24 hours before `at_ms`.
     pub folders: std::collections::BTreeMap<String, u64>,
+    /// Folder path → files changed per hour: 24 buckets, oldest first; the last is
+    /// the current, partial hour. Bucket `i` covers `[hour0 + i * HOUR, + HOUR)` with
+    /// `hour0` = the hour of `at_ms` minus 23 hours. Absent in older files.
+    #[serde(default)]
+    pub hourly: std::collections::BTreeMap<String, Vec<u64>>,
+}
+
+/// Hourly buckets per churn measurement.
+const CHURN_HOURS: usize = 24;
+
+/// Start of the oldest hourly bucket for a measurement taken at `at_ms`.
+fn hour0_ms(at_ms: u64) -> u64 {
+    (at_ms - at_ms % HOUR_MS).saturating_sub((CHURN_HOURS as u64 - 1) * HOUR_MS)
+}
+
+/// Files changed per hour over the last 24 hours: 24 entries, oldest first. `all` sums
+/// every folder, `kept` those for which `kept(path)` is true. Empty when the churn has
+/// no hourly data (an older file, or nothing measured).
+#[must_use]
+pub fn changes_by_hour(churn: &Churn, kept: &dyn Fn(&str) -> bool) -> Vec<ChangeHour> {
+    if churn.hourly.is_empty() {
+        return Vec::new();
+    }
+    let hour0 = hour0_ms(churn.at_ms);
+    let mut out: Vec<ChangeHour> = (0..CHURN_HOURS as u64)
+        .map(|i| ChangeHour {
+            at_ms: hour0 + i * HOUR_MS,
+            all: 0,
+            kept: 0,
+        })
+        .collect();
+    for (path, buckets) in &churn.hourly {
+        let is_kept = kept(path);
+        for (slot, n) in out.iter_mut().zip(buckets) {
+            slot.all = slot.all.saturating_add(*n);
+            if is_kept {
+                slot.kept = slot.kept.saturating_add(*n);
+            }
+        }
+    }
+    out
 }
 
 /// `<data_dir>/spotlight/churn.json`.
@@ -593,6 +706,7 @@ pub fn save_churn(data_dir: &Path, churn: &Churn) -> io::Result<()> {
 pub fn measure_churn(folders: &[PathBuf], now_ms: u64) -> Churn {
     let since = UNIX_EPOCH + Duration::from_millis(now_ms.saturating_sub(DAY_MS));
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let hour0 = hour0_ms(now_ms);
     let found = std::sync::Mutex::new(std::collections::BTreeMap::new());
     std::thread::scope(|scope| {
         for _ in 0..MAX_CHURN_THREADS.min(folders.len()) {
@@ -601,18 +715,24 @@ pub fn measure_churn(folders: &[PathBuf], now_ms: u64) -> Churn {
                 let Some(folder) = folders.get(i) else {
                     break;
                 };
-                if let Some(n) = changes_since(folder, since, CHURN_MAX_ENTRIES) {
+                if let Some(r) = walk_changes(folder, since, CHURN_MAX_ENTRIES, hour0) {
                     if let Ok(mut map) = found.lock() {
-                        map.insert(folder.to_string_lossy().into_owned(), n);
+                        map.insert(folder.to_string_lossy().into_owned(), r);
                     }
                 }
             });
         }
     });
-    Churn {
+    let found = found.into_inner().unwrap_or_default();
+    let mut churn = Churn {
         at_ms: now_ms,
-        folders: found.into_inner().unwrap_or_default(),
+        ..Churn::default()
+    };
+    for (path, (n, buckets)) in found {
+        churn.folders.insert(path.clone(), n);
+        churn.hourly.insert(path, buckets);
     }
+    churn
 }
 
 /// The most entries one folder's change walk reads.
@@ -796,7 +916,7 @@ mod tests {
             hour(on + DAY_MS, true, 10.0, 3.0, 5),
             hour(now - HOUR_MS, true, 30.0, 3.0, 7),
         ];
-        let i = summarize(&lines, ImpactRange::Total, now, None, 8);
+        let i = summarize(&lines, ImpactRange::Total, now, 0, None, 8);
         assert_eq!(i.enabled_at_ms, Some(on));
         let b = i.before.unwrap();
         assert!((b.hours - 6.0).abs() < 1e-9);
@@ -812,7 +932,7 @@ mod tests {
         let saved = (b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours;
         assert!(saved > 0.0);
         assert!((i.cpu_saved_secs.unwrap() - saved).abs() < 1e-9);
-        let w = summarize(&lines, ImpactRange::Week, now, None, 8);
+        let w = summarize(&lines, ImpactRange::Week, now, 0, None, 8);
         assert!((w.after.unwrap().hours - 3.0).abs() < 1e-9);
         assert_eq!(w.skipped_changes, Some(7));
     }
@@ -829,10 +949,10 @@ mod tests {
             hour(on + 2 * HOUR_MS, true, 5.0, 1.0, 0),
             hour(on + 3 * HOUR_MS, true, 5.0, 1.0, 0),
         ];
-        let i = summarize(&lines, ImpactRange::Total, now, None, 4);
+        let i = summarize(&lines, ImpactRange::Total, now, 0, None, 4);
         assert_eq!(i.kept_since_ms, Some(on + 2 * HOUR_MS));
         assert!((i.before.unwrap().hours - 2.0).abs() < 1e-9);
-        let off = summarize(&lines[..1], ImpactRange::Total, now, None, 4);
+        let off = summarize(&lines[..1], ImpactRange::Total, now, 0, None, 4);
         assert_eq!(off.kept_since_ms, None);
     }
 
@@ -845,7 +965,7 @@ mod tests {
             Line::Enabled { at_ms: on },
             hour(on + HOUR_MS, false, 30.0, 1.0, 0),
         ];
-        let i = summarize(&lines, ImpactRange::Week, now, None, 4);
+        let i = summarize(&lines, ImpactRange::Week, now, 0, None, 4);
         assert_eq!(i.enabled_at_ms, Some(on));
         assert_eq!(i.kept_since_ms, None);
         assert!((i.before.unwrap().hours - 2.0).abs() < 1e-9);
@@ -863,10 +983,10 @@ mod tests {
                 hour(on + HOUR_MS, true, 10.0, after_hours, 0),
             ]
         };
-        let short = summarize(&mk(5.0), ImpactRange::Total, now, None, 4);
+        let short = summarize(&mk(5.0), ImpactRange::Total, now, 0, None, 4);
         assert!(!short.comparable && short.cpu_saved_secs.is_none());
         assert!((short.min_hours - MIN_COMPARE_HOURS).abs() < 1e-9);
-        let long = summarize(&mk(6.0), ImpactRange::Total, now, None, 4);
+        let long = summarize(&mk(6.0), ImpactRange::Total, now, 0, None, 4);
         assert!(long.comparable && long.cpu_saved_secs.is_some());
     }
 
@@ -879,7 +999,7 @@ mod tests {
             hour(now - 2 * HOUR_MS, true, 30.0, 0.5, 0),
             hour(now - HOUR_MS, false, 4.0, 1.0, 0),
         ];
-        let t = summarize(&lines, ImpactRange::Total, now, None, 4);
+        let t = summarize(&lines, ImpactRange::Total, now, 0, None, 4);
         assert_eq!(t.series.len(), 2);
         let p = t.series[0];
         assert_eq!(p.at_ms, now - 2 * HOUR_MS);
@@ -887,7 +1007,7 @@ mod tests {
         assert!((p.cpu_avg - 20.0).abs() < 1e-9);
         assert!((p.cpu_peak - 60.0).abs() < 1e-9);
         assert!(!t.series[1].kept);
-        let w = summarize(&lines, ImpactRange::Week, now, None, 4);
+        let w = summarize(&lines, ImpactRange::Week, now, 0, None, 4);
         assert_eq!(w.series.len(), 2);
     }
 
@@ -914,13 +1034,13 @@ mod tests {
             hour(now - 20 * DAY_MS, false, 10.0, 1.0, 0),
             hour(now - HOUR_MS, false, 30.0, 1.0, 0),
         ];
-        let m = summarize(&lines, ImpactRange::Month, now, None, 8);
+        let m = summarize(&lines, ImpactRange::Month, now, 0, None, 8);
         assert_eq!(m.enabled_at_ms, None);
         assert!((m.before.unwrap().cpu_avg - 20.0).abs() < 1e-9);
         assert!(m.after.is_none() && m.skipped_changes.is_none() && m.cpu_saved_secs.is_none());
-        let w = summarize(&lines, ImpactRange::Week, now, None, 8);
+        let w = summarize(&lines, ImpactRange::Week, now, 0, None, 8);
         assert!((w.before.unwrap().cpu_avg - 30.0).abs() < 1e-9);
-        let e = summarize(&[], ImpactRange::Total, now, Some(Sample::default()), 8);
+        let e = summarize(&[], ImpactRange::Total, now, 0, Some(Sample::default()), 8);
         assert!(e.before.is_none() && e.after.is_none());
         assert_eq!(e.now, Some(Sample::default()));
     }
@@ -1020,5 +1140,91 @@ mod tests {
         assert_eq!(c.folders.len(), 2);
         assert_eq!(c.folders[&a.path().to_string_lossy().into_owned()], 1);
         assert_eq!(c.folders[&b.path().to_string_lossy().into_owned()], 0);
+    }
+
+    #[test]
+    fn today_counts_hours_since_midnight() {
+        let now = 100 * DAY_MS + 9 * HOUR_MS;
+        let midnight = 100 * DAY_MS;
+        let lines = vec![
+            Line::Enabled {
+                at_ms: midnight - 2 * DAY_MS,
+            },
+            hour(midnight - 5 * HOUR_MS, false, 10.0, 1.0, 0),
+            hour(midnight + HOUR_MS, false, 30.0, 1.0, 0),
+            hour(midnight + 2 * HOUR_MS, true, 5.0, 1.0, 7),
+            hour(midnight - 3 * HOUR_MS, true, 50.0, 1.0, 9),
+        ];
+        let t = summarize(&lines, ImpactRange::Today, now, midnight, None, 4);
+        assert_eq!(t.range, ImpactRange::Today);
+        // Kept since the earliest kept hour; before = hours before it.
+        assert_eq!(t.kept_since_ms, Some(midnight - 3 * HOUR_MS));
+        // Only the kept hour at/after midnight counts as after, and its changes.
+        assert!((t.after.unwrap().hours - 1.0).abs() < 1e-9);
+        assert_eq!(t.skipped_changes, Some(7));
+        // The series holds only today's hours.
+        assert_eq!(t.series.len(), 2);
+        assert!(t.series.iter().all(|p| p.at_ms >= midnight));
+        // Without kept folders the before window is cut at midnight too.
+        let off = summarize(&lines[..3], ImpactRange::Today, now, midnight, None, 4);
+        assert!((off.before.unwrap().cpu_avg - 30.0).abs() < 1e-9);
+        assert!(off.after.is_none());
+        // Week ignores the day start.
+        let w = summarize(&lines, ImpactRange::Week, now, midnight, None, 4);
+        assert_eq!(w.series.len(), 4);
+        assert_eq!(
+            serde_json::to_string(&ImpactRange::Today).unwrap(),
+            "\"today\""
+        );
+    }
+
+    #[test]
+    fn old_churn_json_still_parses() {
+        let c: Churn = serde_json::from_str(r#"{"at_ms":5,"folders":{"/a":2}}"#).unwrap();
+        assert!(c.hourly.is_empty());
+        assert!(changes_by_hour(&c, &|_| true).is_empty());
+    }
+
+    #[test]
+    fn changes_by_hour_sums_all_and_kept() {
+        let at = 50 * HOUR_MS + 1234;
+        let mut c = Churn {
+            at_ms: at,
+            ..Churn::default()
+        };
+        let mut a = vec![0u64; 24];
+        a[0] = 1;
+        a[23] = 4;
+        let mut b = vec![0u64; 24];
+        b[23] = 2;
+        c.hourly.insert("/a".into(), a);
+        c.hourly.insert("/b".into(), b);
+        let h = changes_by_hour(&c, &|p| p == "/a");
+        assert_eq!(h.len(), 24);
+        assert_eq!(h[0].at_ms, 27 * HOUR_MS);
+        assert_eq!(h[23].at_ms, 50 * HOUR_MS);
+        assert_eq!((h[0].all, h[0].kept), (1, 1));
+        assert_eq!((h[23].all, h[23].kept), (6, 4));
+        assert_eq!(
+            serde_json::to_string(&h[0]).unwrap(),
+            r#"{"at_ms":97200000,"all":1,"kept":1}"#
+        );
+    }
+
+    #[test]
+    fn measure_churn_buckets_by_hour() {
+        let a = tempfile::tempdir().unwrap();
+        let now = SystemTime::now();
+        touch(&a.path().join("n"), now);
+        touch(&a.path().join("o"), now - Duration::from_secs(5 * 3600));
+        touch(&a.path().join("old"), now - Duration::from_secs(3 * 86_400));
+        let now_ms = super::super::now_ms();
+        let c = measure_churn(&[a.path().to_path_buf()], now_ms);
+        let key = a.path().to_string_lossy().into_owned();
+        let b = &c.hourly[&key];
+        assert_eq!(b.len(), 24);
+        assert_eq!(b.iter().sum::<u64>(), c.folders[&key]);
+        assert_eq!(c.folders[&key], 2);
+        assert_eq!(b[23], 1);
     }
 }

@@ -295,6 +295,8 @@ pub enum AutoClean {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImpactRange {
+    /// Since local midnight.
+    Today,
     /// The last 7 days.
     Week,
     /// The last 30 days.

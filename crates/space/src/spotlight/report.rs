@@ -75,6 +75,38 @@ fn status_of(
     }
 }
 
+/// Each candidate's indexed count, in order. A folder on the privacy list (itself or a
+/// folder above it) is not counted and reads 0: its status does not depend on the count,
+/// Spotlight holds nothing from it once it has purged, and `mdfind` stalls while that
+/// purge runs, which made refreshes slow.
+fn counts_off_list(
+    runner: &dyn Runner,
+    cands: &[Candidate],
+    list: Option<&[String]>,
+) -> Vec<Option<u64>> {
+    let covered: Vec<bool> = cands
+        .iter()
+        .map(|c| list.is_some_and(|l| exclusions::covering(l, &c.path).is_some()))
+        .collect();
+    let paths: Vec<PathBuf> = cands
+        .iter()
+        .zip(&covered)
+        .filter(|(_, on_list)| !**on_list)
+        .map(|(c, _)| c.path.clone())
+        .collect();
+    let mut measured = probe::counts(runner, &paths).into_iter();
+    covered
+        .iter()
+        .map(|on_list| {
+            if *on_list {
+                Some(0)
+            } else {
+                measured.next().flatten()
+            }
+        })
+        .collect()
+}
+
 /// Measures the page: the API's state, the privacy list, the record, every candidate's
 /// indexed count and status, pending changes, the user's own entries, and the
 /// potential. `changes_24h` gives a folder's measured changes, when known.
@@ -127,8 +159,7 @@ pub fn report(
         }
     }
 
-    let paths: Vec<PathBuf> = cands.iter().map(|c| c.path.clone()).collect();
-    let counts = probe::counts(runner, &paths);
+    let counts = counts_off_list(runner, &cands, list.as_deref());
     let mut rows: Vec<Row> = cands
         .into_iter()
         .zip(counts)
@@ -226,8 +257,12 @@ pub fn settle(
         row.indexed = step.indexed_after;
         row.status = match step.change {
             Change::Exclude => Status::ExcludedByYardmaster,
-            Change::Include if step.indexed_after.unwrap_or(0) > 0 => Status::Indexed,
-            Change::Include => Status::NotIndexed,
+            Change::Include => match step.indexed_after {
+                Some(n) if n > 0 => Status::Indexed,
+                Some(_) => Status::NotIndexed,
+                // Spotlight imports the folder again; the next measurement tells.
+                None => Status::Unknown,
+            },
         };
     }
     report.lost.retain(|p| !done.forgotten.contains(p));
@@ -444,6 +479,18 @@ mod tests {
         assert!(r.lost.is_empty());
         assert_eq!(r.potential.folders, 1);
         assert_eq!(r.potential.indexed, 5);
+        // Folders on the list are not counted (mdfind stalls while Spotlight purges).
+        assert_eq!(row(&r, &cursor).indexed, Some(0));
+        assert_eq!(row(&r, &code).indexed, Some(0));
+        let counted: Vec<String> = fake
+            .calls()
+            .into_iter()
+            .filter(|c| c.program.ends_with("mdfind"))
+            .map(|c| c.args[2].clone())
+            .collect();
+        assert!(!counted.contains(&cursor.to_string_lossy().into_owned()));
+        assert!(!counted.contains(&code.to_string_lossy().into_owned()));
+        assert!(counted.contains(&claude.to_string_lossy().into_owned()));
     }
 
     #[test]

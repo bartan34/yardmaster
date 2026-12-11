@@ -26,6 +26,8 @@ use super::{plural, ui};
 /// `--range`.
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum RangeArg {
+    /// Since local midnight
+    Today,
     /// The last 7 days
     Week,
     /// The last 30 days
@@ -37,6 +39,7 @@ pub(crate) enum RangeArg {
 impl RangeArg {
     fn range(self) -> ImpactRange {
         match self {
+            Self::Today => ImpactRange::Today,
             Self::Week => ImpactRange::Week,
             Self::Month => ImpactRange::Month,
             Self::Total => ImpactRange::Total,
@@ -345,6 +348,7 @@ fn show_impact(json: bool, range: Option<RangeArg>) -> anyhow::Result<()> {
         &lines,
         range,
         super::usage::now_ms(),
+        yardmaster_agents::usage::local_day_start_ms(super::usage::now_ms()),
         impact::sample(&SystemRunner),
         impact::logical_cores(),
     );
@@ -568,6 +572,7 @@ fn window_text(label: &str, w: &impact::Window, cores: u32) -> String {
 fn impact_text(i: &impact::Impact) -> String {
     let mut out = String::new();
     let range = match i.range {
+        ImpactRange::Today => "today",
         ImpactRange::Week => "last 7 days",
         ImpactRange::Month => "last 30 days",
         ImpactRange::Total => "since the feature was turned on",
@@ -757,6 +762,7 @@ mod tests {
             comparable: false,
             min_hours: 6.0,
             series: Vec::new(),
+            changes_by_hour: Vec::new(),
         };
         let text = impact_text(&i);
         assert!(text.contains("last 7 days"));

@@ -12,7 +12,7 @@ use yardmaster_core::SpotlightSettings;
 
 use super::exclusions::{self, ListError};
 use super::record::{self, Applied};
-use super::{forbidden, norm, now_ms, probe, Change, Runner, SpotlightReport, Status};
+use super::{forbidden, norm, now_ms, Change, Runner, SpotlightReport, Status};
 
 /// One change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -44,7 +44,10 @@ pub struct StepResult {
     pub change: Change,
     /// Whether the list now holds what was asked.
     pub ok: bool,
-    /// Items Spotlight holds from it afterwards (an excluded folder: 0).
+    /// Items Spotlight holds from it afterwards: 0 for an excluded folder (Spotlight drops
+    /// what it held once the folder is on the list; it is not counted again here, since
+    /// `mdfind` stalls while Spotlight purges, and the next measurement shows the truth),
+    /// unknown for an included one.
     pub indexed_after: Option<u64>,
     /// Why it was refused or failed.
     pub error: Option<StepError>,
@@ -249,7 +252,7 @@ fn exclude(
                 path: step.path.clone(),
                 change: step.change,
                 ok: true,
-                indexed_after: probe::count(cx.runner, &step.path),
+                indexed_after: Some(0),
                 error: None,
             }
         } else {
@@ -275,7 +278,7 @@ fn exclude(
         path: step.path.clone(),
         change: step.change,
         ok: true,
-        indexed_after: probe::count(cx.runner, &step.path),
+        indexed_after: Some(0),
         error: None,
     }
 }
