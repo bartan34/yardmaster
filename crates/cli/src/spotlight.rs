@@ -632,7 +632,16 @@ fn impact_text(i: &impact::Impact) -> String {
         );
     }
     if let Some(secs) = i.cpu_saved_secs {
-        let _ = writeln!(out, "  CPU time saved, about: {:.1} h", secs / 3600.0);
+        let early = if i.comparable {
+            ""
+        } else {
+            " (early estimate)"
+        };
+        let _ = writeln!(
+            out,
+            "  CPU time saved, about: {:.1} h{early}",
+            secs / 3600.0
+        );
     }
     if let Some(s) = &i.now {
         let _ = writeln!(

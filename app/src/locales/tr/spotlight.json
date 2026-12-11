@@ -169,7 +169,7 @@
   "err.list.garbled": "Spotlight'ın listesi okunamadı: {{detail}}",
   "impact.today": "Bugün",
   "impact.gatheringInfoLabel": "Karşılaştırma nasıl çalışır",
-  "impact.gatheringInfo": "Yardmaster, Spotlight'ın klasörler dışarıda tutulurkenki yükünü öncesindeki saatlerle, günün aynı saatlerinde karşılaştırır. Her ikisi için de 6 saat gerekir. CPU, macOS'in tuttuğu enerji kaydından gelir (kayıt olmayan saatlerde Yardmaster'ın kendi örneklerinden), bellek Yardmaster'ın örneklerinden. Listedeki her değişiklikten sonraki 2 saat, Spotlight klasörleri temizleyip yeniden okurken hesaba katılmaz.",
+  "impact.gatheringInfo": "Yardmaster, Spotlight'ın klasörler dışarıda tutulurkenki yükünü öncesindeki saatlerle, günün aynı saatlerinde karşılaştırır. Her ikisi için de 6 saat gerekir. CPU, macOS'in tuttuğu enerji kaydından gelir (kayıt olmayan saatlerde Yardmaster'ın kendi örneklerinden), bellek Yardmaster'ın örneklerinden. Listedeki her değişiklikten sonraki 2 saat, Spotlight klasörleri temizleyip yeniden okurken hesaba katılmaz. O zamana kadar kartlar anlık değeri (\"şimdi\") ve erken bir tahmini gösterir.",
   "impact.sparkBeforeTitle": "{{when}}: {{value}} (önce)",
   "impact.savedEmpty": "Kazanılan CPU süresi: henüz yeterli saat yok",
   "impact.changesHour": "{{time}} · {{count}} dosya değişti",
@@ -184,5 +184,8 @@
   "impact.sourceLabel": "Sayılar nereden geliyor",
   "impact.sourcePowerlog": "CPU: macOS'in tuttuğu enerji kaydı (son {{days}} gün), salt okunur. Bellek: Yardmaster'ın dakikada bir aldığı örnekler.",
   "impact.sourceSamples": "CPU ve bellek: Yardmaster'ın Spotlight süreçlerinden dakikada bir aldığı örnekler (macOS'in enerji kaydı okunamadı).",
-  "impact.sparkSettlingTitle": "{{when}}: {{now}} (Spotlight toparlanıyor, sayılmadı)"
+  "impact.sparkSettlingTitle": "{{when}}: {{now}} (Spotlight toparlanıyor, sayılmadı)",
+  "impact.early": "erken tahmin · {{need}} saatin {{have}}",
+  "turningOff_one": "1 klasör Spotlight'a geri ekleniyor…",
+  "turningOff_other": "{{count}} klasör Spotlight'a geri ekleniyor…"
 }

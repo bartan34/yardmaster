@@ -37,8 +37,8 @@ export function SpotlightView() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [enabling, setEnabling] = useState(false);
-  /** How many changes the background apply is running (null: none); also guards a second apply. */
-  const [applying, setApplying] = useState<number | null>(null);
+  /** The background apply or turn-off and how many changes it runs (null: none); also guards a second one. */
+  const [applying, setApplying] = useState<{ kind: "apply" | "off"; count: number } | null>(null);
   const applyingRef = useRef(false);
 
   const act = (work: Promise<SpotlightReport>) => {
@@ -78,15 +78,40 @@ export function SpotlightView() {
   else if (impact?.enabled_at_ms) subtitle = t("spotlight.subtitle.on", { date: day(impact.enabled_at_ms), kept, time: checked });
   else subtitle = t("spotlight.subtitle.onNoDate", { kept, time: checked });
 
-  /** Nothing to put back: show the page as off now and let the backend catch up. */
-  const turnOffNow = () => {
+  /**
+   * Show the page as off at once (Yardmaster's entries back in the index), then remove
+   * them in the background; the backend's report replaces the guess when it is done.
+   */
+  const turnOff = (count: number) => {
+    if (applyingRef.current) return;
+    applyingRef.current = true;
     setActionError(null);
-    accept({ ...report, enabled: false });
+    if (count > 0) setApplying({ kind: "off", count });
+    accept({
+      ...report,
+      enabled: false,
+      rows: report.rows.map((r) =>
+        r.status === "excluded_by_yardmaster" ? { ...r, status: "indexed", pending: null } : { ...r, pending: null },
+      ),
+    });
+    const finish = () => {
+      applyingRef.current = false;
+      setApplying(null);
+      state.reload();
+    };
     spotlightApplyOff()
-      .then(() => state.reload())
+      .then((result) => {
+        const failed = result.results.filter((r) => !r.ok);
+        const first = failed[0];
+        if (first) {
+          const reason = first.error ? stepErrorText(first.error) : first.path;
+          setActionError(t("spotlight.error.applyFailed", { count: failed.length, reason }));
+        }
+        finish();
+      })
       .catch((e: unknown) => {
-        setActionError(String(e));
-        state.reload();
+        setActionError(t("spotlight.error.action", { message: String(e) }));
+        finish();
       });
   };
 
@@ -94,7 +119,7 @@ export function SpotlightView() {
   const applyNow = (paths: string[]) => {
     if (applyingRef.current || paths.length === 0) return;
     applyingRef.current = true;
-    setApplying(paths.length);
+    setApplying({ kind: "apply", count: paths.length });
     setActionError(null);
     const chosen = new Set(paths);
     accept({
@@ -175,7 +200,7 @@ export function SpotlightView() {
         ) : (
           <>
             <SpotlightNow impact={impact} potential={report.potential} />
-            {ready && <TurnOnCta potential={report.potential} busy={enabling} onTurnOn={turnOn} />}
+            {ready && <TurnOnCta potential={report.potential} busy={enabling} disabled={applying !== null} onTurnOn={turnOn} />}
           </>
         )}
 
@@ -199,7 +224,11 @@ export function SpotlightView() {
           <span className="spin inline-flex text-accent-ink">
             <Icon.Refresh />
           </span>
-          <span className="text-meta text-ink-2">{t("spotlight.applying", { count: applying })}</span>
+          <span className="text-meta text-ink-2">
+            {applying.kind === "off"
+              ? t("spotlight.turningOff", { count: applying.count })
+              : t("spotlight.applying", { count: applying.count })}
+          </span>
         </div>
       )}
       {applying === null && waiting.length > 0 && interactive && sheet === null && (
@@ -220,7 +249,7 @@ export function SpotlightView() {
         </div>
       )}
 
-      {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onDone={state.reload} onQuick={turnOffNow} />}
+      {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onTurnOff={turnOff} />}
       {sheet === "apply" && <ApplySheet onClose={() => setSheet(null)} onApply={applyNow} />}
       {sheet === "add" && <AddFolderSheet onClose={() => setSheet(null)} onAdded={accept} />}
     </div>
@@ -232,7 +261,18 @@ export function SpotlightView() {
  * figures, so the reason to turn it on is the first thing read. Turning on changes
  * nothing on the Mac; folders are chosen one by one afterwards.
  */
-function TurnOnCta({ potential, busy, onTurnOn }: { potential: SpotlightPotential; busy: boolean; onTurnOn: () => void }) {
+function TurnOnCta({
+  potential,
+  busy,
+  disabled,
+  onTurnOn,
+}: {
+  potential: SpotlightPotential;
+  busy: boolean;
+  /** A turn-off still running in the background. */
+  disabled: boolean;
+  onTurnOn: () => void;
+}) {
   const { t } = useT();
   const gain = potential.folders > 0 && potential.indexed > 0;
   return (
@@ -244,7 +284,7 @@ function TurnOnCta({ potential, busy, onTurnOn }: { potential: SpotlightPotentia
       <button
         type="button"
         onClick={onTurnOn}
-        disabled={busy}
+        disabled={busy || disabled}
         className="flex shrink-0 items-center gap-3.5 rounded-row bg-accent/15 py-2 pr-2 pl-3.5 text-left text-accent-ink transition-[background-color,transform] duration-150 ease-out-quick hover:bg-accent/22 active:scale-[0.98] disabled:opacity-60"
       >
         {gain && (

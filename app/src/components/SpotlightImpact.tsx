@@ -84,31 +84,33 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   };
   const before = impact?.before ?? null;
   const after = impact?.after ?? null;
+  const now = impact?.now ?? null;
   const cores = impact?.cores ?? 1;
   const compare = impact?.comparable === true;
   const memCompare = impact?.memory_comparable === true;
   const collecting = t("spotlight.impact.collecting");
   const clock = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" });
-  const settling = impact?.settle_until_ms != null ? (
-    <span className="inline-flex items-center gap-1">
-      {t("spotlight.impact.settling", { time: clock.format(impact.settle_until_ms) })}
-      <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />
-    </span>
-  ) : null;
+  const settlingText = impact?.settle_until_ms != null ? t("spotlight.impact.settling", { time: clock.format(impact.settle_until_ms) }) : null;
   const days = impact?.history_from_ms != null ? Math.max(1, Math.round((Date.now() - impact.history_from_ms) / 86_400_000)) : 0;
   const source =
     impact?.cpu_source === "powerlog" ? t("spotlight.impact.sourcePowerlog", { days }) : t("spotlight.impact.sourceSamples");
-  const gathering = settling ?? (impact ? (
-    <span className="inline-flex items-center gap-1">
-      {t("spotlight.impact.gathering", {
-        have: Math.floor(Math.min(before?.hours ?? 0, after?.hours ?? 0)),
-        need: impact.min_hours,
-      })}
-      <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />
+  const need = impact?.min_hours ?? 6;
+  const have = Math.floor(Math.min(before?.hours ?? 0, after?.hours ?? 0));
+  /** A card's detail line: its parts joined, with the how-it-works tip when a status is in it. */
+  const line = (parts: (string | null)[], status: string | null) => (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <span className="truncate">{[...parts, status].filter(Boolean).join(" · ")}</span>
+      {status && <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />}
     </span>
-  ) : (
-    collecting
-  ));
+  );
+  // Until there are hours after (Spotlight settling, or the first hour still open) the
+  // cards show the live reading, marked "now", so they are never empty.
+  const cpuStatus = settlingText ?? (compare ? null : after ? t("spotlight.impact.early", { have, need }) : t("spotlight.impact.gathering", { have, need }));
+  const cpuValue = after ? after.cpu_avg : now?.cpu_pct;
+  const memAfter = after && after.mem_hours > 0 ? after : null;
+  const memValue = memAfter ? memAfter.rss_avg_mb : now ? now.rss_kb / 1024 : undefined;
+  const memStatus = settlingText ?? (memCompare || !memAfter ? null : t("spotlight.impact.early", { have: Math.floor(memAfter.mem_hours), need: 1 }));
+  const saved = impact?.cpu_saved_secs ?? null;
   return (
     <section aria-label={t("spotlight.impact.title")}>
       <SecHead
@@ -134,37 +136,48 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
       <div className="grid grid-cols-4 gap-2">
         <StatCard
           label={t("spotlight.impact.cpu")}
-          value={after ? fmtShare(after.cpu_avg, cores) : DASH}
-          detail={before ? (compare ? t("spotlight.impact.was", { value: fmtShare(before.cpu_avg, cores) }) : gathering) : collecting}
+          value={cpuValue == null ? DASH : fmtShare(cpuValue, cores)}
+          detail={
+            impact
+              ? line(
+                  [after ? null : t("spotlight.impact.now"), before ? t("spotlight.impact.was", { value: fmtShare(before.cpu_avg, cores) }) : null],
+                  cpuStatus,
+                )
+              : collecting
+          }
         >
-          {impact && after && (
+          {impact && cpuValue != null && impact.series.some((p) => p.hours > 0) && (
             <SpotlightSpark
               impact={impact}
               metric="cpu"
               fmt={(v) => fmtShare(v, cores)}
               beforeValue={before ? before.cpu_avg : null}
-              nowValue={after.cpu_avg}
+              nowValue={cpuValue}
             />
           )}
         </StatCard>
         <StatCard
           label={t("spotlight.impact.memory")}
-          value={after && after.mem_hours > 0 ? fmtMb(after.rss_avg_mb) : DASH}
+          value={memValue == null ? DASH : fmtMb(memValue)}
           detail={
-            before && before.mem_hours > 0
-              ? memCompare
-                ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) })
-                : (settling ?? collecting)
+            impact
+              ? line(
+                  [
+                    memAfter ? null : t("spotlight.impact.now"),
+                    before && before.mem_hours > 0 ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) }) : null,
+                  ],
+                  memStatus,
+                )
               : collecting
           }
         >
-          {impact && after && after.mem_hours > 0 && (
+          {impact && memValue != null && impact.series.some((p) => p.memory) && (
             <SpotlightSpark
               impact={impact}
               metric="memory"
               fmt={(v) => fmtMb(v)}
-              beforeValue={before ? before.rss_avg_mb : null}
-              nowValue={after.rss_avg_mb}
+              beforeValue={before && before.mem_hours > 0 ? before.rss_avg_mb : null}
+              nowValue={memValue}
             />
           )}
         </StatCard>
@@ -177,10 +190,18 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
         </StatCard>
         <StatCard
           label={t("spotlight.impact.saved")}
-          value={!compare || impact?.cpu_saved_secs == null ? DASH : t("spotlight.impact.savedValue", { hours: (impact.cpu_saved_secs / 3600).toFixed(1) })}
-          detail={!compare || impact?.cpu_saved_secs == null ? (impact && !compare ? gathering : collecting) : t("spotlight.impact.savedDetail")}
+          value={saved == null ? DASH : t("spotlight.impact.savedValue", { hours: (saved / 3600).toFixed(1) })}
+          detail={
+            !impact
+              ? collecting
+              : saved == null
+                ? line([], cpuStatus)
+                : compare
+                  ? t("spotlight.impact.savedDetail")
+                  : line([], t("spotlight.impact.early", { have, need }))
+          }
         >
-          {impact && compare && <SpotlightSavedSpark impact={impact} />}
+          {impact && saved != null && <SpotlightSavedSpark impact={impact} />}
         </StatCard>
       </div>
     </section>
