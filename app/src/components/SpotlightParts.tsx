@@ -51,6 +51,11 @@ export function fmtPct(n: number): string {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 }
 
+/** Spotlight's CPU as a share of the whole Mac: `pct` is of one core, summed over cores. */
+export function fmtShare(pct: number, cores: number): string {
+  return fmtPct(pct / Math.max(cores, 1));
+}
+
 /** Megabytes, as GB from 1024. */
 export function fmtMb(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;

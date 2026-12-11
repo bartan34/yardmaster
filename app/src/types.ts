@@ -2808,16 +2808,40 @@ export interface SpotlightWindow {
   cpu_secs_per_hour: number;
 }
 
+/** One hour of Spotlight's load (the chart's raw series). */
+export interface SpotlightPoint {
+  /** Start of the hour, ms since the epoch. */
+  at_ms: number;
+  /** Hours with samples in it (0–1). */
+  hours: number;
+  cpu_avg: number;
+  cpu_peak: number;
+  rss_avg_mb: number;
+  rss_peak_mb: number;
+  /** Yardmaster kept at least one folder out during the hour (an "after" hour). */
+  kept: boolean;
+}
+
 export interface SpotlightImpact {
   range: ImpactRange;
   enabled_at_ms: number | null;
-  /** Before the feature was turned on; null until there is an hour of it. */
+  /** Start of the first hour with a folder kept out since the page was turned on. */
+  kept_since_ms: number | null;
+  /** Logical CPUs of this Mac; CPU percents are of one core, so share = pct / cores. */
+  cores: number;
+  /** Both windows hold at least `min_hours`: only then are they compared. */
+  comparable: boolean;
+  /** Hours each window needs before a comparison is shown. */
+  min_hours: number;
+  /** Before anything was kept out; Yardmaster's own measuring is left out. */
   before: SpotlightWindow | null;
-  /** Since it was turned on (within the range). */
+  /** While something was kept out (within the range). */
   after: SpotlightWindow | null;
+  /** Hourly points within the range (Total: the last 90 days), oldest first. */
+  series: SpotlightPoint[];
   /** File changes in excluded folders Spotlight did not have to index. */
   skipped_changes: number | null;
-  /** Spotlight CPU time saved since it was turned on (seconds), from the before and after rates. */
+  /** Spotlight CPU time saved since it was turned on (seconds), from the before and after rates; null until `comparable`. */
   cpu_saved_secs: number | null;
   now: SpotlightSample | null;
 }

@@ -11,6 +11,9 @@ const GRID = "grid grid-cols-[24px_minmax(0,1fr)_92px_92px_60px] items-center ga
 type Order = "group" | "changes";
 
 const isKept = (r: SpotlightRow) => r.status === "excluded_by_yardmaster" || r.status === "excluded_by_user";
+/** The rows with their own working switch (`Row` also draws a locked one for the user's own entries). */
+const switchable = (interactive: boolean, r: SpotlightRow) =>
+  interactive && r.status !== "excluded_by_user" && (r.status !== "not_indexed" || r.chosen || r.pending !== null);
 const sum = (rows: SpotlightRow[], pick: (r: SpotlightRow) => number | null) => rows.reduce((n, r) => n + (pick(r) ?? 0), 0);
 
 /**
@@ -23,6 +26,7 @@ export function SpotlightTable({
   others,
   interactive,
   onChoose,
+  onChooseMany,
   onRemove,
   onAdd,
 }: {
@@ -31,6 +35,8 @@ export function SpotlightTable({
   /** On, and the privacy list is in reach: switches and Add folder. */
   interactive: boolean;
   onChoose: (path: string, on: boolean) => void;
+  /** A group's switch: the same call as a row's, for several paths. */
+  onChooseMany: (paths: string[], on: boolean) => void;
   onRemove: (path: string) => void;
   onAdd: () => void;
 }) {
@@ -52,6 +58,8 @@ export function SpotlightTable({
     (a, b) => (b.changes_24h ?? -1) - (a.changes_24h ?? -1) || (b.indexed ?? -1) - (a.indexed ?? -1),
   );
   const rowProps = { interactive, onChoose, onRemove };
+
+  const nothingYet = interactive && !rows.some((r) => r.chosen || r.status === "excluded_by_yardmaster");
 
   return (
     <section aria-label={t("spotlight.folders.title")}>
@@ -75,6 +83,7 @@ export function SpotlightTable({
           )}
         </span>
       </div>
+      {nothingYet && <p className="pb-1.5 pl-0.5 text-meta text-ink-3 [text-wrap:pretty]">{t("spotlight.folders.hint")}</p>}
       <div className={`${GRID} border-b border-line py-1 pr-2.5 pl-0.5 text-fine text-ink-3`}>
         <span />
         <span>{t("spotlight.col.folder")}</span>
@@ -82,7 +91,7 @@ export function SpotlightTable({
         <span className="text-right" title={t("spotlight.col.changesTitle")}>
           {t("spotlight.col.changes")}
         </span>
-        <span />
+        <span className="text-right">{interactive ? t("spotlight.col.keepOut") : ""}</span>
       </div>
 
       {order === "group" ? (
@@ -92,6 +101,7 @@ export function SpotlightTable({
             group={g.group}
             rows={g.rows}
             enabled={interactive}
+            onChooseMany={onChooseMany}
             open={open.has(g.group)}
             onToggle={() => toggle(g.group)}
           >
@@ -151,6 +161,7 @@ function GroupBlock({
   rows,
   count,
   enabled,
+  onChooseMany,
   open,
   onToggle,
   children,
@@ -160,6 +171,7 @@ function GroupBlock({
   rows: SpotlightRow[];
   count?: number;
   enabled: boolean;
+  onChooseMany?: (paths: string[], on: boolean) => void;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -170,8 +182,10 @@ function GroupBlock({
   let meta: string;
   if (!group) meta = t("spotlight.group.othersCount", { count: count ?? 0 });
   else if (skipped) meta = t("spotlight.group.skipped");
-  else if (enabled) meta = t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
+  else if (enabled && rows.some(isKept)) meta = t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
   else meta = t("spotlight.group.indexed", { count: rows.filter((r) => r.status === "indexed").length });
+  const own = group && onChooseMany ? rows.filter((r) => switchable(enabled, r)) : [];
+  const allChosen = own.length > 0 && own.every((r) => r.chosen);
   const waiting = rows.filter((r) => r.pending !== null).length;
   const indexed = sum(rows, (r) => r.indexed);
   const changes = sum(rows, (r) => r.changes_24h);
@@ -201,7 +215,17 @@ function GroupBlock({
         </button>
         <span className="tnum text-right font-mono text-fine text-ink-3">{indexed > 0 ? fmtCount(indexed) : ""}</span>
         <span className="tnum text-right font-mono text-fine text-ink-3">{changes > 0 ? fmtCount(changes) : ""}</span>
-        <span />
+        <span className="flex items-center justify-end">
+          {group && onChooseMany && enabled && (
+            <SwitchButton
+              checked={allChosen}
+              disabled={own.length === 0}
+              label={t("spotlight.group.keepOut", { group: name })}
+              title={t("spotlight.group.keepOut", { group: name })}
+              onChange={(on) => onChooseMany(own.map((r) => r.candidate.path), on)}
+            />
+          )}
+        </span>
       </div>
       {open && <ul className="rise">{children}</ul>}
     </section>

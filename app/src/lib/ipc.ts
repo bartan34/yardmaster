@@ -311,6 +311,8 @@ const tauriBackend = {
   spotlightEnable: (): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_enable"),
   /** Choose a folder to keep out, or unchoose it; nothing changes on the Mac until apply. */
   spotlightChoose: (path: string, on: boolean): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_choose", { path, on }),
+  /** Choose (or unchoose) several folders at once (a group switch); refused paths are skipped. */
+  spotlightChooseMany: (paths: string[], on: boolean): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_choose_many", { paths, on }),
   /** Forget unapplied choices: `chosen` goes back to what is applied. */
   spotlightDiscard: (): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_discard"),
   /** Dry run of the pending changes. */
@@ -480,6 +482,7 @@ export const {
   spotlightCached,
   spotlightEnable,
   spotlightChoose,
+  spotlightChooseMany,
   spotlightDiscard,
   spotlightPlan,
   spotlightApply,
