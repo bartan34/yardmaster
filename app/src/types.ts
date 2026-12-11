@@ -2654,7 +2654,7 @@ export interface PermissionEdit {
 // `yardmaster_space::spotlight`.
 
 /** The span the impact box sums over. */
-export type ImpactRange = "week" | "month" | "total";
+export type ImpactRange = "today" | "week" | "month" | "total";
 
 /** Mirrors `yardmaster_core::SpotlightSettings`. */
 export interface SpotlightSettings {
@@ -2822,6 +2822,16 @@ export interface SpotlightPoint {
   kept: boolean;
 }
 
+/** Files changed in one hour (the Ledger chart). */
+export interface SpotlightChangeHour {
+  /** Start of the hour, ms since the epoch. */
+  at_ms: number;
+  /** Files changed in all tool folders. */
+  all: number;
+  /** Files changed in folders Yardmaster keeps out. */
+  kept: number;
+}
+
 export interface SpotlightImpact {
   range: ImpactRange;
   enabled_at_ms: number | null;
@@ -2839,6 +2849,8 @@ export interface SpotlightImpact {
   after: SpotlightWindow | null;
   /** Hourly points within the range (Total: the last 90 days), oldest first. */
   series: SpotlightPoint[];
+  /** The last 24 hours, oldest first (the last is the current partial hour); may be empty. */
+  changes_by_hour: SpotlightChangeHour[];
   /** File changes in excluded folders Spotlight did not have to index. */
   skipped_changes: number | null;
   /** Spotlight CPU time saved since it was turned on (seconds), from the before and after rates; null until `comparable`. */

@@ -3,7 +3,6 @@ import { t as tr, useT } from "../i18n";
 import {
   onWindowDragDrop,
   spotlightAddFolder,
-  spotlightApply,
   spotlightApplyOff,
   spotlightPickFolder,
   spotlightPlan,
@@ -112,6 +111,7 @@ function PlanSheet({
   workingLabel,
   loadPlan,
   run,
+  onConfirmPlan,
   runEmpty = false,
   onConfirmEmpty,
   doneLine,
@@ -126,6 +126,8 @@ function PlanSheet({
   workingLabel: string;
   loadPlan: () => Promise<SpotlightPlan>;
   run: (plan: SpotlightPlan) => Promise<SpotlightApplyReport>;
+  /** When set, the confirm hands the plan over and closes at once; the caller runs it in the background. */
+  onConfirmPlan?: (plan: SpotlightPlan) => void;
   /** Offer the confirm button even when the plan has no steps (turning off still turns off). */
   runEmpty?: boolean;
   /** With no steps the confirm hands over here and closes at once; the caller runs it in the background. */
@@ -152,6 +154,11 @@ function PlanSheet({
   const confirm = (plan: SpotlightPlan) => {
     if (plan.steps.length === 0 && onConfirmEmpty) {
       onConfirmEmpty();
+      onClose();
+      return;
+    }
+    if (onConfirmPlan) {
+      onConfirmPlan(plan);
       onClose();
       return;
     }
@@ -253,8 +260,11 @@ function PlanSheet({
 
 const okCount = (report: SpotlightApplyReport) => report.results.filter((r) => r.ok).length;
 
-/** Review pending changes, then apply exactly those paths. */
-export function ApplySheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/**
+ * Review pending changes, then hand exactly those paths to the page, which applies them
+ * in the background (the sheet closes at once).
+ */
+export function ApplySheet({ onClose, onApply }: { onClose: () => void; onApply: (paths: string[]) => void }) {
   const { t } = useT();
   return (
     <PlanSheet
@@ -265,10 +275,11 @@ export function ApplySheet({ onClose, onDone }: { onClose: () => void; onDone: (
       confirmTone="accent"
       workingLabel={t("spotlight.apply.working")}
       loadPlan={spotlightPlan}
-      run={(plan) => spotlightApply(plan.steps.map((s) => s.path))}
+      run={() => Promise.reject(new Error("applied in the background"))}
+      onConfirmPlan={(plan) => onApply(plan.steps.map((s) => s.path))}
       doneLine={(report) => t("spotlight.apply.done", { ok: okCount(report), total: report.results.length })}
       onClose={onClose}
-      onDone={onDone}
+      onDone={() => undefined}
     />
   );
 }

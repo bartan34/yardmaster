@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "../components/icons";
-import { fmtCount } from "../components/SpotlightParts";
+import { fmtCount, stepErrorText } from "../components/SpotlightParts";
 import { SpotlightNow, SpotlightSince } from "../components/SpotlightImpact";
 import { AddFolderSheet, ApplySheet, TurnOffSheet } from "../components/SpotlightSheets";
 import { SpotlightTable } from "../components/SpotlightTable";
@@ -9,6 +9,7 @@ import { useSpotlight } from "../hooks/useSpotlight";
 import { language, useT } from "../i18n";
 import {
   openSpotlightSettings,
+  spotlightApply,
   spotlightApplyOff,
   spotlightChoose,
   spotlightChooseMany,
@@ -36,6 +37,9 @@ export function SpotlightView() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [enabling, setEnabling] = useState(false);
+  /** How many changes the background apply is running (null: none); also guards a second apply. */
+  const [applying, setApplying] = useState<number | null>(null);
+  const applyingRef = useRef(false);
 
   const act = (work: Promise<SpotlightReport>) => {
     setActionError(null);
@@ -83,6 +87,43 @@ export function SpotlightView() {
       .catch((e: unknown) => {
         setActionError(String(e));
         state.reload();
+      });
+  };
+
+  /** Show the result of the pending changes at once, then run them in the background. */
+  const applyNow = (paths: string[]) => {
+    if (applyingRef.current || paths.length === 0) return;
+    applyingRef.current = true;
+    setApplying(paths.length);
+    setActionError(null);
+    const chosen = new Set(paths);
+    accept({
+      ...report,
+      rows: report.rows.map((r) => {
+        if (r.pending === null || !chosen.has(r.candidate.path)) return r;
+        return r.pending === "exclude"
+          ? { ...r, status: "excluded_by_yardmaster", indexed: 0, pending: null }
+          : { ...r, status: "indexed", pending: null };
+      }),
+    });
+    const finish = () => {
+      applyingRef.current = false;
+      setApplying(null);
+      state.reload();
+    };
+    spotlightApply(paths)
+      .then((result) => {
+        const failed = result.results.filter((r) => !r.ok);
+        const first = failed[0];
+        if (first) {
+          const reason = first.error ? stepErrorText(first.error) : first.path;
+          setActionError(t("spotlight.error.applyFailed", { count: failed.length, reason }));
+        }
+        finish();
+      })
+      .catch((e: unknown) => {
+        setActionError(t("spotlight.error.action", { message: String(e) }));
+        finish();
       });
   };
 
@@ -153,7 +194,15 @@ export function SpotlightView() {
         )}
       </main>
 
-      {waiting.length > 0 && interactive && sheet === null && (
+      {applying !== null && sheet === null && (
+        <div className="rise flex shrink-0 items-center gap-2 border-t border-line bg-wash py-2 pr-3.5 pl-5" aria-live="polite">
+          <span className="spin inline-flex text-accent-ink">
+            <Icon.Refresh />
+          </span>
+          <span className="text-meta text-ink-2">{t("spotlight.applying", { count: applying })}</span>
+        </div>
+      )}
+      {applying === null && waiting.length > 0 && interactive && sheet === null && (
         <div className="rise flex shrink-0 items-center gap-2 border-t border-line bg-wash py-2 pr-3.5 pl-5">
           <span className="tnum font-mono text-meta font-semibold text-ink">{waiting.length}</span>
           <span className="text-meta text-ink">{t("spotlight.pending.changes", { count: waiting.length })}</span>
@@ -172,7 +221,7 @@ export function SpotlightView() {
       )}
 
       {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onDone={state.reload} onQuick={turnOffNow} />}
-      {sheet === "apply" && <ApplySheet onClose={() => setSheet(null)} onDone={state.reload} />}
+      {sheet === "apply" && <ApplySheet onClose={() => setSheet(null)} onApply={applyNow} />}
       {sheet === "add" && <AddFolderSheet onClose={() => setSheet(null)} onAdded={accept} />}
     </div>
   );

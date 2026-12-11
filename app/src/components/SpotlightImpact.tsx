@@ -1,7 +1,7 @@
 import { useT } from "../i18n";
 import { spotlightSetRange } from "../lib/ipc";
 import type { ImpactRange, SpotlightImpact as Impact, SpotlightPotential } from "../types";
-import { fmtCount, fmtMb, fmtShare } from "./SpotlightParts";
+import { ChangesChart, fmtCount, fmtMb, fmtShare, InfoTip } from "./SpotlightParts";
 import { SpotlightSavedSpark, SpotlightSpark } from "./SpotlightSpark";
 import { Segmented, StatCard } from "./ui";
 
@@ -49,7 +49,9 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
           label={t("spotlight.now.files")}
           value={fmtCount(potential.indexed)}
           detail={t("spotlight.now.filesDetail", { count: potential.folders, changes: fmtCount(potential.changes_24h) })}
-        />
+        >
+          {impact && <ChangesChart hours={impact.changes_by_hour} pick="all" label={t("spotlight.now.changesAria")} />}
+        </StatCard>
         <StatCard
           label={t("spotlight.now.baseline")}
           value={hoursText(baseline)}
@@ -79,12 +81,17 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   const cores = impact?.cores ?? 1;
   const compare = impact?.comparable === true;
   const collecting = t("spotlight.impact.collecting");
-  const gathering = impact
-    ? t("spotlight.impact.gathering", {
+  const gathering = impact ? (
+    <span className="inline-flex items-center gap-1">
+      {t("spotlight.impact.gathering", {
         have: Math.floor(Math.min(before?.hours ?? 0, after?.hours ?? 0)),
         need: impact.min_hours,
-      })
-    : collecting;
+      })}
+      <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />
+    </span>
+  ) : (
+    collecting
+  );
   return (
     <section aria-label={t("spotlight.impact.title")}>
       <SecHead
@@ -96,6 +103,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
             value={range}
             onChange={choose}
             options={[
+              { value: "today", label: t("spotlight.impact.today") },
               { value: "week", label: t("spotlight.impact.week") },
               { value: "month", label: t("spotlight.impact.month") },
               { value: "total", label: t("spotlight.impact.total") },
@@ -138,7 +146,9 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           label={t("spotlight.impact.skipped")}
           value={impact?.skipped_changes == null ? DASH : fmtCount(impact.skipped_changes)}
           detail={t("spotlight.impact.skippedDetail")}
-        />
+        >
+          {impact && <ChangesChart hours={impact.changes_by_hour} pick="kept" label={t("spotlight.impact.skippedAria")} />}
+        </StatCard>
         <StatCard
           label={t("spotlight.impact.saved")}
           value={!compare || impact?.cpu_saved_secs == null ? DASH : t("spotlight.impact.savedValue", { hours: (impact.cpu_saved_secs / 3600).toFixed(1) })}

@@ -3,7 +3,7 @@ import { onSpotlightChanged, spotlightCached, spotlightImpact, spotlightReport }
 import type { SpotlightImpact, SpotlightReport } from "../types";
 
 /** A measurement older than this is redone when the page opens or the window returns. */
-const STALE_MS = 60 * 60_000;
+const STALE_MS = 15 * 60_000;
 /** How often the impact numbers are re-read while the window is visible. */
 const IMPACT_MS = 60_000;
 

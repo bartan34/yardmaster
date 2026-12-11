@@ -154,5 +154,17 @@
   "err.list.bad_path": "",
   "err.list.not_changed": "",
   "err.list.lost_others": "",
-  "err.list.garbled": ""
+  "err.list.garbled": "",
+  "impact.today": "",
+  "impact.gatheringInfoLabel": "",
+  "impact.gatheringInfo": "",
+  "impact.sparkBeforeTitle": "",
+  "impact.savedEmpty": "",
+  "impact.changesHour": "",
+  "impact.skippedAria": "",
+  "now.changesAria": "",
+  "group.countSkipped": "",
+  "row.skippedByMac": "",
+  "applying": "",
+  "error.applyFailed": ""
 }
