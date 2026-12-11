@@ -110,7 +110,7 @@ export function SpotlightView() {
         finish();
       })
       .catch((e: unknown) => {
-        setActionError(t("spotlight.error.action", { message: String(e) }));
+        setActionError(String(e));
         finish();
       });
   };
@@ -147,7 +147,7 @@ export function SpotlightView() {
         finish();
       })
       .catch((e: unknown) => {
-        setActionError(t("spotlight.error.action", { message: String(e) }));
+        setActionError(String(e));
         finish();
       });
   };
@@ -176,7 +176,7 @@ export function SpotlightView() {
         {enabled && (
           <>
             <span className="ml-1 text-ui text-ink-2">{t("spotlight.switch")}</span>
-            <SwitchButton label={t("spotlight.switch")} title={t("spotlight.turnOff")} checked onChange={() => setSheet("off")} />
+            <SwitchButton label={t("spotlight.switch")} title={t("spotlight.turnOff")} checked disabled={applying !== null} onChange={() => setSheet("off")} />
           </>
         )}
       </ViewHeader>

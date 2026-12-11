@@ -320,12 +320,17 @@ pub fn preview_folder(
         .iter()
         .any(|r| text(&r.candidate.path) == text(&path));
     let (indexed, covered_by) = if refused.is_none() {
-        (
-            probe::count(runner, &path),
-            exclusions::list(runner)
-                .ok()
-                .and_then(|l| exclusions::covering(&l, &path)),
-        )
+        // A folder already on the list holds nothing in the index: no `mdfind`, which
+        // can be slow while Spotlight is still purging it.
+        let covered_by = exclusions::list(runner)
+            .ok()
+            .and_then(|l| exclusions::covering(&l, &path));
+        let indexed = if covered_by.is_some() {
+            Some(0)
+        } else {
+            probe::count(runner, &path)
+        };
+        (indexed, covered_by)
     } else {
         (None, None)
     };
