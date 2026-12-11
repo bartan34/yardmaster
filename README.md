@@ -19,6 +19,7 @@ Local-first. No telemetry, no accounts.
 ![MCP server](https://img.shields.io/badge/MCP-server-blueviolet?style=flat-square)
 ![Rust](https://img.shields.io/badge/rust-stable-orange?style=flat-square&logo=rust)
 [![Website](https://img.shields.io/badge/web-getyardmaster.app-blue?style=flat-square)](https://getyardmaster.app)
+[![Sponsored by IronBee](https://console.ironbee.ai/badges/sponsored-by-ironbee.svg)](https://ironbee.ai/?utm_source=github&utm_medium=badge&utm_campaign=opensource&utm_content=bartan34/yardmaster)
 
 [Website](https://getyardmaster.app) · [Docs](https://getyardmaster.app/docs) · [Install](#install) · [CLI reference](https://getyardmaster.app/docs/reference/cli/) · [MCP reference](https://getyardmaster.app/docs/reference/mcp/) · [Contributing](CONTRIBUTING.md)
 
