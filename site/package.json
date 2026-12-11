@@ -15,14 +15,14 @@
   "dependencies": {
     "@astrojs/react": "^7.1.9",
     "@astrojs/starlight": "^0.43.2",
-    "@fontsource-variable/geist": "^5.2.5",
-    "@fontsource-variable/geist-mono": "^5.3.0",
-    "@fontsource-variable/hubot-sans": "^5.3.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/hubot-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "astro": "^7.4.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "simple-icons": "^16.39.0"
+    "simple-icons": "^16.40.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
