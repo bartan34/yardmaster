@@ -127,6 +127,19 @@ import type {
   PermissionEdit,
   WriteResult,
   WriteStepRow,
+  ImpactRange,
+  SpotlightAddResult,
+  SpotlightApplyReport,
+  SpotlightCandidate,
+  SpotlightChange,
+  SpotlightFolderPreview,
+  SpotlightForbidden,
+  SpotlightImpact,
+  SpotlightPlan,
+  SpotlightReport,
+  SpotlightRow,
+  SpotlightSettings,
+  SpotlightStatus,
 } from "../types";
 
 function row(partial: {
@@ -364,6 +377,7 @@ const config: Config = {
   skills_hidden_agents: [],
   claude_config_dir: null,
   language: "system",
+  spotlight: { enabled: false, chosen: [], extra_paths: [], sample: true, impact_range: "total" },
   },
   mcp: { disabled_tools: [] },
 };
@@ -4009,7 +4023,232 @@ function trashPayloadFor(): TrashPayload {
   return { bin: MOCK_BIN, total, total_label: spaceSize(total), batches, notes: [] };
 }
 
+
+// ---------------------------------------------------------------------------
+// Spotlight (macOS): a stateful fixture so the page can be clicked through.
+
+const SPOT_HOME = "/Users/you";
+
+interface SpotItem {
+  candidate: SpotlightCandidate;
+  /** Items Spotlight holds while the folder is indexed. */
+  base: number;
+  changes: number;
+  /** Excluded in System Settings by the user (not ours). */
+  byUser: boolean;
+  /** Yardmaster's entry is on the privacy list right now. */
+  applied: boolean;
+  /** The switch. */
+  chosen: boolean;
+}
+
+function spotItem(path: string, group: SpotlightCandidate["group"], label: string, writer: string | null, base: number, changes: number, byUser = false): SpotItem {
+  return { candidate: { path, group, label, writer }, base, changes, byUser, applied: false, chosen: false };
+}
+
+const spot: { enabled: boolean; range: ImpactRange; items: SpotItem[]; cached: boolean } = {
+  enabled: false,
+  range: "total",
+  cached: false,
+  items: [
+    spotItem(`${SPOT_HOME}/code/portkit/target`, "build_output", "portkit · target", "cargo build", 22_700, 6_356),
+    spotItem(`${SPOT_HOME}/Library/Developer/Xcode/DerivedData`, "build_output", "Xcode DerivedData", "xcodebuild", 9_800, 1_420),
+    spotItem(`${SPOT_HOME}/code/headlamp/node_modules`, "dependencies", "headlamp · node_modules", "pnpm install", 108_000, 1_200),
+    spotItem(`${SPOT_HOME}/code/gelsin/node_modules`, "dependencies", "gelsin · node_modules", "pnpm install", 43_000, 310),
+    spotItem(`${SPOT_HOME}/code/old-monorepo/node_modules`, "dependencies", "old-monorepo · node_modules", null, 0, 0, true),
+    spotItem(`${SPOT_HOME}/Library/Application Support/Code`, "editor_data", "Code", null, 24_300, 3_100),
+    spotItem(`${SPOT_HOME}/Library/Application Support/Cursor`, "editor_data", "Cursor", null, 17_000, 2_450),
+    spotItem(`${SPOT_HOME}/Library/Application Support/Claude`, "editor_data", "Claude", null, 2_100, 380),
+    spotItem(`${SPOT_HOME}/.claude`, "agent_data", "~/.claude", null, 0, 0),
+    spotItem(`${SPOT_HOME}/.codex`, "agent_data", "~/.codex", null, 0, 0),
+    spotItem(`${SPOT_HOME}/Library/pnpm/store`, "package_cache", "pnpm store", "pnpm install", 958, 40),
+    spotItem(`${SPOT_HOME}/.cargo`, "toolchain", "~/.cargo", null, 0, 0),
+  ],
+};
+
+const SPOT_OTHERS = ["~/Documents/Scans", "/Volumes/Backup"];
+
+function spotIndexed(i: SpotItem): number {
+  return i.applied || i.byUser ? 0 : i.base;
+}
+
+function spotStatus(i: SpotItem): SpotlightStatus {
+  if (i.byUser) return "excluded_by_user";
+  if (i.applied) return "excluded_by_yardmaster";
+  return i.base > 0 ? "indexed" : "not_indexed";
+}
+
+function spotPending(i: SpotItem): SpotlightChange | null {
+  if (i.byUser || i.chosen === i.applied) return null;
+  return i.chosen ? "exclude" : "include";
+}
+
+function spotReport(): SpotlightReport {
+  const rows: SpotlightRow[] = spot.items.map((i) => ({
+    candidate: i.candidate,
+    status: spotStatus(i),
+    indexed: spotIndexed(i),
+    chosen: i.chosen,
+    pending: spotPending(i),
+    changes_24h: i.changes,
+  }));
+  const open = spot.items.filter((i) => !i.byUser && !i.applied && i.base > 0);
+  return {
+    api: { state: "ready" },
+    enabled: spot.enabled,
+    rows,
+    others: SPOT_OTHERS,
+    lost: [],
+    potential: {
+      folders: open.length,
+      indexed: open.reduce((n, i) => n + i.base, 0),
+      changes_24h: open.reduce((n, i) => n + i.changes, 0),
+    },
+    checked_at_ms: Date.now(),
+  };
+}
+
+function spotImpact(): SpotlightImpact {
+  const scale = spot.range === "week" ? 0.9 : spot.range === "month" ? 0.96 : 1;
+  const hasAfter = spot.enabled && spot.items.some((i) => i.applied);
+  return {
+    range: spot.range,
+    enabled_at_ms: spot.enabled ? Date.now() - 9 * 86_400_000 : null,
+    before: {
+      hours: spot.range === "week" ? 168 : 612,
+      cpu_avg: 11.8 * scale,
+      cpu_peak: 495,
+      rss_avg_mb: 410,
+      rss_peak_mb: 1020,
+      cpu_secs_per_hour: 424,
+    },
+    after: hasAfter
+      ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 2.1 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
+      : null,
+    skipped_changes: hasAfter ? 1_180_000 : null,
+    now: { at_ms: Date.now(), cpu_pct: 38, rss_kb: 402 * 1024, cpu_secs: 912_000 },
+  };
+}
+
+/** Mirrors the Rust rules for a typed folder, enough to click through each answer. */
+function spotPreview(input: string): SpotlightFolderPreview {
+  const trimmed = input.trim().replace(/\/+$/, "");
+  const path = trimmed.startsWith("~") ? `${SPOT_HOME}${trimmed.slice(1)}` : trimmed;
+  const shown = (p: string) => (p.startsWith(SPOT_HOME) ? `~${p.slice(SPOT_HOME.length)}` : p);
+  const base = { path: shown(path), refused: null as SpotlightForbidden | null, indexed: null as number | null, covered_by: null as string | null, listed: false };
+  const refuse = (refused: SpotlightForbidden): SpotlightFolderPreview => ({ ...base, refused });
+  if (!path.startsWith("/")) return refuse("not_absolute");
+  if (path !== SPOT_HOME && !path.startsWith(`${SPOT_HOME}/`)) return refuse("outside_home");
+  if (path === SPOT_HOME) return refuse("home");
+  if (/^\/Users\/you\/(Documents|Desktop|Downloads|Pictures|Movies|Music|Library)$/.test(path)) return refuse("top_folder");
+  if (path.endsWith("/Xcode/Archives")) return refuse("xcode_archives");
+  if (/\.[a-z0-9]{1,5}$/i.test(path.split("/").pop() ?? "") && !path.endsWith("node_modules")) return refuse("not_a_folder");
+  if (spot.items.some((i) => i.candidate.path === path)) return { ...base, listed: true };
+  const cover = SPOT_OTHERS.map((o) => (o.startsWith("~") ? `${SPOT_HOME}${o.slice(1)}` : o)).find((o) => path === o || path.startsWith(`${o}/`));
+  if (cover) return { ...base, covered_by: shown(cover) };
+  let h = 0;
+  for (const ch of path) h = (h * 31 + ch.charCodeAt(0)) % 9000;
+  return { ...base, indexed: 120 + h };
+}
+
+function spotPlan(): SpotlightPlan {
+  return {
+    steps: spot.items
+      .filter((i) => spotPending(i) !== null)
+      .map((i) => ({ path: i.candidate.path, label: i.candidate.label, change: spotPending(i) ?? "exclude", indexed_before: spotIndexed(i) })),
+  };
+}
+
+const spotlightMock = {
+  spotlightCached(): Promise<SpotlightReport | null> {
+    const first = !spot.cached;
+    spot.cached = true;
+    return Promise.resolve(first ? null : spotReport());
+  },
+  spotlightReport(): Promise<SpotlightReport> {
+    return later(spotReport(), 1500);
+  },
+  spotlightEnable(): Promise<SpotlightReport> {
+    spot.enabled = true;
+    return later(spotReport(), 250);
+  },
+  spotlightChoose(path: string, on: boolean): Promise<SpotlightReport> {
+    const item = spot.items.find((i) => i.candidate.path === path);
+    if (!item) return Promise.reject("that folder is not on the page");
+    if (item.byUser) return Promise.reject("you excluded it in System Settings; change it there");
+    if (!spot.enabled) return Promise.reject("turn the page on first");
+    item.chosen = on;
+    return later(spotReport(), 60);
+  },
+  spotlightDiscard(): Promise<SpotlightReport> {
+    for (const i of spot.items) i.chosen = i.applied;
+    return later(spotReport(), 60);
+  },
+  spotlightPlan(): Promise<SpotlightPlan> {
+    return later(spotPlan(), 250);
+  },
+  spotlightApply(paths: string[]): Promise<SpotlightApplyReport> {
+    const results = spotPlan()
+      .steps.filter((s) => paths.includes(s.path))
+      .map((s) => {
+        const item = spot.items.find((i) => i.candidate.path === s.path);
+        if (item) item.applied = s.change === "exclude";
+        return { path: s.path, change: s.change, ok: true, indexed_after: item ? spotIndexed(item) : null, error: null };
+      });
+    return later({ results, forgotten: [] }, 1400);
+  },
+  spotlightPlanOff(): Promise<SpotlightPlan> {
+    const steps = spot.items
+      .filter((i) => i.applied)
+      .map((i) => ({ path: i.candidate.path, label: i.candidate.label, change: "include" as const, indexed_before: 0 }));
+    return later({ steps }, 250);
+  },
+  spotlightApplyOff(): Promise<SpotlightApplyReport> {
+    const results = spot.items
+      .filter((i) => i.applied)
+      .map((i) => {
+        i.applied = false;
+        i.chosen = false;
+        return { path: i.candidate.path, change: "include" as const, ok: true, indexed_after: i.base, error: null };
+      });
+    for (const i of spot.items) i.chosen = false;
+    spot.enabled = false;
+    return later({ results, forgotten: [] }, 1000);
+  },
+  spotlightPreviewFolder(input: string): Promise<SpotlightFolderPreview> {
+    return later(spotPreview(input), 180);
+  },
+  spotlightAddFolder(input: string): Promise<SpotlightAddResult> {
+    const preview = spotPreview(input);
+    if (preview.refused || preview.covered_by || preview.listed) return later({ refused: preview.refused, report: spotReport() }, 120);
+    const path = preview.path.startsWith("~") ? `${SPOT_HOME}${preview.path.slice(1)}` : preview.path;
+    const item = spotItem(path, "custom", preview.path.split("/").slice(-2).join(" · "), null, preview.indexed ?? 0, 0);
+    item.chosen = true;
+    spot.items.push(item);
+    return later({ refused: null, report: spotReport() }, 150);
+  },
+  spotlightRemoveFolder(path: string): Promise<SpotlightReport> {
+    spot.items = spot.items.filter((i) => !(i.candidate.group === "custom" && i.candidate.path === path));
+    return later(spotReport(), 80);
+  },
+  spotlightImpact(): Promise<SpotlightImpact> {
+    return later(spotImpact(), 200);
+  },
+  spotlightSetRange(range: ImpactRange): Promise<SpotlightImpact> {
+    spot.range = range;
+    config.app.spotlight = { ...config.app.spotlight, impact_range: range } satisfies SpotlightSettings;
+    return later(spotImpact(), 120);
+  },
+  openSpotlightSettings(): Promise<void> {
+    return Promise.resolve();
+  },
+  onSpotlightChanged(_handler: () => void): Promise<() => void> {
+    return Promise.resolve(() => undefined);
+  },
+};
+
 export const mockBackend = {
+  ...spotlightMock,
   getSnapshot(): Promise<SnapshotPayload> {
     return Promise.resolve({ taken_at_ms: Date.now(), rows });
   },

@@ -291,6 +291,52 @@ pub enum AutoClean {
     LowSpace,
 }
 
+/// The span the Spotlight page's impact box sums over.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImpactRange {
+    /// The last 7 days.
+    Week,
+    /// The last 30 days.
+    Month,
+    /// Everything since the feature was turned on.
+    #[default]
+    Total,
+}
+
+/// The Spotlight page (macOS): which folders the user keeps out of Spotlight's index.
+/// The folders themselves change only on an explicit apply (`yardmaster-space`'s
+/// `spotlight::apply`); these settings are the user's choice, never the applied state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpotlightSettings {
+    /// The feature's main switch. Off by default; turning it off removes every folder
+    /// Yardmaster added to Spotlight's privacy list (after a preview).
+    pub enabled: bool,
+    /// Absolute folders the user chose to keep out of the index. Empty by default: no
+    /// folder is chosen until the user switches it on.
+    pub chosen: Vec<String>,
+    /// Absolute folders the user added by hand, listed under "Your folders".
+    pub extra_paths: Vec<String>,
+    /// Sample Spotlight's processes once a minute for the impact box. On by default;
+    /// the samples stay on this Mac.
+    pub sample: bool,
+    /// The span the impact box sums over.
+    pub impact_range: ImpactRange,
+}
+
+impl Default for SpotlightSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            chosen: Vec::new(),
+            extra_paths: Vec::new(),
+            sample: true,
+            impact_range: ImpactRange::Total,
+        }
+    }
+}
+
 /// When Reclaim measures dev data in the background, so its page opens with recent
 /// sizes. A background scan uses few walker threads; Measure again works either way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -658,6 +704,8 @@ pub struct AppSettings {
     /// `system` (the default) for the OS language. The app falls back to English for a
     /// language it does not offer; only the app's own text is translated.
     pub language: String,
+    /// The Spotlight page (macOS only; ignored elsewhere).
+    pub spotlight: SpotlightSettings,
 }
 
 impl Default for AppSettings {
@@ -733,6 +781,7 @@ impl Default for AppSettings {
             skills_hidden_agents: Vec::new(),
             claude_config_dir: None,
             language: SYSTEM_LANGUAGE.to_owned(),
+            spotlight: SpotlightSettings::default(),
         }
     }
 }
@@ -794,8 +843,35 @@ impl AppSettings {
         if !is_language_tag(&self.language) {
             SYSTEM_LANGUAGE.clone_into(&mut self.language);
         }
+        self.spotlight.chosen = clean_folders(std::mem::take(&mut self.spotlight.chosen));
+        self.spotlight.extra_paths = clean_folders(std::mem::take(&mut self.spotlight.extra_paths));
         self
     }
+}
+
+/// The most folders a Spotlight list in the settings keeps.
+pub const SPOTLIGHT_MAX_FOLDERS: usize = 500;
+
+/// Absolute paths only (`/` itself and `.` / `..` components dropped), without a
+/// trailing slash, each once, at most [`SPOTLIGHT_MAX_FOLDERS`].
+fn clean_folders(list: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in list {
+        let trimmed = raw.trim_end_matches('/');
+        let path = std::path::Path::new(trimmed);
+        // `Path::components` drops `.` silently, so look at the raw segments.
+        let plain = !trimmed.split('/').any(|seg| seg == "." || seg == "..");
+        if !path.is_absolute() || trimmed.is_empty() || !plain || trimmed.contains('\0') {
+            continue;
+        }
+        if !out.iter().any(|p| p == trimmed) {
+            out.push(trimmed.to_owned());
+        }
+        if out.len() == SPOTLIGHT_MAX_FOLDERS {
+            break;
+        }
+    }
+    out
 }
 
 /// Everything the user can persist.
@@ -1055,6 +1131,35 @@ fn toggle(set: &mut BTreeSet<String>, key: String) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn spotlight_defaults_off_and_cleans_folders() {
+        let d = AppSettings::default();
+        assert!(!d.spotlight.enabled);
+        assert!(d.spotlight.chosen.is_empty());
+        assert!(d.spotlight.sample);
+        assert_eq!(d.spotlight.impact_range, ImpactRange::Total);
+        let old: Config = serde_json::from_str(r#"{"app":{}}"#).unwrap();
+        assert_eq!(old.app.spotlight, SpotlightSettings::default());
+        let mut s = AppSettings::default();
+        s.spotlight.chosen = vec![
+            "/Users/a/p/target/".into(),
+            "/Users/a/p/target".into(),
+            "relative/x".into(),
+            "/".into(),
+            "/Users/a/../b".into(),
+            "/Users/a/./b".into(),
+            "/Users/a/q".into(),
+        ];
+        let c = s.clamped();
+        assert_eq!(c.spotlight.chosen, vec!["/Users/a/p/target", "/Users/a/q"]);
+        let cfg: Config =
+            serde_json::from_str(r#"{"app":{"spotlight":{"enabled":true,"impact_range":"week"}}}"#)
+                .unwrap();
+        assert!(cfg.app.spotlight.enabled);
+        assert!(cfg.app.spotlight.sample);
+        assert_eq!(cfg.app.spotlight.impact_range, ImpactRange::Week);
+    }
 
     #[test]
     fn language_keeps_tags_and_resets_anything_else() {

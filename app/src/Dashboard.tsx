@@ -15,21 +15,25 @@ import type { DashboardTab, DashboardTabPayload, ReclaimFocus, UsagePayload } fr
 import { ConfigView } from "./views/ConfigView";
 import { HistoryView } from "./views/HistoryView";
 import { HygieneView } from "./views/HygieneView";
+import { SpotlightView } from "./views/SpotlightView";
 import { ReclaimView } from "./views/ReclaimView";
 import { UsageView } from "./views/UsageView";
-import { keys } from "./lib/keys";
+import { IS_MAC, keys } from "./lib/keys";
 import { useT } from "./i18n";
 
-/** ⌘1 … ⌘6 in this order. */
-const PILLARS: DashboardTab[] = ["now", "reclaim", "history", "usage", "config", "hygiene"];
+/** The window's pages: the shared tabs, plus Spotlight (macOS only). */
+type Tab = DashboardTab | "spotlight";
+
+/** ⌘1 … ⌘6 in this order, ⌘7 for Spotlight on macOS. */
+const PILLARS: Tab[] = ["now", "reclaim", "history", "usage", "config", "hygiene", ...(IS_MAC ? (["spotlight"] as const) : [])];
 
 /**
  * Views that stay mounted once opened, so a running apply, prune, or scan and its
  * result survive a switch to another tab. Now and Settings follow the live port
  * snapshot and keep no work of their own, so they mount only while shown.
  */
-type KeptTab = "reclaim" | "history" | "usage" | "config" | "hygiene";
-const KEPT: ReadonlySet<DashboardTab> = new Set<KeptTab>(["reclaim", "history", "usage", "config", "hygiene"]);
+type KeptTab = "reclaim" | "history" | "usage" | "config" | "hygiene" | "spotlight";
+const KEPT: ReadonlySet<Tab> = new Set<KeptTab>(["reclaim", "history", "usage", "config", "hygiene", "spotlight"]);
 
 /** The sidebar's two widths: a rail of icons, and open with labels and readouts. */
 const RAIL = "w-12";
@@ -49,7 +53,7 @@ export function Dashboard() {
   useLanguage(config.config.app.language);
   const { t } = useT();
   const sessions = useSessions();
-  const [tab, setTab] = useState<DashboardTab>("now");
+  const [tab, setTab] = useState<Tab>("now");
   /** Session key (`agent:id`) History should select when it opens; cleared once done. */
   const [historyFocus, setHistoryFocus] = useState<string | null>(null);
   /** The Reclaim page a notification's click asked for; a new object per request. */
@@ -63,7 +67,7 @@ export function Dashboard() {
   /** The last week's tokens over the window's one scan, for the Now tiles (today is its current bar). */
   const [usage, setUsage] = useState<UsagePayload | null>(null);
   /** Kept views opened so far; the shown one counts from its first render. */
-  const [opened, setOpened] = useState<ReadonlySet<DashboardTab>>(() => new Set());
+  const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set());
   const mounted = (k: KeptTab) => k === tab || opened.has(k);
 
   useEffect(() => {
@@ -244,6 +248,16 @@ export function Dashboard() {
               active={tab === "hygiene"}
               onClick={() => setTab("hygiene")}
             />
+            {IS_MAC && (
+              <NavItem
+                label={t("shell.nav.spotlight")}
+                hint={keys("⌘7")}
+                icon={<Icon.Search />}
+                open={open}
+                active={tab === "spotlight"}
+                onClick={() => setTab("spotlight")}
+              />
+            )}
             <div className="flex-1" />
             <NavItem
               label={t("shell.nav.settings")}
@@ -312,6 +326,11 @@ export function Dashboard() {
                 setTab("history");
               }}
             />
+          </Kept>
+        )}
+        {IS_MAC && mounted("spotlight") && (
+          <Kept shown={tab === "spotlight"}>
+            <SpotlightView />
           </Kept>
         )}
         {tab === "settings" && (

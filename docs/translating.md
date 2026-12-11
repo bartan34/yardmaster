@@ -15,6 +15,7 @@ files under `app/src/locales/<language>/`, one file per area of the app:
 | `config.json`   | Config: MCP servers, skills, rules, hooks, permissions           |
 | `history.json`  | History: past sessions, search, activity                         |
 | `hygiene.json`  | Hygiene: credentials and risky actions                           |
+| `spotlight.json`| Spotlight (macOS): folders kept out of the index                 |
 
 English (`en`) is the source. Each other language has the same files with the same
 keys; an empty string (`""`) means "not translated yet" and the app shows English for

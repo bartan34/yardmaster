@@ -66,7 +66,9 @@ never use a literal pixel size.
 | Fine print, small buttons | `text-fine` | 11.5 | |
 | Badge, kbd | `text-badge` | 11 | |
 
-Radius: panel 12, row 8, control 6, badge 4. Badges are square-ish; no pills. Motion:
+Radius: panel 12, row 8, control 6, badge 4. Badges are square-ish; no pills. No box,
+card, or step carries a coloured edge strip (an accent or status `border-top` /
+`border-left`); a box's state is an icon and a word. Motion:
 150 ms ease-out on hover and press (`scale 0.97`), 180 ms `rise` for revealed content,
 200 ms `seg-slide` for the thumb or rule of an option switch, nothing spring-loaded;
 `prefers-reduced-motion` turns it all off.

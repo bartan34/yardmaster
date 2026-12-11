@@ -20,6 +20,7 @@ pub mod projects;
 pub mod scan;
 pub mod size;
 pub mod snapshot;
+pub mod spotlight;
 pub mod trash;
 
 pub use catalog::catalog;

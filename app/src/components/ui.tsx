@@ -167,25 +167,45 @@ export function Switch({
 }) {
   return (
     <Field label={label} hint={hint} disabled={disabled}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative block h-4 w-[26px] shrink-0 rounded-full transition-colors duration-150 ease-out-quick ${
-          checked ? "bg-accent" : "bg-ink-3/40"
-        }`}
-      >
-        <span
-          aria-hidden
-          className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/0.35)] transition-transform duration-150 ease-out-quick ${
-            checked ? "translate-x-[10px]" : "translate-x-0"
-          }`}
-        />
-      </button>
+      <SwitchButton label={label} checked={checked} disabled={disabled} onChange={onChange} />
     </Field>
+  );
+}
+
+/** The bare switch (no label row), for table rows; `Switch` wraps it in a `Field`. */
+export function SwitchButton({
+  label,
+  title,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  title?: string | undefined;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative block h-4 w-[26px] shrink-0 rounded-full transition-colors duration-150 ease-out-quick disabled:opacity-40 ${
+        checked ? "bg-accent" : "bg-ink-3/40"
+      }`}
+    >
+      <span
+        aria-hidden
+        className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/0.35)] transition-transform duration-150 ease-out-quick ${
+          checked ? "translate-x-[10px]" : "translate-x-0"
+        }`}
+      />
+    </button>
   );
 }
 

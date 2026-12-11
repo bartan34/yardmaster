@@ -29,6 +29,7 @@ use yardmaster_core::{
 pub mod checks;
 pub mod disk;
 pub mod policy;
+pub mod spotlight;
 pub mod summary;
 
 use policy::Refusal;
@@ -55,7 +56,7 @@ written; your own session by default); both are read-only. doctor summarizes wha
 attention; check_secrets (before committing or sharing config), check_rules, and check_skills \
 drill down, with the fix for the user to apply; get_limits shows plan limits left; \
 disk_footprint shows what dev data fills the disk (read-only; the user cleans in the app); \
-search_history finds how something was done in an earlier session. kill_port stops a process gracefully (SIGTERM, \
+search_history finds how something was done in an earlier session; spotlight_status (macOS) shows which dev folders Spotlight indexes (read-only). kill_port stops a process gracefully (SIGTERM, \
 wait, verify); pass force=true only if the graceful attempt reported still_running. It \
 refuses databases, Docker, editors, OS services, other users' processes, apps that are not a dev \
 server unless an agent started them, and servers that a different, still-running agent session \
@@ -1325,6 +1326,27 @@ impl YardmasterServer {
     }
 
     #[tool(
+        name = "spotlight_status",
+        description = "Which development folders Spotlight indexes (items held per folder, \
+                       build output, dependencies, editor and agent data, caches) and which \
+                       Yardmaster keeps out through Spotlight's privacy list, with the \
+                       user's own entries and the folders still waiting to be applied. \
+                       macOS only. Counts items with Spotlight's own query, which can take \
+                       several seconds. Read-only: it never changes the privacy list; the \
+                       user does that in Yardmaster -> Spotlight or with `yardmaster spotlight`.",
+        annotations(read_only_hint = true, idempotent_hint = true)
+    )]
+    async fn spotlight_status(&self) -> ToolResult<spotlight::SpotlightOutput> {
+        let out = tokio::task::spawn_blocking(|| {
+            let settings = Self::load_config().app.spotlight;
+            spotlight::status(yardmaster_core::config::data_dir().as_deref(), &settings)
+        })
+        .await
+        .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        Ok(Json(out))
+    }
+
+    #[tool(
         name = "get_limits",
         description = "Every tool's last plan-limit readings on this machine (Claude Code, Codex, \
                        Cursor, Gemini): used percent per window (5-hour, weekly, ...), when it \
@@ -1954,7 +1976,7 @@ pub struct ToolInfo {
 }
 
 /// Tools in the order clients show them: ports, then the agent-setup checks, then usage.
-const TOOL_ORDER: [&str; 16] = [
+const TOOL_ORDER: [&str; 17] = [
     "list_ports",
     "whois",
     "get_free_port",
@@ -1970,6 +1992,7 @@ const TOOL_ORDER: [&str; 16] = [
     "get_usage",
     "get_limits",
     "disk_footprint",
+    "spotlight_status",
     "search_history",
 ];
 
@@ -2502,13 +2525,14 @@ mod tests {
             "doctor",
             "get_limits",
             "disk_footprint",
+            "spotlight_status",
             "search_history",
         ] {
             assert!(names.contains(&expected), "missing {expected}: {names:?}");
         }
         assert_eq!(
             names.len(),
-            16,
+            17,
             "a tool was added: extend TOOL_ORDER and this list"
         );
         assert_eq!(names[0], "list_ports");

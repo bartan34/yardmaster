@@ -14,6 +14,7 @@ mod selfmcp;
 mod settings;
 mod skills;
 mod space;
+mod spotlight;
 mod ui;
 mod usage;
 mod write;
@@ -354,6 +355,16 @@ enum Command {
         #[arg(long, requires = "clean")]
         yes: bool,
     },
+    /// Which dev folders Spotlight indexes, and keeping chosen ones out (macOS)
+    ///
+    /// Lists dev folders with how many items Spotlight holds from each. Folders you
+    /// choose (`exclude`) go on Spotlight's own privacy list only on `apply --yes`;
+    /// nothing is chosen by default and `off` puts every folder back. Your own entries
+    /// on the list are never touched.
+    Spotlight {
+        #[command(subcommand)]
+        action: Option<spotlight::SpotlightAction>,
+    },
     /// List what Yardmaster moved to the Trash, or put it back
     Trash {
         #[command(subcommand)]
@@ -553,7 +564,10 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Agents now", &["now", "sweep", "end", "focus"]),
-    ("Reclaim", &["reclaim", "prune", "trash", "archive"]),
+    (
+        "Reclaim",
+        &["reclaim", "prune", "trash", "archive", "spotlight"],
+    ),
     (
         "History",
         &["sessions", "search", "export", "prompts", "activity"],
@@ -710,6 +724,7 @@ fn run() -> anyhow::Result<()> {
             threads,
             ..
         } => space::reclaim(json, group, target.as_deref(), items, threads),
+        Command::Spotlight { action } => spotlight::run(json, action),
         Command::Trash { action } => space::trash(json, action),
         Command::Search {
             query,

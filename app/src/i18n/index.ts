@@ -10,6 +10,7 @@ import type reclaim from "../locales/en/reclaim.json";
 import type config from "../locales/en/config.json";
 import type history from "../locales/en/history.json";
 import type hygiene from "../locales/en/hygiene.json";
+import type spotlight from "../locales/en/spotlight.json";
 
 /**
  * A small i18n layer with no dependency. The files are i18next JSON v4 (flat keys per
@@ -35,6 +36,7 @@ interface Resources {
   config: typeof config;
   history: typeof history;
   hygiene: typeof hygiene;
+  spotlight: typeof spotlight;
 }
 
 type PluralSuffix = "zero" | "one" | "two" | "few" | "many" | "other";

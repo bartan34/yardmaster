@@ -38,6 +38,7 @@ pub mod shortcut;
 pub mod skill_view;
 pub mod space_cache;
 pub mod space_view;
+pub mod spotlight_view;
 pub mod tray;
 pub mod usage_view;
 pub mod util;
@@ -64,6 +65,7 @@ fn setup(
     poller::spawn(app.handle().clone(), Arc::clone(shared));
     claude_fetch::spawn(Arc::clone(shared));
     vendor_fetch::spawn(Arc::clone(shared));
+    spotlight_view::spawn(Arc::clone(shared));
     hygiene_schedule::spawn(app.handle().clone(), Arc::clone(shared));
     // A view that saw `scanning: true` reloads when the scan ends.
     let handle = app.handle().clone();
@@ -138,8 +140,24 @@ pub fn run() {
 }
 
 /// Every command the WebView may call (see `commands`).
+#[allow(clippy::too_many_lines)] // one line per command
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        spotlight_view::spotlight_report,
+        spotlight_view::spotlight_cached,
+        spotlight_view::spotlight_enable,
+        spotlight_view::spotlight_choose,
+        spotlight_view::spotlight_discard,
+        spotlight_view::spotlight_plan,
+        spotlight_view::spotlight_apply,
+        spotlight_view::spotlight_plan_off,
+        spotlight_view::spotlight_apply_off,
+        spotlight_view::spotlight_preview_folder,
+        spotlight_view::spotlight_add_folder,
+        spotlight_view::spotlight_remove_folder,
+        spotlight_view::spotlight_impact,
+        spotlight_view::spotlight_set_range,
+        spotlight_view::open_spotlight_settings,
         commands::get_snapshot,
         commands::rescan,
         commands::hide_window,

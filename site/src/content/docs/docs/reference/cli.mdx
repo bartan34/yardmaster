@@ -40,6 +40,13 @@ This page lists every `yardmaster` command, subcommand, and flag, taken from the
     - [`yardmaster archive list`](#yardmaster-archive-list)
     - [`yardmaster archive restore`](#yardmaster-archive-restore)
     - [`yardmaster archive empty`](#yardmaster-archive-empty)
+  - [`yardmaster spotlight`](#yardmaster-spotlight)
+    - [`yardmaster spotlight on`](#yardmaster-spotlight-on)
+    - [`yardmaster spotlight off`](#yardmaster-spotlight-off)
+    - [`yardmaster spotlight exclude`](#yardmaster-spotlight-exclude)
+    - [`yardmaster spotlight include`](#yardmaster-spotlight-include)
+    - [`yardmaster spotlight apply`](#yardmaster-spotlight-apply)
+    - [`yardmaster spotlight impact`](#yardmaster-spotlight-impact)
 - **History**
   - [`yardmaster sessions`](#yardmaster-sessions)
   - [`yardmaster search`](#yardmaster-search)
@@ -628,6 +635,138 @@ Options:
       --older-than <OLDER_THAN>  Only batches archived longer ago than this (e.g. 30d, 2w)
       --yes                      Actually delete; without this flag only a dry run is printed
   -h, --help                     Print help
+```
+
+## yardmaster spotlight
+
+Which dev folders Spotlight indexes, and keeping chosen ones out (macOS)
+
+Lists dev folders with how many items Spotlight holds from each. Folders you choose (`exclude`) go on Spotlight's own privacy list only on `apply --yes`; nothing is chosen by default and `off` puts every folder back. Your own entries on the list are never touched.
+
+```text
+Usage: yardmaster spotlight [OPTIONS] [COMMAND]
+
+Commands:
+  on       Turn the feature on (nothing is kept out until you choose folders and apply)
+  off      Turn the feature off and put back every folder Yardmaster added to the list
+  exclude  Choose folders to keep out of Spotlight (applied with `spotlight apply`)
+  include  Stop choosing folders (the entry Yardmaster added is removed by `spotlight apply`)
+  apply    Make Spotlight's privacy list follow your choices
+  impact   What Spotlight costs this Mac before and after the feature was turned on
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Emit JSON instead of human-readable output
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### yardmaster spotlight on
+
+Turn the feature on (nothing is kept out until you choose folders and apply)
+
+```text
+Usage: yardmaster spotlight on [OPTIONS]
+
+Options:
+      --json  Emit JSON instead of human-readable output
+  -h, --help  Print help
+```
+
+### yardmaster spotlight off
+
+Turn the feature off and put back every folder Yardmaster added to the list
+
+Without --yes only prints what would be put back.
+
+```text
+Usage: yardmaster spotlight off [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of human-readable output
+
+      --yes
+          Actually turn it off and put the folders back
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### yardmaster spotlight exclude
+
+Choose folders to keep out of Spotlight (applied with `spotlight apply`)
+
+```text
+Usage: yardmaster spotlight exclude [OPTIONS] <PATHS>...
+
+Arguments:
+  <PATHS>...  Folders (`~` works); each must be an existing folder in your home
+
+Options:
+      --json  Emit JSON instead of human-readable output
+  -h, --help  Print help
+```
+
+### yardmaster spotlight include
+
+Stop choosing folders (the entry Yardmaster added is removed by `spotlight apply`)
+
+```text
+Usage: yardmaster spotlight include [OPTIONS] <PATHS>...
+
+Arguments:
+  <PATHS>...  Folders, as `yardmaster spotlight` lists them
+
+Options:
+      --forget  Also drop a hand-added folder from the page
+      --json    Emit JSON instead of human-readable output
+  -h, --help    Print help
+```
+
+### yardmaster spotlight apply
+
+Make Spotlight's privacy list follow your choices
+
+Without --yes only prints the plan. Each step is checked again, changes one entry, and reads the whole list back; the entries you made yourself are never touched.
+
+```text
+Usage: yardmaster spotlight apply [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of human-readable output
+
+      --yes
+          Actually change the privacy list
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### yardmaster spotlight impact
+
+What Spotlight costs this Mac before and after the feature was turned on
+
+```text
+Usage: yardmaster spotlight impact [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of human-readable output
+
+      --range <RANGE>
+          The span to sum over (default: the Settings choice)
+
+          Possible values:
+          - week:  The last 7 days
+          - month: The last 30 days
+          - total: Everything since the feature was turned on
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 ## yardmaster sessions

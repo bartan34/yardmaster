@@ -88,6 +88,13 @@ import type {
   AutoCleanStatus,
   GrowthPayload,
   GrowthSpan,
+  ImpactRange,
+  SpotlightAddResult,
+  SpotlightApplyReport,
+  SpotlightFolderPreview,
+  SpotlightImpact,
+  SpotlightPlan,
+  SpotlightReport,
 } from "../types";
 
 export const EVENTS = {
@@ -103,6 +110,7 @@ export const EVENTS = {
   hygieneScan: "hygiene://scan",
   reclaimChanged: "reclaim://changed",
   reclaimMeasured: "reclaim://measured",
+  spotlightChanged: "spotlight://changed",
 } as const;
 
 /** Label of the main window (`dashboard::WINDOW_LABEL`); the popover is "main". */
@@ -288,6 +296,38 @@ const tauriBackend = {
   openReclaimTarget: (target: string | null): Promise<void> => invoke<void>("open_reclaim_target", { target }),
   /** Show the Trash in the file manager. Yardmaster never empties it. */
   revealTrash: (): Promise<void> => invoke<void>("reveal_trash"),
+  /** Spotlight (macOS): measure the page (privacy list, counts, statuses). Takes a few seconds. */
+  spotlightReport: (): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_report"),
+  /** The last measured page with the settings applied again, without counting (instant). */
+  spotlightCached: (): Promise<SpotlightReport | null> => invoke<SpotlightReport | null>("spotlight_cached"),
+  /** Turn the page on (nothing is chosen or applied). Turning off goes through `spotlightPlanOff` / `spotlightApplyOff`. */
+  spotlightEnable: (): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_enable"),
+  /** Choose a folder to keep out, or unchoose it; nothing changes on the Mac until apply. */
+  spotlightChoose: (path: string, on: boolean): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_choose", { path, on }),
+  /** Forget unapplied choices: `chosen` goes back to what is applied. */
+  spotlightDiscard: (): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_discard"),
+  /** Dry run of the pending changes. */
+  spotlightPlan: (): Promise<SpotlightPlan> => invoke<SpotlightPlan>("spotlight_plan"),
+  /** Apply the pending changes for these folders (each checked again). */
+  spotlightApply: (paths: string[]): Promise<SpotlightApplyReport> => invoke<SpotlightApplyReport>("spotlight_apply", { paths }),
+  /** Dry run of turning the page off: every entry Yardmaster added is removed. */
+  spotlightPlanOff: (): Promise<SpotlightPlan> => invoke<SpotlightPlan>("spotlight_plan_off"),
+  /** Turn the page off and remove Yardmaster's entries. */
+  spotlightApplyOff: (): Promise<SpotlightApplyReport> => invoke<SpotlightApplyReport>("spotlight_apply_off"),
+  /** Check a folder the user typed or dropped, for the Add folder sheet. */
+  spotlightPreviewFolder: (input: string): Promise<SpotlightFolderPreview> => invoke<SpotlightFolderPreview>("spotlight_preview_folder", { input }),
+  /** Add a folder by hand (listed under custom and chosen). */
+  spotlightAddFolder: (input: string): Promise<SpotlightAddResult> => invoke<SpotlightAddResult>("spotlight_add_folder", { input }),
+  /** Remove a hand-added folder from the list (its entry, if applied, becomes a pending include). */
+  spotlightRemoveFolder: (path: string): Promise<SpotlightReport> => invoke<SpotlightReport>("spotlight_remove_folder", { path }),
+  /** The impact box for the saved range. */
+  spotlightImpact: (): Promise<SpotlightImpact> => invoke<SpotlightImpact>("spotlight_impact"),
+  /** Save the impact range and return the box for it. */
+  spotlightSetRange: (range: ImpactRange): Promise<SpotlightImpact> => invoke<SpotlightImpact>("spotlight_set_range", { range }),
+  /** Open System Settings → Spotlight. */
+  openSpotlightSettings: (): Promise<void> => invoke<void>("open_spotlight_settings"),
+  /** The page changed outside the view (an apply finished, the list was re-read). */
+  onSpotlightChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.spotlightChanged, () => handler()),
   /** Yardmaster's own MCP server: the command, each installed agent's state, and its tools. */
   getMcpOverview: (): Promise<McpOverview> => invoke<McpOverview>("get_mcp_overview"),
   /** Dry run of adding Yardmaster's server to agents. */
@@ -421,6 +461,22 @@ export const {
   popoverDiskNote,
   openReclaimTarget,
   revealTrash,
+  spotlightReport,
+  spotlightCached,
+  spotlightEnable,
+  spotlightChoose,
+  spotlightDiscard,
+  spotlightPlan,
+  spotlightApply,
+  spotlightPlanOff,
+  spotlightApplyOff,
+  spotlightPreviewFolder,
+  spotlightAddFolder,
+  spotlightRemoveFolder,
+  spotlightImpact,
+  spotlightSetRange,
+  openSpotlightSettings,
+  onSpotlightChanged,
   getMcpOverview,
   planMcpConnect,
   planMcpDisconnect,

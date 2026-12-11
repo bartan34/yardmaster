@@ -195,6 +195,27 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   against the real configuration while developing or testing (a shell alias can
   redirect `CLAUDE_CONFIG_DIR`): tests use fake binaries and temporary homes. Transcripts contain secrets: test fixtures are
   hand-written (`crates/agents/tests/fixtures/`), never copied from a real machine.
+- **Spotlight policy** (`yardmaster-space::spotlight`, macOS only; elsewhere the page
+  is hidden and the API reports unsupported). Yardmaster keeps chosen dev folders out of
+  Spotlight only through Spotlight's own privacy list (the one System Settings →
+  Spotlight shows), changed through Metadata.framework's `_MDSetExclusion` run by
+  `/usr/bin/osascript -l JavaScript` (script on stdin, paths as arguments, no password,
+  no `unsafe`). Never: turning Spotlight or indexing off (`mdutil -i off`), erasing or
+  rebuilding an index (`mdutil -E`), editing `VolumeConfiguration.plist`, `sudo`, or
+  marker files in the user's folders. Nothing is chosen by default and nothing changes
+  in the background: the list changes only from the user's apply (app, or CLI
+  `spotlight apply --yes` / `off --yes`), after a dry run (`apply::plan`,
+  `plan_undo_all`; the plans cannot be built any other way). Apply re-checks every step
+  (still chosen, not a forbidden folder: home, a top folder, Xcode Archives, outside
+  home, a link), reads the whole list before and after each change and fails if any
+  other entry disappeared, and records each entry it added in
+  `data_dir()/spotlight/applied.json` (0600, atomic); only recorded entries are ever
+  removed, the user's own entries are shown read-only. Turning the page off removes
+  every recorded entry. The impact box samples Spotlight's processes with `/bin/ps`
+  once a minute (`spotlight/impact.jsonl`, counts only), and change counts come from a
+  bounded mtime walk; folder counts come from `mdfind -count`. The MCP server only
+  reads (`spotlight_status`). Tests use fake `osascript`, `mdfind`, and `ps`; never run
+  an apply against the real list while developing.
 - **Claude Code limits policy** (`yardmaster-agents::claude_limits`, the fallback
   CodexBar uses, MIT, ideas only). Sources, picked in Settings: Auto (OAuth, then CLI,
   then Web), OAuth, CLI, Web, or Off (status line only). Every source writes the same

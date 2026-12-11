@@ -73,6 +73,7 @@ export const defaultSettings: AppSettings = {
   skills_hidden_agents: [],
   claude_config_dir: null,
   language: "system",
+  spotlight: { enabled: false, chosen: [], extra_paths: [], sample: true, impact_range: "total" },
 };
 
 const empty: ConfigPayload = {

@@ -385,7 +385,8 @@ export interface AppSettings {
   /** Claude Code's folder when the app cannot see the shell's `CLAUDE_CONFIG_DIR`; null follows it, else `~/.claude`. */
   claude_config_dir: string | null;
   /** Interface language: a code from `src/i18n/locales.json`, or "system" for the OS language. */
-  language: string;
+  language: string;  /** The Spotlight page (macOS only). */
+  spotlight: SpotlightSettings;
 }
 
 /** Mirrors `yardmaster_core::McpSettings`: what Yardmaster's own MCP server offers. */
@@ -2646,4 +2647,182 @@ export interface PermissionEdit {
   path: string;
   setting: string;
   values: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Spotlight (macOS): mirrors `yardmaster_core::SpotlightSettings` and
+// `yardmaster_space::spotlight`.
+
+/** The span the impact box sums over. */
+export type ImpactRange = "week" | "month" | "total";
+
+/** Mirrors `yardmaster_core::SpotlightSettings`. */
+export interface SpotlightSettings {
+  /** The page's main switch. Off by default. */
+  enabled: boolean;
+  /** Folders (absolute paths) the user chose to keep out. Nothing is chosen by default. */
+  chosen: string[];
+  /** Folders the user added by hand (listed under "custom"). */
+  extra_paths: string[];
+  /** Sample Spotlight's processes once a minute for the impact box. On by default. */
+  sample: boolean;
+  impact_range: ImpactRange;
+}
+
+export type SpotlightGroup =
+  | "build_output"
+  | "dependencies"
+  | "editor_data"
+  | "agent_data"
+  | "package_cache"
+  | "toolchain"
+  | "local_models"
+  | "custom";
+
+export interface SpotlightCandidate {
+  /** Absolute path; also the row's id. */
+  path: string;
+  group: SpotlightGroup;
+  label: string;
+  /** What writes to it, when known (`cargo build`). */
+  writer: string | null;
+}
+
+export type SpotlightStatus =
+  | "indexed"
+  | "not_indexed"
+  | "excluded_by_yardmaster"
+  | "excluded_by_user"
+  | "unknown";
+
+export type SpotlightChange = "exclude" | "include";
+
+export interface SpotlightRow {
+  candidate: SpotlightCandidate;
+  status: SpotlightStatus;
+  /** Items Spotlight holds from it; null when the count failed. */
+  indexed: number | null;
+  chosen: boolean;
+  pending: SpotlightChange | null;
+  changes_24h: number | null;
+}
+
+export type SpotlightApi =
+  | { state: "ready" }
+  | { state: "unsupported" }
+  | { state: "unavailable"; detail: string };
+
+export interface SpotlightPotential {
+  folders: number;
+  indexed: number;
+  changes_24h: number;
+}
+
+export interface SpotlightReport {
+  api: SpotlightApi;
+  enabled: boolean;
+  rows: SpotlightRow[];
+  /** The user's own privacy-list entries that are not rows (read-only). */
+  others: string[];
+  /** Entries Yardmaster recorded that were removed in System Settings. */
+  lost: string[];
+  potential: SpotlightPotential;
+  checked_at_ms: number;
+}
+
+export type SpotlightForbidden =
+  | "not_absolute"
+  | "outside_home"
+  | "home"
+  | "top_folder"
+  | "xcode_archives"
+  | "not_a_folder";
+
+export type SpotlightListError =
+  | { kind: "run"; detail: string }
+  | { kind: "missing" }
+  | { kind: "unreadable" }
+  | { kind: "bad_path" }
+  | { kind: "not_changed" }
+  | { kind: "lost_others"; detail: string[] }
+  | { kind: "garbled"; detail: string };
+
+export type SpotlightStepError =
+  | { kind: "not_chosen" }
+  | { kind: "forbidden"; detail: SpotlightForbidden }
+  | { kind: "user_entry" }
+  | { kind: "not_ours" }
+  | { kind: "list"; detail: SpotlightListError }
+  | { kind: "record"; detail: string };
+
+export interface SpotlightStep {
+  path: string;
+  label: string;
+  change: SpotlightChange;
+  indexed_before: number | null;
+}
+
+export interface SpotlightPlan {
+  steps: SpotlightStep[];
+}
+
+export interface SpotlightStepResult {
+  path: string;
+  change: SpotlightChange;
+  ok: boolean;
+  indexed_after: number | null;
+  error: SpotlightStepError | null;
+}
+
+export interface SpotlightApplyReport {
+  results: SpotlightStepResult[];
+  forgotten: string[];
+}
+
+/** What adding a folder by hand would mean (the Add folder sheet's preview). */
+export interface SpotlightFolderPreview {
+  /** `~` expanded, trailing slash trimmed. */
+  path: string;
+  refused: SpotlightForbidden | null;
+  indexed: number | null;
+  /** A privacy-list entry that already covers it. */
+  covered_by: string | null;
+  /** Already a row on the page. */
+  listed: boolean;
+}
+
+/** One reading of Spotlight's processes, summed. */
+export interface SpotlightSample {
+  at_ms: number;
+  cpu_pct: number;
+  rss_kb: number;
+  cpu_secs: number;
+}
+
+export interface SpotlightWindow {
+  hours: number;
+  cpu_avg: number;
+  cpu_peak: number;
+  rss_avg_mb: number;
+  rss_peak_mb: number;
+  cpu_secs_per_hour: number;
+}
+
+export interface SpotlightImpact {
+  range: ImpactRange;
+  enabled_at_ms: number | null;
+  /** Before the feature was turned on; null until there is an hour of it. */
+  before: SpotlightWindow | null;
+  /** Since it was turned on (within the range). */
+  after: SpotlightWindow | null;
+  /** File changes in excluded folders Spotlight did not have to index. */
+  skipped_changes: number | null;
+  now: SpotlightSample | null;
+}
+
+/** The result of adding a folder by hand. */
+export interface SpotlightAddResult {
+  /** Null when it was added; else why not (nothing changed). */
+  refused: SpotlightForbidden | null;
+  report: SpotlightReport;
 }
