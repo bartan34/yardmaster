@@ -2817,6 +2817,8 @@ export interface SpotlightImpact {
   after: SpotlightWindow | null;
   /** File changes in excluded folders Spotlight did not have to index. */
   skipped_changes: number | null;
+  /** Spotlight CPU time saved since it was turned on (seconds), from the before and after rates. */
+  cpu_saved_secs: number | null;
   now: SpotlightSample | null;
 }
 

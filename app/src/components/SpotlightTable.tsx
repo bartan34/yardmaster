@@ -1,89 +1,220 @@
+import { useState } from "react";
 import { useT } from "../i18n";
+import { openSpotlightSettings } from "../lib/ipc";
 import type { SpotlightGroup, SpotlightRow } from "../types";
 import { Icon } from "./icons";
-import { baseName, fmtCount, GROUP_ORDER, RowSwitch, SpotlightGroupIcon, StatusText } from "./SpotlightParts";
-import { IconButton } from "./ui";
+import { baseName, fmtCount, GROUP_ORDER, SpotlightGroupIcon, StatusMark, tildePath } from "./SpotlightParts";
+import { Button, IconButton, Segmented, SwitchButton } from "./ui";
 
-const COLS = "grid-cols-[minmax(0,1fr)_150px_84px_84px_72px]";
+const GRID = "grid grid-cols-[24px_minmax(0,1fr)_92px_92px_60px] items-center gap-x-2.5";
 
-/** The folders, one group at a time in `SpotlightGroup` order, rows as received. */
+type Order = "group" | "changes";
+
+const isKept = (r: SpotlightRow) => r.status === "excluded_by_yardmaster" || r.status === "excluded_by_user";
+const sum = (rows: SpotlightRow[], pick: (r: SpotlightRow) => number | null) => rows.reduce((n, r) => n + (pick(r) ?? 0), 0);
+
+/**
+ * The folders as a ledger: one group at a time (folded until opened) or one list by
+ * changes, each row with its status, Spotlight's count, the changes of the last day,
+ * and its switch. The user's own System Settings entries close the list, read-only.
+ */
 export function SpotlightTable({
   rows,
+  others,
   interactive,
   onChoose,
   onRemove,
+  onAdd,
 }: {
   rows: SpotlightRow[];
-  /** Off, or the privacy list is out of reach: the facts without switches. */
+  others: string[];
+  /** On, and the privacy list is in reach: switches and Add folder. */
   interactive: boolean;
   onChoose: (path: string, on: boolean) => void;
   onRemove: (path: string) => void;
+  onAdd: () => void;
 }) {
   const { t } = useT();
+  const [order, setOrder] = useState<Order>("group");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
   const groups = GROUP_ORDER.map((group) => ({ group, rows: rows.filter((r) => r.candidate.group === group) })).filter(
     (g) => g.rows.length > 0,
   );
+  const byChanges = [...rows].sort(
+    (a, b) => (b.changes_24h ?? -1) - (a.changes_24h ?? -1) || (b.indexed ?? -1) - (a.indexed ?? -1),
+  );
+  const rowProps = { interactive, onChoose, onRemove };
+
   return (
-    <section aria-label={t("spotlight.col.folder")}>
-      <div className={`grid ${COLS} items-center gap-3 px-2.5 pb-1 text-fine text-ink-3`}>
+    <section aria-label={t("spotlight.folders.title")}>
+      <div className="flex items-center justify-between gap-2 pt-4 pb-1.5 pl-0.5">
+        <h3 className="text-meta font-semibold text-ink">{t("spotlight.folders.title")}</h3>
+        <span className="flex items-center gap-1.5">
+          <Segmented
+            size="sm"
+            label={t("spotlight.folders.order")}
+            value={order}
+            onChange={setOrder}
+            options={[
+              { value: "group", label: t("spotlight.folders.byGroup") },
+              { value: "changes", label: t("spotlight.folders.byChanges") },
+            ]}
+          />
+          {interactive && (
+            <Button size="sm" variant="tint" icon={<Icon.Plus />} onClick={onAdd}>
+              {t("spotlight.addFolder")}
+            </Button>
+          )}
+        </span>
+      </div>
+      <div className={`${GRID} border-b border-line py-1 pr-2.5 pl-0.5 text-fine text-ink-3`}>
+        <span />
         <span>{t("spotlight.col.folder")}</span>
-        <span>{t("spotlight.col.status")}</span>
         <span className="text-right">{t("spotlight.col.indexed")}</span>
         <span className="text-right" title={t("spotlight.col.changesTitle")}>
           {t("spotlight.col.changes")}
         </span>
         <span />
       </div>
-      {groups.map((g) => (
-        <GroupBlock key={g.group} group={g.group} rows={g.rows} interactive={interactive} onChoose={onChoose} onRemove={onRemove} />
-      ))}
+
+      {order === "group" ? (
+        groups.map((g) => (
+          <GroupBlock
+            key={g.group}
+            group={g.group}
+            rows={g.rows}
+            enabled={interactive}
+            open={open.has(g.group)}
+            onToggle={() => toggle(g.group)}
+          >
+            {g.rows.map((row) => (
+              <Row key={row.candidate.path} row={row} {...rowProps} />
+            ))}
+          </GroupBlock>
+        ))
+      ) : (
+        <ul className="pt-1">
+          {byChanges.map((row) => (
+            <Row key={row.candidate.path} row={row} {...rowProps} />
+          ))}
+        </ul>
+      )}
+
+      {others.length > 0 && (
+        <GroupBlock group={null} rows={[]} count={others.length} enabled={interactive} open={open.has("others")} onToggle={() => toggle("others")}>
+          {others.map((path) => (
+            <li key={path} className={`${GRID} rounded-control py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick hover:bg-wash`}>
+              <span />
+              <span className="min-w-0">
+                <span className="block truncate text-meta font-medium text-ink-2">{baseName(path)}</span>
+                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-ink-3">
+                  <StatusMark status="excluded_by_user" pending={null} />
+                  <span>·</span>
+                  <span className="truncate" title={path}>
+                    {tildePath(path)}
+                  </span>
+                </span>
+              </span>
+              <span className="tnum text-right font-mono text-meta text-ink-3">0</span>
+              <span />
+              <span className="flex items-center justify-end">
+                <SettingsLink />
+              </span>
+            </li>
+          ))}
+        </GroupBlock>
+      )}
     </section>
   );
 }
 
+function SettingsLink() {
+  const { t } = useT();
+  return (
+    <IconButton label={t("spotlight.row.openSettings")} onClick={() => void openSpotlightSettings().catch(() => undefined)}>
+      <Icon.External />
+    </IconButton>
+  );
+}
+
+/** A group: chevron, glyph, name, a short count, and the sums; its rows when open. */
 function GroupBlock({
   group,
   rows,
-  interactive,
-  onChoose,
-  onRemove,
+  count,
+  enabled,
+  open,
+  onToggle,
+  children,
 }: {
-  group: SpotlightGroup;
+  /** Null: the user's own System Settings entries. */
+  group: SpotlightGroup | null;
   rows: SpotlightRow[];
-  interactive: boolean;
-  onChoose: (path: string, on: boolean) => void;
-  onRemove: (path: string) => void;
+  count?: number;
+  enabled: boolean;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
 }) {
   const { t } = useT();
-  // Same rule as the page header: what the list holds now, not what is waiting.
-  const kept = rows.filter((r) => r.status === "excluded_by_yardmaster" || r.status === "excluded_by_user").length;
+  const name = group ? t(`spotlight.group.${group}`) : t("spotlight.group.others");
+  const skipped = rows.length > 0 && rows.every((r) => r.status === "not_indexed" && !r.chosen && r.pending === null);
+  let meta: string;
+  if (!group) meta = t("spotlight.group.othersCount", { count: count ?? 0 });
+  else if (skipped) meta = t("spotlight.group.skipped");
+  else if (enabled) meta = t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
+  else meta = t("spotlight.group.indexed", { count: rows.filter((r) => r.status === "indexed").length });
+  const waiting = rows.filter((r) => r.pending !== null).length;
+  const indexed = sum(rows, (r) => r.indexed);
+  const changes = sum(rows, (r) => r.changes_24h);
   return (
-    <div className="pt-2">
-      <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1">
-        <SpotlightGroupIcon group={group} />
-        <h3 className="text-meta font-semibold text-ink">{t(`spotlight.group.${group}`)}</h3>
-        {interactive && group !== "custom" && (
-          <span className="text-fine text-ink-3">{t("spotlight.group.count", { kept, total: rows.length })}</span>
-        )}
+    <section>
+      <div className={`${GRID} pt-2.5 pr-2.5 pb-0.5 pl-0.5`}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? t("spotlight.group.collapse", { name }) : t("spotlight.group.expand", { name })}
+          onClick={onToggle}
+          className="grid h-6 w-6 place-items-center rounded-control text-ink-3 transition-colors duration-150 ease-out-quick hover:bg-wash hover:text-ink"
+        >
+          <Icon.Chevron open={open} />
+        </button>
+        <button type="button" onClick={onToggle} className="flex min-w-0 items-center gap-1.5 text-left text-meta font-medium text-ink-2">
+          {group ? (
+            <SpotlightGroupIcon group={group} />
+          ) : (
+            <span aria-hidden className="shrink-0 text-ink-3">
+              <Icon.Gear />
+            </span>
+          )}
+          <span className="truncate">{name}</span>
+          <span className="shrink-0 text-fine font-normal text-ink-3">· {meta}</span>
+          {waiting > 0 && <span className="shrink-0 text-fine font-normal text-accent-ink">· {t("spotlight.group.waiting", { count: waiting })}</span>}
+        </button>
+        <span className="tnum text-right font-mono text-fine text-ink-3">{indexed > 0 ? fmtCount(indexed) : ""}</span>
+        <span className="tnum text-right font-mono text-fine text-ink-3">{changes > 0 ? fmtCount(changes) : ""}</span>
+        <span />
       </div>
-      <ul className="flex flex-col">
-        {rows.map((row) => (
-          <Row key={row.candidate.path} row={row} group={group} interactive={interactive} onChoose={onChoose} onRemove={onRemove} />
-        ))}
-      </ul>
-    </div>
+      {open && <ul className="rise">{children}</ul>}
+    </section>
   );
 }
 
 function Row({
   row,
-  group,
   interactive,
   onChoose,
   onRemove,
 }: {
   row: SpotlightRow;
-  group: SpotlightGroup;
   interactive: boolean;
   onChoose: (path: string, on: boolean) => void;
   onRemove: (path: string) => void;
@@ -91,31 +222,58 @@ function Row({
   const { t } = useT();
   const { candidate } = row;
   const byUser = row.status === "excluded_by_user";
-  const name = baseName(candidate.path);
-  const tip = candidate.writer ? `${candidate.path} · ${candidate.writer}` : candidate.path;
+  const muted = byUser || (row.status === "not_indexed" && !row.chosen);
+  const kept = isKept(row);
+  const showSwitch = interactive && (row.status !== "not_indexed" || row.chosen || row.pending !== null);
   return (
     <li
-      title={tip}
-      className={`grid ${COLS} items-center gap-3 rounded-row px-2.5 py-1.5 transition-colors duration-150 ease-out-quick hover:bg-wash`}
+      className={`${GRID} rounded-control py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick ${
+        row.pending ? "bg-accent/7" : "hover:bg-wash"
+      }`}
     >
-      <span className="min-w-0 truncate text-ui text-ink">{candidate.label}</span>
-      <StatusText status={row.status} pending={row.pending} />
-      <span className="tnum text-right font-mono text-meta text-ink-2">{row.indexed === null ? "—" : fmtCount(row.indexed)}</span>
-      <span className="tnum text-right font-mono text-meta text-ink-3">
-        {row.changes_24h === null ? "—" : fmtCount(row.changes_24h)}
+      <span />
+      <span className="min-w-0">
+        <span className={`block truncate text-meta font-medium ${muted ? "text-ink-2" : "text-ink"}`} title={candidate.label}>
+          {candidate.label}
+        </span>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-ink-3">
+          <StatusMark status={row.status} pending={row.pending} />
+          {tildePath(candidate.path) !== candidate.label && (
+            <>
+              <span>·</span>
+              <span className="truncate" title={candidate.path}>
+                {tildePath(candidate.path)}
+              </span>
+            </>
+          )}
+        </span>
       </span>
-      <span className="flex items-center justify-end gap-1.5">
-        {group === "custom" && interactive && (
-          <IconButton label={t("spotlight.row.remove", { name })} onClick={() => onRemove(candidate.path)}>
+      <span className={`tnum text-right font-mono text-meta ${kept || !row.indexed ? "text-ink-3" : "text-ink"}`}>
+        {kept ? "0" : row.indexed === null ? "—" : fmtCount(row.indexed)}
+      </span>
+      <span className="flex min-w-0 flex-col items-end gap-px">
+        <span className={`tnum font-mono text-meta ${(row.changes_24h ?? 0) > 1000 ? "text-ink" : "text-ink-2"}`}>
+          {row.changes_24h === null ? "—" : fmtCount(row.changes_24h)}
+        </span>
+        {candidate.writer && (
+          <span className="max-w-full truncate text-fine text-ink-3" title={candidate.writer}>
+            {candidate.writer}
+          </span>
+        )}
+      </span>
+      <span className="flex items-center justify-end gap-0.5">
+        {candidate.group === "custom" && interactive && (
+          <IconButton label={t("spotlight.row.remove", { name: candidate.label })} onClick={() => onRemove(candidate.path)}>
             <Icon.Close />
           </IconButton>
         )}
-        {interactive && (
-          <RowSwitch
+        {byUser && interactive && <SettingsLink />}
+        {showSwitch && (
+          <SwitchButton
             checked={byUser || row.chosen}
             disabled={byUser}
             label={t("spotlight.row.keepOut", { name: candidate.label })}
-            title={byUser ? t("spotlight.row.byUser") : undefined}
+            title={byUser ? t("spotlight.row.byUser") : t("spotlight.row.keepOut", { name: candidate.label })}
             onChange={(on) => onChoose(candidate.path, on)}
           />
         )}

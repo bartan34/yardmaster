@@ -103,6 +103,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -158,6 +159,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         spotlight_view::spotlight_impact,
         spotlight_view::spotlight_set_range,
         spotlight_view::open_spotlight_settings,
+        spotlight_view::spotlight_pick_folder,
         commands::get_snapshot,
         commands::rescan,
         commands::hide_window,

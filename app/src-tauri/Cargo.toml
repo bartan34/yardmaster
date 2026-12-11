@@ -33,6 +33,8 @@ tauri-plugin-clipboard-manager = "2.3"
 tauri-plugin-notification = "2.4"
 tauri-plugin-global-shortcut = "2.3"
 tauri-plugin-autostart = "2.5"
+# The Spotlight page's "Choose…" folder picker, used from Rust only (no JS permission).
+tauri-plugin-dialog = "2"
 # Both already in the dependency tree through Tauri (MIT OR Apache-2.0, actively
 # maintained): `base64` turns app icons into `data:` URLs, `percent-encoding` builds
 # the "ask / search" URLs.

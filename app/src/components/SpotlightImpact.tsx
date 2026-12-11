@@ -1,120 +1,153 @@
 import { useT } from "../i18n";
 import { spotlightSetRange } from "../lib/ipc";
-import type { ImpactRange, SpotlightImpact as Impact, SpotlightWindow } from "../types";
+import type { ImpactRange, SpotlightImpact as Impact, SpotlightPotential } from "../types";
 import { fmtCount, fmtMb, fmtPct } from "./SpotlightParts";
-import { Segmented } from "./ui";
+import { Segmented, StatCard } from "./ui";
 
 const DASH = "—";
+/** A day of samples makes a fair "before". */
+const BASELINE_HOURS = 24;
 
-function Cell({ value, title }: { value: string; title?: string | undefined }) {
+function SecHead({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
   return (
-    <span title={title} className="tnum text-right font-mono text-ui text-ink">
-      {value}
-    </span>
+    <div className="flex items-center justify-between gap-2 pt-1 pb-1.5 pl-0.5">
+      <h3 className="text-meta font-semibold text-ink">{title}</h3>
+      {trailing}
+    </div>
   );
 }
 
-/** Spotlight's own load before and after it was turned on, and what it skipped. */
-export function SpotlightImpactBox({
-  impact,
-  onImpact,
-}: {
-  impact: Impact | null;
-  onImpact: (impact: Impact) => void;
-}) {
+/** Before and now as two thin bars on one scale. */
+function Twin({ before, now, beforeText, nowText }: { before: number; now: number; beforeText: string; nowText: string }) {
+  const { t } = useT();
+  const max = Math.max(before, now, Number.EPSILON);
+  return (
+    <div className="mt-1 grid grid-cols-[36px_1fr_44px] items-center gap-x-1.5 gap-y-1 text-fine text-ink-3">
+      <span>{t("spotlight.impact.before")}</span>
+      <span className="h-1 overflow-hidden rounded-[2px] bg-track">
+        <i className="block h-full rounded-[2px] bg-ink-3/45" style={{ width: `${(before / max) * 100}%` }} />
+      </span>
+      <span className="tnum text-right font-mono text-ink-2">{beforeText}</span>
+      <span>{t("spotlight.impact.now")}</span>
+      <span className="h-1 overflow-hidden rounded-[2px] bg-track">
+        <i className="block h-full rounded-[2px] bg-series-1" style={{ width: `${(now / max) * 100}%` }} />
+      </span>
+      <span className="tnum text-right font-mono text-ink-2">{nowText}</span>
+    </div>
+  );
+}
+
+function hoursText(h: number): string {
+  const whole = Math.floor(h);
+  const min = Math.round((h - whole) * 60);
+  return whole > 0 ? (min > 0 ? `${whole} h ${min} min` : `${whole} h`) : `${min} min`;
+}
+
+/** Off: what Spotlight costs right now and what it holds from tool folders. */
+export function SpotlightNow({ impact, potential }: { impact: Impact | null; potential: SpotlightPotential }) {
+  const { t } = useT();
+  const now = impact?.now ?? null;
+  const before = impact?.before ?? null;
+  const baseline = Math.min(before?.hours ?? 0, BASELINE_HOURS);
+  return (
+    <section aria-label={t("spotlight.now.title")}>
+      <SecHead title={t("spotlight.now.title")} />
+      <div className="grid grid-cols-4 gap-2">
+        <StatCard
+          label={t("spotlight.now.cpu")}
+          value={now ? fmtPct(now.cpu_pct) : DASH}
+          detail={before ? t("spotlight.now.peak", { value: fmtPct(before.cpu_peak) }) : undefined}
+        />
+        <StatCard
+          label={t("spotlight.now.memory")}
+          value={now ? fmtMb(now.rss_kb / 1024) : DASH}
+          detail={before ? t("spotlight.now.avg", { value: fmtMb(before.rss_avg_mb) }) : undefined}
+        />
+        <StatCard
+          label={t("spotlight.now.files")}
+          value={fmtCount(potential.indexed)}
+          detail={t("spotlight.now.filesDetail", { count: potential.folders, changes: fmtCount(potential.changes_24h) })}
+        />
+        <StatCard
+          label={t("spotlight.now.baseline")}
+          value={hoursText(baseline)}
+          detail={baseline >= BASELINE_HOURS ? t("spotlight.now.baselineReady") : t("spotlight.now.baselineCollecting")}
+        >
+          <div className="h-1 overflow-hidden rounded-[2px] bg-series-1/22">
+            <div className="h-full rounded-[2px] bg-series-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
+          </div>
+        </StatCard>
+      </div>
+    </section>
+  );
+}
+
+/** On: Spotlight's load before and since, over the chosen span. */
+export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; onImpact: (impact: Impact) => void }) {
   const { t } = useT();
   const range = impact?.range ?? "total";
-  const empty = !impact || (!impact.before && !impact.after && !impact.now && impact.skipped_changes === null);
   const choose = (next: ImpactRange) => {
     if (impact) onImpact({ ...impact, range: next });
     void spotlightSetRange(next)
       .then(onImpact)
       .catch(() => undefined);
   };
-  const hours = (w: SpotlightWindow | null) => (w ? t("spotlight.impact.hours", { hours: Math.round(w.hours) }) : undefined);
-  const rows: { label: string; pick: (w: SpotlightWindow) => string }[] = [
-    { label: t("spotlight.impact.cpuAvg"), pick: (w) => fmtPct(w.cpu_avg) },
-    { label: t("spotlight.impact.cpuPeak"), pick: (w) => fmtPct(w.cpu_peak) },
-    { label: t("spotlight.impact.memory"), pick: (w) => fmtMb(w.rss_avg_mb) },
-  ];
-
+  const before = impact?.before ?? null;
+  const after = impact?.after ?? null;
+  const collecting = t("spotlight.impact.collecting");
   return (
-    <section className="rounded-row bg-wash px-3 py-2.5" aria-label={t("spotlight.impact.title")}>
-      <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-ui font-semibold text-ink">{t("spotlight.impact.title")}</h2>
-        <Segmented
-          size="sm"
-          label={t("spotlight.impact.range")}
-          value={range}
-          onChange={choose}
-          options={[
-            { value: "week", label: t("spotlight.impact.week") },
-            { value: "month", label: t("spotlight.impact.month") },
-            { value: "total", label: t("spotlight.impact.total") },
-          ]}
+    <section aria-label={t("spotlight.impact.title")}>
+      <SecHead
+        title={t("spotlight.impact.title")}
+        trailing={
+          <Segmented
+            size="sm"
+            label={t("spotlight.impact.range")}
+            value={range}
+            onChange={choose}
+            options={[
+              { value: "week", label: t("spotlight.impact.week") },
+              { value: "month", label: t("spotlight.impact.month") },
+              { value: "total", label: t("spotlight.impact.total") },
+            ]}
+          />
+        }
+      />
+      <div className="grid grid-cols-4 gap-2">
+        <StatCard
+          label={t("spotlight.impact.cpu")}
+          value={after ? fmtPct(after.cpu_avg) : DASH}
+          detail={before ? t("spotlight.impact.was", { value: fmtPct(before.cpu_avg) }) : collecting}
+        >
+          {before && after && (
+            <Twin before={before.cpu_avg} now={after.cpu_avg} beforeText={fmtPct(before.cpu_avg)} nowText={fmtPct(after.cpu_avg)} />
+          )}
+        </StatCard>
+        <StatCard
+          label={t("spotlight.impact.memory")}
+          value={after ? fmtMb(after.rss_avg_mb) : DASH}
+          detail={before ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) }) : collecting}
+        >
+          {before && after && (
+            <Twin
+              before={before.rss_avg_mb}
+              now={after.rss_avg_mb}
+              beforeText={fmtMb(before.rss_avg_mb)}
+              nowText={fmtMb(after.rss_avg_mb)}
+            />
+          )}
+        </StatCard>
+        <StatCard
+          label={t("spotlight.impact.skipped")}
+          value={impact?.skipped_changes == null ? DASH : fmtCount(impact.skipped_changes)}
+          detail={t("spotlight.impact.skippedDetail")}
+        />
+        <StatCard
+          label={t("spotlight.impact.saved")}
+          value={impact?.cpu_saved_secs == null ? DASH : t("spotlight.impact.savedValue", { hours: (impact.cpu_saved_secs / 3600).toFixed(1) })}
+          detail={impact?.cpu_saved_secs == null ? collecting : t("spotlight.impact.savedDetail")}
         />
       </div>
-      {empty ? (
-        <p className="pt-1.5 text-meta text-ink-3 [text-wrap:pretty]">{t("spotlight.impact.empty")}</p>
-      ) : (
-        <div className="flex flex-wrap items-start gap-x-8 gap-y-3 pt-2">
-          <div className="grid grid-cols-[auto_72px_72px] items-baseline gap-x-4 gap-y-1">
-            <span />
-            <span className="text-right text-fine text-ink-3">{t("spotlight.impact.before")}</span>
-            <span className="text-right text-fine text-ink-3">{t("spotlight.impact.after")}</span>
-            {rows.map((row) => (
-              <RowCells
-                key={row.label}
-                label={row.label}
-                before={impact.before ? row.pick(impact.before) : DASH}
-                after={impact.after ? row.pick(impact.after) : DASH}
-                beforeTitle={hours(impact.before)}
-                afterTitle={hours(impact.after)}
-              />
-            ))}
-          </div>
-          <dl className="flex flex-col gap-1">
-            <div className="flex items-baseline gap-4">
-              <dt className="w-[110px] text-meta text-ink-3" title={t("spotlight.impact.skippedTitle")}>
-                {t("spotlight.impact.skipped")}
-              </dt>
-              <dd className="tnum font-mono text-ui text-ink">
-                {impact.skipped_changes === null ? DASH : fmtCount(impact.skipped_changes)}
-              </dd>
-            </div>
-            <div className="flex items-baseline gap-4">
-              <dt className="w-[110px] text-meta text-ink-3">{t("spotlight.impact.now")}</dt>
-              <dd className="tnum font-mono text-ui text-ink">
-                {impact.now
-                  ? t("spotlight.impact.nowValue", { cpu: fmtPct(impact.now.cpu_pct), memory: fmtMb(impact.now.rss_kb / 1024) })
-                  : DASH}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      )}
     </section>
-  );
-}
-
-function RowCells({
-  label,
-  before,
-  after,
-  beforeTitle,
-  afterTitle,
-}: {
-  label: string;
-  before: string;
-  after: string;
-  beforeTitle: string | undefined;
-  afterTitle: string | undefined;
-}) {
-  return (
-    <>
-      <span className="text-meta text-ink-3">{label}</span>
-      <Cell value={before} title={beforeTitle} />
-      <Cell value={after} title={afterTitle} />
-    </>
   );
 }

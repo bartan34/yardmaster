@@ -571,6 +571,28 @@ pub async fn open_spotlight_settings() -> Result<(), String> {
     .await
 }
 
+/// The system folder picker for the Add folder sheet; `None` when it was cancelled.
+/// The path only fills the sheet, which previews it like a typed one.
+///
+/// # Errors
+///
+/// A message when the picked item has no file path.
+#[tauri::command]
+pub async fn spotlight_pick_folder(
+    app: AppHandle,
+    title: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    blocking(move || {
+        let Some(picked) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
 /// Starts the sampler thread (macOS only; elsewhere nothing runs).
 pub fn spawn(shared: Arc<Shared>) {
     if !cfg!(target_os = "macos") {

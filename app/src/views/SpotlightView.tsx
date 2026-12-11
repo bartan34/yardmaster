@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { Icon } from "../components/icons";
 import { fmtCount } from "../components/SpotlightParts";
-import { SpotlightImpactBox } from "../components/SpotlightImpact";
-import { AddFolderSheet, ApplySheet, TurnOffSheet, TurnOnSheet } from "../components/SpotlightSheets";
+import { SpotlightNow, SpotlightSince } from "../components/SpotlightImpact";
+import { AddFolderSheet, ApplySheet, TurnOffSheet } from "../components/SpotlightSheets";
 import { SpotlightTable } from "../components/SpotlightTable";
-import { Button, IconButton, SkeletonRows } from "../components/ui";
+import { Button, IconButton, SkeletonRows, SwitchButton } from "../components/ui";
 import { useSpotlight } from "../hooks/useSpotlight";
-import { useT } from "../i18n";
+import { language, useT } from "../i18n";
 import { openSpotlightSettings, spotlightChoose, spotlightDiscard, spotlightEnable, spotlightRemoveFolder } from "../lib/ipc";
-import type { SpotlightReport } from "../types";
+import type { SpotlightPotential, SpotlightReport } from "../types";
 import { ViewHeader } from "./ViewHeader";
 
-type Sheet = "on" | "off" | "apply" | "add" | null;
+type Sheet = "off" | "apply" | "add" | null;
+
+const day = (ms: number) => new Intl.DateTimeFormat(language(), { day: "numeric", month: "short" }).format(ms);
+const clock = (ms: number) => new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" }).format(ms);
 
 /**
  * Spotlight (macOS): what the index holds from build output, dependencies, and caches,
@@ -21,9 +24,10 @@ type Sheet = "on" | "off" | "apply" | "add" | null;
 export function SpotlightView() {
   const { t } = useT();
   const state = useSpotlight();
-  const { report, measuring, error, accept } = state;
+  const { report, measuring, error, accept, impact } = state;
   const [sheet, setSheet] = useState<Sheet>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [enabling, setEnabling] = useState(false);
 
   const act = (work: Promise<SpotlightReport>) => {
     setActionError(null);
@@ -51,14 +55,25 @@ export function SpotlightView() {
   const ready = report.api.state === "ready";
   const enabled = report.enabled;
   const interactive = enabled && ready;
-  const pending = report.rows.filter((r) => r.pending !== null).length;
+  const waiting = report.rows.filter((r) => r.pending !== null);
+  const toOut = waiting.filter((r) => r.pending === "exclude").length;
+  const toBack = waiting.length - toOut;
   const kept = report.rows.filter((r) => r.status === "excluded_by_yardmaster" || r.status === "excluded_by_user").length;
-  const potential = report.potential;
-  const subtitle = measuring
-    ? t("spotlight.subtitle.measuring")
-    : enabled
-      ? t("spotlight.subtitle.on", { kept, total: report.rows.length })
-      : t("spotlight.subtitle.off");
+  const checked = clock(report.checked_at_ms);
+  let subtitle: string;
+  if (measuring) subtitle = t("spotlight.subtitle.measuring");
+  else if (!enabled) subtitle = t("spotlight.subtitle.off");
+  else if (impact?.enabled_at_ms) subtitle = t("spotlight.subtitle.on", { date: day(impact.enabled_at_ms), kept, time: checked });
+  else subtitle = t("spotlight.subtitle.onNoDate", { kept, time: checked });
+
+  const turnOn = () => {
+    setEnabling(true);
+    setActionError(null);
+    spotlightEnable()
+      .then(accept)
+      .catch((e: unknown) => setActionError(String(e)))
+      .finally(() => setEnabling(false));
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -68,21 +83,21 @@ export function SpotlightView() {
             <Icon.Refresh />
           </span>
         </IconButton>
-        {interactive && (
-          <Button icon={<Icon.Folder />} onClick={() => setSheet("add")}>
-            {t("spotlight.addFolder")}
-          </Button>
+        {enabled && (
+          <>
+            <span className="ml-1 text-ui text-ink-2">{t("spotlight.switch")}</span>
+            <SwitchButton label={t("spotlight.switch")} title={t("spotlight.turnOff")} checked onChange={() => setSheet("off")} />
+          </>
         )}
-        {enabled && <Button onClick={() => setSheet("off")}>{t("spotlight.turnOff")}</Button>}
       </ViewHeader>
 
-      <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">
-        {error && <p className="text-meta text-danger">{t("spotlight.error.load", { message: error })}</p>}
-        {actionError && <p className="text-meta text-danger">{t("spotlight.error.action", { message: actionError })}</p>}
+      <main className="scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5">
+        {error && <p className="pb-2 text-meta text-danger">{t("spotlight.error.load", { message: error })}</p>}
+        {actionError && <p className="pb-2 text-meta text-danger">{t("spotlight.error.action", { message: actionError })}</p>}
 
-        {report.api.state === "unsupported" && <p className="text-meta text-ink-3">{t("spotlight.unsupported")}</p>}
+        {report.api.state === "unsupported" && <p className="pb-2 text-meta text-ink-3">{t("spotlight.unsupported")}</p>}
         {report.api.state === "unavailable" && (
-          <div className="flex items-center gap-3 rounded-row bg-wash px-3 py-2" title={report.api.detail}>
+          <div className="mb-2 flex items-center gap-3 rounded-row bg-wash px-3 py-2" title={report.api.detail}>
             <p className="mr-auto text-meta text-ink-2 [text-wrap:pretty]">{t("spotlight.unavailable")}</p>
             <Button icon={<Icon.External />} onClick={() => void openSpotlightSettings().catch(() => undefined)}>
               {t("spotlight.openSettings")}
@@ -90,51 +105,40 @@ export function SpotlightView() {
           </div>
         )}
 
-        {!enabled && ready && (
-          <button
-            type="button"
-            onClick={() => setSheet("on")}
-            className="flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-row bg-accent/15 px-4 text-title font-semibold text-accent-ink transition-[background-color,transform] duration-150 ease-out-quick hover:bg-accent/22 active:scale-[0.99]"
-          >
-            <Icon.Bolt />
-            <span className="truncate">
-              {potential.folders > 0 && potential.indexed > 0
-                ? t("spotlight.turnOn.gain", { count: potential.folders, items: fmtCount(potential.indexed) })
-                : t("spotlight.turnOn.plain")}
-            </span>
-          </button>
+        {enabled ? (
+          <SpotlightSince impact={impact} onImpact={state.setImpact} />
+        ) : (
+          <>
+            <SpotlightNow impact={impact} potential={report.potential} />
+            {ready && <TurnOnCta potential={report.potential} busy={enabling} onTurnOn={turnOn} />}
+          </>
         )}
-
-        <SpotlightImpactBox impact={state.impact} onImpact={state.setImpact} />
 
         <SpotlightTable
           rows={report.rows}
+          others={report.others}
           interactive={interactive}
           onChoose={(path, on) => act(spotlightChoose(path, on))}
           onRemove={(path) => act(spotlightRemoveFolder(path))}
+          onAdd={() => setSheet("add")}
         />
 
-        {report.others.length > 0 && (
-          <section className="flex flex-col gap-0.5 px-2.5 pt-1">
-            <h3 className="text-meta font-semibold text-ink">{t("spotlight.others.title")}</h3>
-            <p className="text-fine text-ink-3">{t("spotlight.others.hint")}</p>
-            <ul className="flex flex-col pt-0.5">
-              {report.others.map((path) => (
-                <li key={path} className="truncate font-mono text-fine text-ink-2" title={path}>
-                  {path}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
         {report.lost.length > 0 && (
-          <p className="px-2.5 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.lost", { paths: report.lost.join(", ") })}</p>
+          <p className="px-0.5 pt-3 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.lost", { paths: report.lost.join(", ") })}</p>
         )}
       </main>
 
-      {pending > 0 && interactive && (
-        <div className="rise flex items-center gap-2 border-t border-line bg-surface px-5 py-2">
-          <span className="mr-auto text-ui font-medium text-ink">{t("spotlight.pending.count", { count: pending })}</span>
+      {waiting.length > 0 && interactive && sheet === null && (
+        <div className="rise flex shrink-0 items-center gap-2 border-t border-line bg-wash py-2 pr-3.5 pl-5">
+          <span className="tnum font-mono text-meta font-semibold text-ink">{waiting.length}</span>
+          <span className="text-meta text-ink">{t("spotlight.pending.changes", { count: waiting.length })}</span>
+          <span className="min-w-0 truncate text-meta text-ink-3">
+            ·{" "}
+            {[toOut > 0 ? t("spotlight.pending.out", { count: toOut }) : "", toBack > 0 ? t("spotlight.pending.back", { count: toBack }) : ""]
+              .filter(Boolean)
+              .join(", ")}
+          </span>
+          <span className="grow" />
           <Button onClick={() => act(spotlightDiscard())}>{t("spotlight.pending.discard")}</Button>
           <Button variant="accent" onClick={() => setSheet("apply")}>
             {t("spotlight.pending.review")}
@@ -142,10 +146,54 @@ export function SpotlightView() {
         </div>
       )}
 
-      {sheet === "on" && <TurnOnSheet onClose={() => setSheet(null)} onConfirm={() => spotlightEnable().then(accept)} />}
       {sheet === "off" && <TurnOffSheet onClose={() => setSheet(null)} onDone={state.reload} />}
       {sheet === "apply" && <ApplySheet onClose={() => setSheet(null)} onDone={state.reload} />}
       {sheet === "add" && <AddFolderSheet onClose={() => setSheet(null)} onAdded={accept} />}
+    </div>
+  );
+}
+
+/**
+ * The off state's call to action: the estimated gain is the button itself, in large
+ * figures, so the reason to turn it on is the first thing read. Turning on changes
+ * nothing on the Mac; folders are chosen one by one afterwards.
+ */
+function TurnOnCta({ potential, busy, onTurnOn }: { potential: SpotlightPotential; busy: boolean; onTurnOn: () => void }) {
+  const { t } = useT();
+  const gain = potential.folders > 0 && potential.indexed > 0;
+  return (
+    <div className="mt-2.5 flex items-center gap-4 rounded-row bg-wash py-3 pr-3 pl-3.5">
+      <div className="min-w-0 grow">
+        <h2 className="text-title font-semibold text-ink">{t("spotlight.cta.title")}</h2>
+        <p className="mt-[3px] text-body leading-[1.45] text-ink-2 [text-wrap:pretty]">{t("spotlight.cta.body")}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onTurnOn}
+        disabled={busy}
+        className="flex shrink-0 items-center gap-3.5 rounded-row bg-accent/15 py-2 pr-2 pl-3.5 text-left text-accent-ink transition-[background-color,transform] duration-150 ease-out-quick hover:bg-accent/22 active:scale-[0.98] disabled:opacity-60"
+      >
+        {gain && (
+          <>
+            <span className="flex flex-col">
+              <span className="tnum font-mono text-figure leading-none font-semibold tracking-[-0.02em]">−{fmtCount(potential.indexed)}</span>
+              <span className="mt-1 text-fine">{t("spotlight.cta.files")}</span>
+            </span>
+            {potential.changes_24h > 0 && (
+              <span className="flex flex-col">
+                <span className="tnum font-mono text-figure leading-none font-semibold tracking-[-0.02em]">
+                  −{fmtCount(potential.changes_24h)}
+                </span>
+                <span className="mt-1 text-fine">{t("spotlight.cta.changes")}</span>
+              </span>
+            )}
+          </>
+        )}
+        <span className="flex h-9 items-center gap-1.5 rounded-control bg-accent/20 px-3 text-ui font-semibold">
+          <Icon.Bolt />
+          {busy ? t("spotlight.cta.turningOn") : t("spotlight.cta.turnOn")}
+        </span>
+      </button>
     </div>
   );
 }

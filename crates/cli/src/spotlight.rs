@@ -580,6 +580,9 @@ fn impact_text(i: &impact::Impact) -> String {
             count(n)
         );
     }
+    if let Some(secs) = i.cpu_saved_secs {
+        let _ = writeln!(out, "  CPU time saved, about: {:.1} h", secs / 3600.0);
+    }
     if let Some(s) = &i.now {
         let _ = writeln!(
             out,
@@ -729,6 +732,7 @@ mod tests {
                 rss_kb: 2048,
                 cpu_secs: 0.0,
             }),
+            cpu_saved_secs: None,
         };
         let text = impact_text(&i);
         assert!(text.contains("last 7 days"));

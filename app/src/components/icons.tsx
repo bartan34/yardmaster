@@ -31,6 +31,11 @@ export const Icon = {
       {off && <path d="M3 3l10 10" />}
     </Svg>
   ),
+  Plus: () => (
+    <Svg>
+      <path d="M8 3v10M3 8h10" />
+    </Svg>
+  ),
   Refresh: () => (
     <Svg>
       <path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7" />

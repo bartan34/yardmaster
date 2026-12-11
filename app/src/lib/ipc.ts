@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -125,6 +126,12 @@ export interface PortListeners {
   onNavigate: (nav: NavigatePayload) => void;
   onAgents: (agents: AgentsPayload) => void;
   onLimits: (limits: UsageLimits[]) => void;
+}
+
+/** A drag over the window: hovering, gone, or dropped with these paths. */
+export interface WindowDrop {
+  kind: "over" | "leave" | "drop";
+  paths: string[];
 }
 
 const tauriBackend = {
@@ -326,6 +333,14 @@ const tauriBackend = {
   spotlightSetRange: (range: ImpactRange): Promise<SpotlightImpact> => invoke<SpotlightImpact>("spotlight_set_range", { range }),
   /** Open System Settings → Spotlight. */
   openSpotlightSettings: (): Promise<void> => invoke<void>("open_spotlight_settings"),
+  /** The system folder picker for the Add folder sheet; null when cancelled. */
+  spotlightPickFolder: (title: string): Promise<string | null> => invoke<string | null>("spotlight_pick_folder", { title }),
+  /** Files dragged over this window and dropped (paths, on drop). */
+  onWindowDragDrop: (handler: (event: WindowDrop) => void): Promise<UnlistenFn> =>
+    getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      handler(p.type === "drop" ? { kind: "drop", paths: p.paths } : p.type === "leave" ? { kind: "leave", paths: [] } : { kind: "over", paths: [] });
+    }),
   /** The page changed outside the view (an apply finished, the list was re-read). */
   onSpotlightChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.spotlightChanged, () => handler()),
   /** Yardmaster's own MCP server: the command, each installed agent's state, and its tools. */
@@ -476,6 +491,8 @@ export const {
   spotlightImpact,
   spotlightSetRange,
   openSpotlightSettings,
+  spotlightPickFolder,
+  onWindowDragDrop,
   onSpotlightChanged,
   getMcpOverview,
   planMcpConnect,

@@ -58,6 +58,11 @@ pub struct Impact {
     pub skipped_changes: Option<u64>,
     /// The latest reading.
     pub now: Option<Sample>,
+    /// CPU seconds Spotlight did not spend since it was turned on (within the range):
+    /// the drop in CPU seconds an hour, before to after, times the hours after. An
+    /// estimate; `None` without both windows, never below zero.
+    #[serde(default)]
+    pub cpu_saved_secs: Option<f64>,
 }
 
 /// One line of `impact.jsonl`.
@@ -365,13 +370,19 @@ pub fn summarize(lines: &[Line], range: ImpactRange, now_ms: u64, now: Option<Sa
             }
         }
     }
+    let before = (!before.is_empty()).then(|| combine(before.into_iter()));
+    let after = (!after.is_empty()).then(|| combine(after.into_iter()));
+    let cpu_saved_secs = before
+        .zip(after)
+        .map(|(b, a)| ((b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours).max(0.0));
     Impact {
         range,
         enabled_at_ms,
-        before: (!before.is_empty()).then(|| combine(before.into_iter())),
-        skipped_changes: (!after.is_empty()).then_some(skipped),
-        after: (!after.is_empty()).then(|| combine(after.into_iter())),
+        before,
+        skipped_changes: after.is_some().then_some(skipped),
+        after,
         now,
+        cpu_saved_secs,
     }
 }
 
@@ -662,6 +673,9 @@ mod tests {
         assert!((a.cpu_avg - 25.0).abs() < 1e-9);
         assert!((a.cpu_secs_per_hour - 250.0).abs() < 1e-9);
         assert_eq!(i.skipped_changes, Some(12));
+        let saved = (b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours;
+        assert!(saved > 0.0);
+        assert!((i.cpu_saved_secs.unwrap() - saved).abs() < 1e-9);
         let w = summarize(&lines, ImpactRange::Week, now, None);
         assert!((w.after.unwrap().hours - 3.0).abs() < 1e-9);
         assert_eq!(w.skipped_changes, Some(7));
@@ -679,7 +693,7 @@ mod tests {
         let m = summarize(&lines, ImpactRange::Month, now, None);
         assert_eq!(m.enabled_at_ms, None);
         assert!((m.before.unwrap().cpu_avg - 20.0).abs() < 1e-9);
-        assert!(m.after.is_none() && m.skipped_changes.is_none());
+        assert!(m.after.is_none() && m.skipped_changes.is_none() && m.cpu_saved_secs.is_none());
         let w = summarize(&lines, ImpactRange::Week, now, None);
         assert!((w.before.unwrap().cpu_avg - 30.0).abs() < 1e-9);
         let e = summarize(&[], ImpactRange::Total, now, Some(Sample::default()));

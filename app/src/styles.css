@@ -65,6 +65,8 @@
   --series-2: oklch(var(--s2-l) var(--series-2-c) var(--series-2-h));
   /* unfilled part of a ring, meter, or bar slot */
   --track: oklch(0% 0 0 / 0.08);
+  /* Behind a modal sheet. */
+  --dim: oklch(20% 0.01 260 / 0.28);
   /* Limit levels: a fixed ramp, independent of the accent (amber would equal warn). */
   --level-ok: oklch(56% 0.12 235);
   --level-warn: oklch(64% 0.15 75);
@@ -124,6 +126,7 @@
   --s1-l: 66%;
   --s2-l: 60%;
   --track: oklch(100% 0 0 / 0.1);
+  --dim: oklch(0% 0 0 / 0.55);
   --level-ok: oklch(62% 0.12 235);
   --level-warn: oklch(66.5% 0.15 80);
   --level-over: oklch(58% 0.2 25);
@@ -254,6 +257,7 @@
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
   --color-track: var(--track);
+  --color-dim: var(--dim);
   --color-level-ok: var(--level-ok);
   --color-level-warn: var(--level-warn);
   --color-level-over: var(--level-over);
@@ -540,5 +544,25 @@ input.stepper {
   }
   * {
     transition-duration: 0ms !important;
+  }
+}
+
+/* A modal sheet drops from the top edge of the window (Spotlight sheets). */
+@keyframes sheet-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sheet-drop {
+  animation: sheet-drop 220ms var(--ease-out-quick);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-drop {
+    animation: none;
   }
 }

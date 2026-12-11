@@ -4126,6 +4126,7 @@ function spotImpact(): SpotlightImpact {
       ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 2.1 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
       : null,
     skipped_changes: hasAfter ? 1_180_000 : null,
+    cpu_saved_secs: hasAfter ? (424 - 76) * (spot.range === "week" ? 168 : 214) : null,
     now: { at_ms: Date.now(), cpu_pct: 38, rss_kb: 402 * 1024, cpu_secs: 912_000 },
   };
 }
@@ -4243,6 +4244,12 @@ const spotlightMock = {
     return Promise.resolve();
   },
   onSpotlightChanged(_handler: () => void): Promise<() => void> {
+    return Promise.resolve(() => undefined);
+  },
+  spotlightPickFolder(_title: string): Promise<string | null> {
+    return later("~/code/data-pipeline/output", 300);
+  },
+  onWindowDragDrop(_handler: (event: { kind: "over" | "leave" | "drop"; paths: string[] }) => void): Promise<() => void> {
     return Promise.resolve(() => undefined);
   },
 };

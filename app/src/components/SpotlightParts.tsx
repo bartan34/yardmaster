@@ -8,7 +8,6 @@ import type {
   SpotlightStepError,
 } from "../types";
 import { Icon } from "./icons";
-import { SwitchButton } from "./ui";
 
 /** Groups in the order the page lists them (the order of `SpotlightGroup`). */
 export const GROUP_ORDER: readonly SpotlightGroup[] = [
@@ -98,43 +97,32 @@ export function stepErrorText(error: SpotlightStepError): string {
   }
 }
 
-const STATUS_GLYPH: Record<SpotlightStatus, () => ReactNode> = {
-  indexed: Icon.Search,
-  not_indexed: () => <Icon.Eye off />,
-  excluded_by_yardmaster: Icon.Check,
-  excluded_by_user: Icon.Shield,
-  unknown: Icon.Clock,
+type Mark = SpotlightStatus | "pending";
+
+const MARK_CLASS: Record<Mark, string> = {
+  indexed: "bg-accent",
+  excluded_by_yardmaster: "bg-live",
+  excluded_by_user: "bg-level-ok",
+  not_indexed: "shadow-[inset_0_0_0_1px_var(--ink-3)] opacity-70",
+  pending: "shadow-[inset_0_0_0_1.5px_var(--accent)]",
+  unknown: "bg-ink-3/40",
 };
 
-/** Status as icon and a short word; a pending change replaces the word, in the accent. */
-export function StatusText({ status, pending }: { status: SpotlightStatus; pending: "exclude" | "include" | null }) {
-  const Glyph = pending === "exclude" ? Icon.Check : pending === "include" ? Icon.Refresh : STATUS_GLYPH[status];
+/** Status as a 6 px square and a word; a pending change replaces the word. */
+export function StatusMark({ status, pending }: { status: SpotlightStatus; pending: "exclude" | "include" | null }) {
   const word = pending ? t(`spotlight.status.pending.${pending}`) : t(`spotlight.status.${status}`);
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1.5 text-meta ${pending ? "text-accent-ink" : "text-ink-2"}`}>
-      <span aria-hidden className="shrink-0 opacity-80">
-        <Glyph />
-      </span>
-      <span className="truncate">{word}</span>
+    <span className="inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-fine text-ink-3">
+      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${MARK_CLASS[pending ? "pending" : status]}`} />
+      {word}
     </span>
   );
 }
 
-/** The switch of a table row. */
-export function RowSwitch({
-  checked,
-  disabled,
-  label,
-  title,
-  onChange,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  label: string;
-  title?: string | undefined;
-  onChange: (next: boolean) => void;
-}) {
-  return <SwitchButton label={label} title={title ?? label} checked={checked} disabled={disabled} onChange={onChange} />;
+/** `/Users/me/code` as `~/code`, for display only. */
+export function tildePath(path: string): string {
+  const m = /^\/Users\/[^/]+(\/.*)?$/.exec(path) ?? /^\/home\/[^/]+(\/.*)?$/.exec(path);
+  return m ? `~${m[1] ?? ""}` : path;
 }
 
 /** Last path segment, the name used in tooltips and labels of a custom row. */

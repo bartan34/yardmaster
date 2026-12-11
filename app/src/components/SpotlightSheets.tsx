@@ -1,23 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t as tr, useT } from "../i18n";
 import {
+  onWindowDragDrop,
   spotlightAddFolder,
   spotlightApply,
   spotlightApplyOff,
+  spotlightPickFolder,
   spotlightPlan,
   spotlightPlanOff,
   spotlightPreviewFolder,
 } from "../lib/ipc";
-import type {
-  SpotlightApplyReport,
-  SpotlightChange,
-  SpotlightFolderPreview,
-  SpotlightPlan,
-  SpotlightReport,
-  SpotlightStep,
-} from "../types";
+import type { SpotlightApplyReport, SpotlightFolderPreview, SpotlightPlan, SpotlightReport, SpotlightStep } from "../types";
 import { Icon } from "./icons";
-import { fmtCount, forbiddenText, stepErrorText } from "./SpotlightParts";
+import { baseName, fmtCount, forbiddenText, stepErrorText, tildePath } from "./SpotlightParts";
 import { SpotlightSheet } from "./SpotlightSheet";
 import { Button } from "./ui";
 
@@ -29,38 +24,73 @@ type Phase =
   | { kind: "done"; plan: SpotlightPlan; report: SpotlightApplyReport }
   | { kind: "failed"; message: string };
 
-function changeWord(change: SpotlightChange): string {
-  return change === "exclude" ? tr("spotlight.apply.exclude") : tr("spotlight.apply.include");
+type StepState = "idle" | "now" | "ok";
+
+/** One box of the stepper: a number (or a spinner, or a tick), a name, one line. */
+function Step({ n, state, title, detail }: { n: number; state: StepState; title: string; detail: string }) {
+  return (
+    <div className={`rounded-row px-2.5 pt-2 pb-[9px] ${state === "now" ? "bg-accent/8" : "bg-wash"}`}>
+      <b className="flex items-center gap-[5px] text-ui font-semibold text-ink">
+        {state === "ok" ? (
+          <span className="inline-flex text-live">
+            <Icon.Check />
+          </span>
+        ) : state === "now" ? (
+          <span className="spin inline-flex text-accent-ink">
+            <Icon.Refresh />
+          </span>
+        ) : (
+          <span className="w-4 text-center font-mono text-ink-3">{n}</span>
+        )}
+        {title}
+      </b>
+      <p className="mt-0.5 text-fine leading-[1.35] text-ink-3">{detail}</p>
+    </div>
+  );
 }
 
-/** One line per step: the change and the label, then what the step did or will do. */
-function StepList({ steps, report, showBefore }: { steps: SpotlightStep[]; report?: SpotlightApplyReport; showBefore: boolean }) {
+/** Keep out, index again, check: what the apply does, in three boxes. */
+function Stepper({ steps, phase }: { steps: SpotlightStep[]; phase: Phase["kind"] }) {
+  const { t } = useT();
+  const out = steps.filter((s) => s.change === "exclude").length;
+  const back = steps.length - out;
+  const state = (has: boolean): StepState => (phase === "done" ? "ok" : phase === "working" && has ? "now" : "idle");
+  const count = (n: number) => (n > 0 ? t("spotlight.apply.step.count", { count: n }) : t("spotlight.apply.step.none"));
+  return (
+    <div className="mt-1 mb-3 grid grid-cols-3 gap-1.5">
+      <Step n={1} state={state(out > 0)} title={t("spotlight.apply.step.out")} detail={count(out)} />
+      <Step n={2} state={state(back > 0)} title={t("spotlight.apply.step.back")} detail={count(back)} />
+      <Step n={3} state={phase === "done" ? "ok" : "idle"} title={t("spotlight.apply.step.check")} detail={t("spotlight.apply.step.checkDetail")} />
+    </div>
+  );
+}
+
+/** One change: name and path, the count before → after, a tick when done. */
+function ChangeRows({ steps, report }: { steps: SpotlightStep[]; report?: SpotlightApplyReport | undefined }) {
   const { t } = useT();
   return (
-    <ul className="flex flex-col gap-px">
+    <ul>
       {steps.map((step) => {
         const result = report?.results.find((r) => r.path === step.path);
+        const out = step.change === "exclude";
+        const after = result?.indexed_after ?? null;
+        let figure: string;
+        if (out) figure = `${step.indexed_before === null ? "—" : fmtCount(step.indexed_before)} → ${after === null ? "0" : fmtCount(after)}`;
+        else figure = after === null ? "0 → …" : `0 → ${fmtCount(after)}`;
         return (
-          <li key={step.path} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-row px-1.5 py-1" title={step.path}>
-            <div className="flex min-w-0 items-center gap-2">
-              <span aria-hidden className={`shrink-0 ${result ? (result.ok ? "text-live" : "text-danger") : "text-ink-3"}`}>
-                {result ? result.ok ? <Icon.Check /> : <Icon.Close /> : step.change === "exclude" ? <Icon.Eye off /> : <Icon.Refresh />}
+          <li key={step.path} className="grid grid-cols-[minmax(0,1fr)_120px_16px] items-center gap-2.5 border-b border-line py-[5px] text-meta">
+            <span className="min-w-0">
+              <span className="block truncate text-ink">
+                {step.label}
+                {!out && <span className="text-ink-3"> · {t("spotlight.apply.indexAgain")}</span>}
               </span>
-              <div className="min-w-0">
-                <div className="truncate text-ui text-ink">{step.label}</div>
-                <div className={`truncate text-fine ${result && !result.ok ? "text-danger" : "text-ink-3"}`}>
-                  {result?.error ? stepErrorText(result.error) : changeWord(step.change)}
-                </div>
-              </div>
-            </div>
-            <span className="tnum text-right font-mono text-fine text-ink-2">
-              {result
-                ? result.ok && result.indexed_after !== null
-                  ? t("spotlight.apply.after", { count: fmtCount(result.indexed_after) })
-                  : null
-                : showBefore && step.indexed_before !== null
-                  ? t("spotlight.apply.before", { count: fmtCount(step.indexed_before) })
-                  : null}
+              <span className={`block truncate text-fine ${result?.error ? "text-danger" : "text-ink-3"}`} title={step.path}>
+                {result?.error ? stepErrorText(result.error) : tildePath(step.path)}
+              </span>
+            </span>
+            <span className="tnum text-right font-mono text-fine text-ink-2">{figure}</span>
+            <span className={`inline-flex ${result?.ok ? "text-live" : "text-danger"}`}>
+              {result ? result.ok ? <Icon.Check /> : <Icon.Close /> : null}
             </span>
           </li>
         );
@@ -75,29 +105,29 @@ function StepList({ steps, report, showBefore }: { steps: SpotlightStep[]; repor
  */
 function PlanSheet({
   title,
-  body,
+  subtitle,
   emptyText,
   confirmLabel,
+  confirmTone,
   workingLabel,
   loadPlan,
   run,
-  showBefore,
   runEmpty = false,
-  doneNote,
+  doneLine,
   onClose,
   onDone,
 }: {
-  title: string;
-  body: string;
+  title: (plan: SpotlightPlan | null) => string;
+  subtitle: string;
   emptyText: string;
-  confirmLabel: string;
+  confirmLabel: (plan: SpotlightPlan) => string;
+  confirmTone: "accent" | "tint";
   workingLabel: string;
   loadPlan: () => Promise<SpotlightPlan>;
   run: (plan: SpotlightPlan) => Promise<SpotlightApplyReport>;
-  showBefore: boolean;
   /** Offer the confirm button even when the plan has no steps (turning off still turns off). */
   runEmpty?: boolean;
-  doneNote: (report: SpotlightApplyReport) => string | null;
+  doneLine: (report: SpotlightApplyReport) => string;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -128,79 +158,107 @@ function PlanSheet({
   };
 
   const working = phase.kind === "working";
-  let content: React.ReactNode;
-  let actions: React.ReactNode;
+  const plan = phase.kind === "ready" || phase.kind === "working" || phase.kind === "done" ? phase.plan : null;
+  const report = phase.kind === "done" ? phase.report : undefined;
+  const cancel = (
+    <Button onClick={onClose} disabled={working}>
+      {t("common.cancel")}
+    </Button>
+  );
+  const go = (p: SpotlightPlan) => (
+    <Button variant={confirmTone} onClick={() => confirm(p)} disabled={working} autoFocus>
+      {working ? workingLabel : confirmLabel(p)}
+    </Button>
+  );
+
+  let body: ReactNode = null;
+  let footer: ReactNode = null;
   if (phase.kind === "loading") {
-    content = <p className="text-ink-3">{t("spotlight.apply.checking")}</p>;
-    actions = <Button onClick={onClose}>{t("common.cancel")}</Button>;
-  } else if (phase.kind === "failed") {
-    content = <p className="text-danger [text-wrap:pretty]">{t("spotlight.error.action", { message: phase.message })}</p>;
-    actions = <Button onClick={onClose}>{t("common.close")}</Button>;
-  } else if (phase.kind === "done") {
-    const note = doneNote(phase.report);
-    content = (
+    body = <p className="py-2 text-meta text-ink-3">{t("spotlight.apply.checking")}</p>;
+    footer = (
       <>
-        <StepList steps={phase.plan.steps} report={phase.report} showBefore={false} />
-        {phase.report.forgotten.length > 0 && (
-          <p className="text-fine text-ink-3">{t("spotlight.apply.forgotten", { count: phase.report.forgotten.length })}</p>
-        )}
-        {note && <p className="text-fine text-ink-3 [text-wrap:pretty]">{note}</p>}
+        <span className="grow" />
+        {cancel}
       </>
     );
-    actions = (
-      <Button variant="accent" onClick={close} autoFocus>
-        {t("common.done")}
-      </Button>
-    );
-  } else {
-    const { plan } = phase;
-    content =
-      plan.steps.length === 0 ? (
-        <p className="text-ink-3">{emptyText}</p>
-      ) : (
-        <>
-          <p className="[text-wrap:pretty]">{body}</p>
-          <StepList steps={plan.steps} showBefore={showBefore} />
-        </>
-      );
-    actions = working ? (
-      <span className="text-ink-2">{workingLabel}</span>
-    ) : (
+  } else if (phase.kind === "failed") {
+    body = <p className="py-2 text-meta text-danger [text-wrap:pretty]">{t("spotlight.error.action", { message: phase.message })}</p>;
+    footer = (
       <>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        {(plan.steps.length > 0 || runEmpty) && (
-          <Button variant="accent" onClick={() => confirm(plan)} autoFocus>
-            {confirmLabel}
-          </Button>
+        <span className="grow" />
+        <Button onClick={onClose}>{t("common.close")}</Button>
+      </>
+    );
+  } else if (plan && report) {
+    body = (
+      <>
+        {plan.steps.length > 0 && <Stepper steps={plan.steps} phase="done" />}
+        <ChangeRows steps={plan.steps} report={report} />
+        {report.forgotten.length > 0 && (
+          <p className="pt-2.5 text-fine text-ink-3">{t("spotlight.apply.forgotten", { count: report.forgotten.length })}</p>
         )}
+        <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.apply.catchUp")}</p>
+      </>
+    );
+    footer = (
+      <>
+        <span className="inline-flex text-live">
+          <Icon.Check />
+        </span>
+        <span className="grow text-meta text-ink">{doneLine(report)}</span>
+        <Button variant="accent" onClick={close} autoFocus>
+          {t("common.done")}
+        </Button>
+      </>
+    );
+  } else if (plan && plan.steps.length === 0) {
+    body = <p className="py-2 text-meta text-ink-3 [text-wrap:pretty]">{emptyText}</p>;
+    footer = (
+      <>
+        <span className="grow" />
+        {cancel}
+        {runEmpty && go(plan)}
+      </>
+    );
+  } else if (plan) {
+    body = (
+      <>
+        <Stepper steps={plan.steps} phase={phase.kind} />
+        <ChangeRows steps={plan.steps} />
+        <div className="pb-1" />
+      </>
+    );
+    footer = (
+      <>
+        <span className="grow text-fine text-ink-3">{t("spotlight.apply.noPassword")}</span>
+        {cancel}
+        {go(plan)}
       </>
     );
   }
   return (
-    <SpotlightSheet title={title} onClose={onClose} locked={working} actions={actions}>
-      {content}
+    <SpotlightSheet title={title(plan)} subtitle={report ? undefined : subtitle} onClose={close} locked={working} footer={footer}>
+      {body}
     </SpotlightSheet>
   );
 }
+
+const okCount = (report: SpotlightApplyReport) => report.results.filter((r) => r.ok).length;
 
 /** Review pending changes, then apply exactly those paths. */
 export function ApplySheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { t } = useT();
   return (
     <PlanSheet
-      title={t("spotlight.apply.title")}
-      body={t("spotlight.apply.body")}
+      title={(plan) => (plan ? t("spotlight.apply.title", { count: plan.steps.length }) : t("spotlight.apply.titlePlain"))}
+      subtitle={t("spotlight.apply.sub")}
       emptyText={t("spotlight.apply.empty")}
-      confirmLabel={t("spotlight.apply.confirm")}
+      confirmLabel={(plan) => t("spotlight.apply.title", { count: plan.steps.length })}
+      confirmTone="accent"
       workingLabel={t("spotlight.apply.working")}
       loadPlan={spotlightPlan}
-      run={(plan) =>
-        spotlightApply(
-          plan.steps.map((s) => s.path),
-        )
-      }
-      showBefore
-      doneNote={(report) => (report.results.some((r) => r.ok) ? t("spotlight.apply.note") : null)}
+      run={(plan) => spotlightApply(plan.steps.map((s) => s.path))}
+      doneLine={(report) => t("spotlight.apply.done", { ok: okCount(report), total: report.results.length })}
       onClose={onClose}
       onDone={onDone}
     />
@@ -212,75 +270,65 @@ export function TurnOffSheet({ onClose, onDone }: { onClose: () => void; onDone:
   const { t } = useT();
   return (
     <PlanSheet
-      title={t("spotlight.off.title")}
-      body={t("spotlight.off.body")}
+      title={(plan) => (plan && plan.steps.length > 0 ? t("spotlight.off.title", { count: plan.steps.length }) : t("spotlight.off.titlePlain"))}
+      subtitle={t("spotlight.off.sub")}
       emptyText={t("spotlight.off.empty")}
-      confirmLabel={t("spotlight.off.confirm")}
+      confirmLabel={() => t("spotlight.off.confirm")}
+      confirmTone="tint"
       workingLabel={t("spotlight.off.working")}
       loadPlan={spotlightPlanOff}
       run={() => spotlightApplyOff()}
-      showBefore={false}
       runEmpty
-      doneNote={() => t("spotlight.off.done")}
+      doneLine={() => t("spotlight.off.done")}
       onClose={onClose}
       onDone={onDone}
     />
   );
 }
 
-/** Turn on: one sentence, then the page starts listing; nothing is applied. */
-export function TurnOnSheet({ onClose, onConfirm }: { onClose: () => void; onConfirm: () => Promise<void> }) {
-  const { t } = useT();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const go = () => {
-    setBusy(true);
-    onConfirm()
-      .then(onClose)
-      .catch((e: unknown) => {
-        setError(String(e));
-        setBusy(false);
-      });
+/** Whether the preview can be added, and the line that says so. */
+function previewVerdict(p: SpotlightFolderPreview): { ok: boolean; text: string } {
+  if (p.refused) return { ok: false, text: forbiddenText(p.refused) };
+  if (p.covered_by) return { ok: false, text: tr("spotlight.add.covered", { path: p.covered_by }) };
+  if (p.listed) return { ok: false, text: tr("spotlight.add.listed") };
+  return {
+    ok: true,
+    text: p.indexed === null ? tr("spotlight.add.uncounted") : tr("spotlight.add.indexed", { count: p.indexed, items: fmtCount(p.indexed) }),
   };
-  return (
-    <SpotlightSheet
-      title={t("spotlight.on.title")}
-      onClose={onClose}
-      locked={busy}
-      actions={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
-          <Button variant="accent" onClick={go} disabled={busy} autoFocus>
-            {t("spotlight.on.confirm")}
-          </Button>
-        </>
-      }
-    >
-      <p className="[text-wrap:pretty]">{t("spotlight.on.body")}</p>
-      {error && <p className="text-danger">{t("spotlight.error.action", { message: error })}</p>}
-    </SpotlightSheet>
-  );
 }
 
-/** What the live preview says about the typed path, in words, and whether it can be added. */
-function previewLine(p: SpotlightFolderPreview): { text: string; ok: boolean } {
-  if (p.refused) return { text: forbiddenText(p.refused), ok: false };
-  if (p.covered_by) return { text: tr("spotlight.add.covered", { path: p.covered_by }), ok: false };
-  if (p.listed) return { text: tr("spotlight.add.listed"), ok: false };
-  return { text: p.indexed === null ? tr("spotlight.add.uncounted") : tr("spotlight.add.indexed", { count: p.indexed, items: fmtCount(p.indexed) }), ok: true };
-}
-
-/** Add a folder by path: the preview runs 300 ms after the last keystroke. */
+/**
+ * Add a folder: drop it on the window, choose it in Finder, or type it. The preview runs
+ * 300 ms after the last change; a refusal says why, and nothing is added until the button.
+ */
 export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (report: SpotlightReport) => void }) {
   const { t } = useT();
   const [input, setInput] = useState("");
   const [preview, setPreview] = useState<SpotlightFolderPreview | null>(null);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
+
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    void onWindowDragDrop((e) => {
+      setOver(e.kind === "over");
+      const first = e.paths[0];
+      if (e.kind === "drop" && first) setInput(first);
+    })
+      .then((un) => {
+        if (gone) un();
+        else off = un;
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
 
   useEffect(() => {
     const text = input.trim();
@@ -307,8 +355,17 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
     return () => window.clearTimeout(timer);
   }, [input]);
 
-  const line = preview ? previewLine(preview) : null;
-  const canAdd = !busy && !checking && line?.ok === true;
+  const choose = () => {
+    spotlightPickFolder(t("spotlight.add.pickTitle"))
+      .then((path) => {
+        if (path) setInput(path);
+      })
+      .catch((e: unknown) => setError(String(e)));
+  };
+
+  const verdict = preview ? previewVerdict(preview) : null;
+  const canAdd = !busy && !checking && verdict?.ok === true;
+  const name = preview ? baseName(preview.path) : "";
   const add = () => {
     if (!canAdd) return;
     setBusy(true);
@@ -331,42 +388,93 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
   return (
     <SpotlightSheet
       title={t("spotlight.add.title")}
+      subtitle={t("spotlight.add.sub")}
       onClose={onClose}
       locked={busy}
-      actions={
+      footer={
         <>
+          <span className="grow" />
           <Button onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button variant="accent" icon={<Icon.Folder />} onClick={add} disabled={!canAdd}>
-            {t("spotlight.add.confirm")}
+          <Button variant="accent" onClick={add} disabled={!canAdd}>
+            {canAdd && name ? t("spotlight.add.confirm", { name }) : t("spotlight.add.confirmPlain")}
           </Button>
         </>
       }
     >
-      <p className="[text-wrap:pretty]">{t("spotlight.add.body")}</p>
-      <label className="flex flex-col gap-1">
-        <span className="text-fine text-ink-3">{t("spotlight.add.label")}</span>
-        <input
-          autoFocus
-          value={input}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder={t("spotlight.add.placeholder")}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-          className="h-7 rounded-control bg-field px-2 font-mono text-body text-ink outline-none placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
-        />
-      </label>
-      <p className={`min-h-4 text-fine ${line && !line.ok ? "text-danger" : "text-ink-3"}`} aria-live="polite">
-        {error ?? (checking ? t("spotlight.add.checking") : (line?.text ?? ""))}
-      </p>
+      <div
+        className={`flex items-center gap-3.5 rounded-row p-[18px] transition-colors duration-150 ease-out-quick ${
+          over ? "bg-accent/18" : "bg-accent/7"
+        }`}
+      >
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-row bg-tile text-ink-2">
+          <Icon.Folder />
+        </span>
+        <span className="min-w-0 grow">
+          <span className="block text-title font-semibold text-ink">{t("spotlight.add.drop")}</span>
+        </span>
+        <Button variant="tint" onClick={choose} disabled={busy}>
+          {t("spotlight.add.choose")}
+        </Button>
+      </div>
+
+      <input
+        value={input}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-label={t("spotlight.add.label")}
+        placeholder={t("spotlight.add.placeholder")}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            add();
+          }
+        }}
+        className="mt-2.5 h-7 w-full rounded-control bg-field px-2 font-mono text-meta text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+      />
+
+      <div aria-live="polite">
+        {error ? (
+          <Refusal title={null} text={error} />
+        ) : checking ? (
+          <p className="px-0.5 pt-2.5 text-meta text-ink-3">{t("spotlight.add.checking")}</p>
+        ) : verdict && preview ? (
+          verdict.ok ? (
+            <div className="rise mt-2.5 flex items-center gap-2.5 rounded-row bg-wash px-3 py-2.5 text-meta">
+              <span className="inline-flex text-live">
+                <Icon.Check />
+              </span>
+              <span className="min-w-0 grow">
+                <span className="block truncate font-medium text-ink">{name}</span>
+                <span className="block truncate text-fine text-ink-3">{preview.path}</span>
+              </span>
+              <span className="tnum shrink-0 font-mono text-fine text-ink-2">{verdict.text}</span>
+            </div>
+          ) : (
+            <Refusal title={t("spotlight.add.refused", { path: preview.path })} text={verdict.text} />
+          )
+        ) : null}
+      </div>
+
+      <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.add.never")}</p>
     </SpotlightSheet>
+  );
+}
+
+/** A refused folder: a stop sign, the folder in bold, and why. */
+function Refusal({ title, text }: { title: string | null; text: string }) {
+  return (
+    <div className="rise mt-2.5 flex items-start gap-2.5 rounded-row bg-danger/8 px-3 py-2.5 text-meta leading-[1.45] text-ink">
+      <span className="mt-px inline-flex text-danger">
+        <Icon.Stop />
+      </span>
+      <span className="min-w-0 grow [text-wrap:pretty]">
+        {title && <b className="font-medium">{title} </b>}
+        {text}
+      </span>
+    </div>
   );
 }
