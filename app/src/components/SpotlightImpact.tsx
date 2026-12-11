@@ -1,8 +1,8 @@
 import { useT } from "../i18n";
 import { spotlightSetRange } from "../lib/ipc";
 import type { ImpactRange, SpotlightImpact as Impact, SpotlightPotential } from "../types";
-import { SpotlightChart } from "./SpotlightChart";
 import { fmtCount, fmtMb, fmtShare } from "./SpotlightParts";
+import { SpotlightSavedSpark, SpotlightSpark } from "./SpotlightSpark";
 import { Segmented, StatCard } from "./ui";
 
 const DASH = "—";
@@ -14,26 +14,6 @@ function SecHead({ title, trailing }: { title: string; trailing?: React.ReactNod
     <div className="flex items-center justify-between gap-2 pt-1 pb-1.5 pl-0.5">
       <h3 className="text-meta font-semibold text-ink">{title}</h3>
       {trailing}
-    </div>
-  );
-}
-
-/** Before and now as two thin bars on one scale. */
-function Twin({ before, now, beforeText, nowText }: { before: number; now: number; beforeText: string; nowText: string }) {
-  const { t } = useT();
-  const max = Math.max(before, now, Number.EPSILON);
-  return (
-    <div className="mt-1 grid grid-cols-[36px_1fr_44px] items-center gap-x-1.5 gap-y-1 text-fine text-ink-3">
-      <span>{t("spotlight.impact.before")}</span>
-      <span className="h-1 overflow-hidden rounded-[2px] bg-track">
-        <i className="block h-full rounded-[2px] bg-ink-3/45" style={{ width: `${(before / max) * 100}%` }} />
-      </span>
-      <span className="tnum text-right font-mono text-ink-2">{beforeText}</span>
-      <span>{t("spotlight.impact.now")}</span>
-      <span className="h-1 overflow-hidden rounded-[2px] bg-track">
-        <i className="block h-full rounded-[2px] bg-series-1" style={{ width: `${(now / max) * 100}%` }} />
-      </span>
-      <span className="tnum text-right font-mono text-ink-2">{nowText}</span>
     </div>
   );
 }
@@ -54,11 +34,6 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
   return (
     <section aria-label={t("spotlight.now.title")}>
       <SecHead title={t("spotlight.now.title")} />
-      {impact && impact.series.length > 0 && (
-        <div className="mb-2">
-          <SpotlightChart impact={impact} cores={cores} hourly />
-        </div>
-      )}
       <div className="grid grid-cols-4 gap-2">
         <StatCard
           label={t("spotlight.now.cpu")}
@@ -128,23 +103,19 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           />
         }
       />
-      {impact && (
-        <div className="mb-2">
-          <SpotlightChart impact={impact} cores={cores} />
-        </div>
-      )}
       <div className="grid grid-cols-4 gap-2">
         <StatCard
           label={t("spotlight.impact.cpu")}
           value={after ? fmtShare(after.cpu_avg, cores) : DASH}
           detail={before ? (compare ? t("spotlight.impact.was", { value: fmtShare(before.cpu_avg, cores) }) : gathering) : collecting}
         >
-          {compare && before && after && (
-            <Twin
-              before={before.cpu_avg / cores}
-              now={after.cpu_avg / cores}
-              beforeText={fmtShare(before.cpu_avg, cores)}
-              nowText={fmtShare(after.cpu_avg, cores)}
+          {impact && after && (
+            <SpotlightSpark
+              impact={impact}
+              metric="cpu"
+              fmt={(v) => fmtShare(v, cores)}
+              beforeValue={before ? before.cpu_avg : null}
+              nowValue={after.cpu_avg}
             />
           )}
         </StatCard>
@@ -153,12 +124,13 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           value={after ? fmtMb(after.rss_avg_mb) : DASH}
           detail={before ? (compare ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) }) : gathering) : collecting}
         >
-          {compare && before && after && (
-            <Twin
-              before={before.rss_avg_mb}
-              now={after.rss_avg_mb}
-              beforeText={fmtMb(before.rss_avg_mb)}
-              nowText={fmtMb(after.rss_avg_mb)}
+          {impact && after && (
+            <SpotlightSpark
+              impact={impact}
+              metric="memory"
+              fmt={(v) => fmtMb(v)}
+              beforeValue={before ? before.rss_avg_mb : null}
+              nowValue={after.rss_avg_mb}
             />
           )}
         </StatCard>
@@ -171,7 +143,9 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           label={t("spotlight.impact.saved")}
           value={!compare || impact?.cpu_saved_secs == null ? DASH : t("spotlight.impact.savedValue", { hours: (impact.cpu_saved_secs / 3600).toFixed(1) })}
           detail={!compare || impact?.cpu_saved_secs == null ? (impact && !compare ? gathering : collecting) : t("spotlight.impact.savedDetail")}
-        />
+        >
+          {impact && compare && <SpotlightSavedSpark impact={impact} />}
+        </StatCard>
       </div>
     </section>
   );
