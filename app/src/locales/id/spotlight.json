@@ -172,5 +172,7 @@
   "impact.sourceLabel": "",
   "impact.sourcePowerlog": "",
   "impact.sourceSamples": "",
-  "impact.sparkSettlingTitle": ""
+  "impact.sparkSettlingTitle": "",
+  "impact.early": "",
+  "turningOff_other": ""
 }

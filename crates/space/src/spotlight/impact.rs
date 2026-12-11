@@ -129,13 +129,15 @@ pub struct Impact {
     /// Since it was turned on (within the range).
     pub after: Option<Window>,
     /// File changes in excluded folders Spotlight did not have to read (within the
-    /// range).
+    /// range); `None` while nothing is kept out. Settling hours count: the changes were
+    /// skipped all the same.
     pub skipped_changes: Option<u64>,
     /// The latest reading.
     pub now: Option<Sample>,
     /// CPU seconds Spotlight did not spend since it was turned on (within the range):
     /// the drop in CPU seconds an hour, before to after, times the hours after. An
-    /// estimate; `None` without both windows, never below zero.
+    /// estimate, early while not [`Impact::comparable`]; `None` without both windows,
+    /// never below zero.
     #[serde(default)]
     pub cpu_saved_secs: Option<f64>,
     /// The first hour Yardmaster kept a folder out of Spotlight, since the feature was
@@ -745,13 +747,12 @@ pub fn summarize(
         .is_some_and(|(b, a)| b.mem_hours > 0.0 && a.mem_hours >= MIN_MEMORY_HOURS);
     let cpu_saved_secs = before
         .zip(after)
-        .filter(|_| comparable)
         .map(|(b, a)| ((b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours).max(0.0));
     Impact {
         range,
         enabled_at_ms,
         before,
-        skipped_changes: after.is_some().then_some(skipped),
+        skipped_changes: kept_since_ms.is_some().then_some(skipped),
         after,
         now,
         cpu_saved_secs,
@@ -1227,7 +1228,20 @@ mod tests {
             ]
         };
         let short = summarize(&mk(5.0), ImpactRange::Total, now, 0, None, 4, None);
-        assert!(!short.comparable && short.cpu_saved_secs.is_none());
+        // Too short to compare, but an early estimate is there.
+        assert!(!short.comparable && short.cpu_saved_secs.is_some());
+        let settling = summarize(
+            &mk(1.0)[..3],
+            ImpactRange::Total,
+            on + HOUR_MS,
+            0,
+            None,
+            4,
+            None,
+        );
+        // Kept out but nothing after yet: skipped changes start at zero, nothing saved.
+        assert!(settling.after.is_none() && settling.cpu_saved_secs.is_none());
+        assert_eq!(settling.skipped_changes, Some(0));
         assert!((short.min_hours - MIN_COMPARE_HOURS).abs() < 1e-9);
         let long = summarize(&mk(6.0), ImpactRange::Total, now, 0, None, 4, None);
         assert!(long.comparable && long.cpu_saved_secs.is_some());

@@ -3,7 +3,6 @@ import { t as tr, useT } from "../i18n";
 import {
   onWindowDragDrop,
   spotlightAddFolder,
-  spotlightApplyOff,
   spotlightPickFolder,
   spotlightPlan,
   spotlightPlanOff,
@@ -284,8 +283,11 @@ export function ApplySheet({ onClose, onApply }: { onClose: () => void; onApply:
   );
 }
 
-/** Turn off: lists only the entries Yardmaster added, then removes them. */
-export function TurnOffSheet({ onClose, onDone, onQuick }: { onClose: () => void; onDone: () => void; onQuick: () => void }) {
+/**
+ * Turn off: lists only the entries Yardmaster added, then hands their count to the page,
+ * which turns off in the background (the sheet closes at once).
+ */
+export function TurnOffSheet({ onClose, onTurnOff }: { onClose: () => void; onTurnOff: (count: number) => void }) {
   const { t } = useT();
   return (
     <PlanSheet
@@ -296,12 +298,13 @@ export function TurnOffSheet({ onClose, onDone, onQuick }: { onClose: () => void
       confirmTone="tint"
       workingLabel={t("spotlight.off.working")}
       loadPlan={spotlightPlanOff}
-      run={() => spotlightApplyOff()}
+      run={() => Promise.reject(new Error("turned off in the background"))}
       runEmpty
-      onConfirmEmpty={onQuick}
+      onConfirmEmpty={() => onTurnOff(0)}
+      onConfirmPlan={(plan) => onTurnOff(plan.steps.length)}
       doneLine={() => t("spotlight.off.done")}
       onClose={onClose}
-      onDone={onDone}
+      onDone={() => undefined}
     />
   );
 }

@@ -4153,7 +4153,28 @@ function spotChangeHours(hasAfter: boolean): SpotlightChangeHour[] {
   return out;
 }
 
+/** `?settling` in the URL: the state right after an apply (Spotlight settling, no hours after yet). */
+const spotSettling = typeof location !== "undefined" && new URLSearchParams(location.search).has("settling");
+
 function spotImpact(): SpotlightImpact {
+  if (spotSettling && spot.enabled && spot.items.some((i) => i.applied)) {
+    const fresh = spotImpactFull();
+    return {
+      ...fresh,
+      kept_since_ms: Date.now() - 600_000,
+      comparable: false,
+      after: null,
+      series: spotSeries(48, null),
+      skipped_changes: 1_240,
+      cpu_saved_secs: null,
+      memory_comparable: false,
+      settle_until_ms: Date.now() + 110 * 60_000,
+    };
+  }
+  return spotImpactFull();
+}
+
+function spotImpactFull(): SpotlightImpact {
   const scale = spot.range === "today" ? 0.85 : spot.range === "week" ? 0.9 : spot.range === "month" ? 0.96 : 1;
   const hasAfter = spot.enabled && spot.items.some((i) => i.applied);
   const keptSince = hasAfter ? Date.now() - 14 * 86_400_000 : null;
