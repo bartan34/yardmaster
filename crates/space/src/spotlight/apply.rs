@@ -216,6 +216,15 @@ pub fn apply(plan: &Plan, cx: &Context<'_>) -> Result<ApplyReport, ListError> {
     let mut results = Vec::with_capacity(plan.steps.len());
     for step in &plan.steps {
         let result = match step.change {
+            // Already gone from the list (removed in System Settings) and forgotten
+            // above: there is nothing left to put back.
+            Change::Include if forgotten.contains(&step.path) => StepResult {
+                path: step.path.clone(),
+                change: step.change,
+                ok: true,
+                indexed_after: None,
+                error: None,
+            },
             Change::Exclude => exclude(step, cx, &mut applied, &mut entries, &file),
             Change::Include => include(step, cx, &mut applied, &mut entries, &file),
         };
@@ -271,7 +280,22 @@ fn exclude(
     }
     let outcome = match exclusions::set(cx.runner, &step.path, true) {
         Ok(o) => o,
-        Err(e) => return fail(step, StepError::List(e)),
+        Err(e) => {
+            // The add may have happened although its check failed (the list could not
+            // be read back, or other entries moved): when the list now holds the
+            // folder, record it, so turning off can still take it out again.
+            if let Ok(now) = exclusions::list(cx.runner) {
+                let p = step.path.to_string_lossy();
+                if let Some(stored) = now.iter().find(|x| norm(x) == norm(&p)).cloned() {
+                    applied.add(&step.path, stored, now_ms());
+                    *entries = now;
+                    if let Err(r) = record::save(file, applied) {
+                        return fail(step, StepError::Record(r.to_string()));
+                    }
+                }
+            }
+            return fail(step, StepError::List(e));
+        }
     };
     *entries = outcome.after;
     applied.add(
@@ -560,5 +584,67 @@ mod tests {
             .unwrap()
             .entries
             .is_empty());
+    }
+    #[test]
+    fn undo_of_an_entry_removed_elsewhere_is_done() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().join("data");
+        let mut a = Applied::default();
+        a.add(Path::new("/Users/a/gone"), "/Users/a/gone/".into(), 1);
+        record::save(&record::file(&data), &a).unwrap();
+        let (fake, _) = spotlight(vec![]);
+        let s = settings(false, &[]);
+        let cx = Context {
+            runner: &fake,
+            home: t.path(),
+            data_dir: &data,
+            settings: &s,
+        };
+        let r = apply(&plan_undo_recorded(&a, None), &cx).unwrap();
+        assert!(r.all_ok(), "{r:?}");
+        assert_eq!(r.forgotten, vec![PathBuf::from("/Users/a/gone")]);
+    }
+
+    #[test]
+    fn an_add_whose_check_failed_is_still_recorded() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("home");
+        let target = home.join("p/target");
+        std::fs::create_dir_all(&target).unwrap();
+        let data = t.path().join("data");
+        let state = Arc::new(StdMutex::new(Vec::<String>::new()));
+        let s2 = state.clone();
+        // The add lands, but the list cannot be read right after it.
+        let fake = Fake::new(move |c| {
+            let mut l = s2.lock().unwrap();
+            match c.args[3].as_str() {
+                "list" => ok(std::iter::once("OK list".to_string())
+                    .chain(l.iter().map(|e| format!("PATH\t{e}")))
+                    .collect::<Vec<_>>()
+                    .join("\n")),
+                "add" => {
+                    l.push(format!("{}/", c.args[4]));
+                    ok("ERR list after rc=0")
+                }
+                _ => ok("ERR command"),
+            }
+        });
+        let s = settings(true, &[&target]);
+        let p = plan(&report(vec![row(
+            &target,
+            Status::Indexed,
+            Some(Change::Exclude),
+        )]));
+        let cx = Context {
+            runner: &fake,
+            home: &home,
+            data_dir: &data,
+            settings: &s,
+        };
+        let r = apply(&p, &cx).unwrap();
+        assert!(!r.all_ok());
+        assert_eq!(state.lock().unwrap().len(), 1);
+        // On the list, so it is ours: turning off will take it out.
+        assert!(record::load(&record::file(&data)).unwrap().has(&target));
     }
 }

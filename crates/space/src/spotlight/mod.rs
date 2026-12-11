@@ -218,11 +218,17 @@ pub fn forbidden_name(path: &Path, home: &Path) -> Option<Forbidden> {
     let Ok(rel) = path.strip_prefix(home) else {
         return Some(Forbidden::OutsideHome);
     };
-    if TOP_FOLDERS.iter().any(|t| rel == Path::new(t)) {
+    // macOS volumes are usually case-insensitive (`~/desktop` is Desktop), and
+    // canonicalizing keeps the case it was given: compare without case.
+    let rel = PathBuf::from(rel.to_string_lossy().to_lowercase());
+    if TOP_FOLDERS
+        .iter()
+        .any(|t| rel == Path::new(&t.to_lowercase()))
+    {
         return Some(Forbidden::TopFolder);
     }
-    let archives = Path::new(XCODE_ARCHIVES);
-    if rel.starts_with(archives) || archives.starts_with(rel) {
+    let archives = PathBuf::from(XCODE_ARCHIVES.to_lowercase());
+    if rel.starts_with(&archives) || archives.starts_with(&rel) {
         return Some(Forbidden::XcodeArchives);
     }
     None
@@ -323,6 +329,17 @@ mod tests {
         assert_eq!(ok("/Users/a/Desktop"), Some(Forbidden::TopFolder));
         assert_eq!(ok("/Users/a/Documents/"), Some(Forbidden::TopFolder));
         assert_eq!(ok("/Users/a/Library"), Some(Forbidden::TopFolder));
+        // Case-insensitive volumes: another spelling is the same folder.
+        assert_eq!(ok("/Users/a/desktop"), Some(Forbidden::TopFolder));
+        assert_eq!(
+            ok("/Users/a/library/application support/"),
+            Some(Forbidden::TopFolder)
+        );
+        assert_eq!(
+            ok("/Users/a/library/developer/xcode/archives/x"),
+            Some(Forbidden::XcodeArchives)
+        );
+        assert_eq!(ok("/Users/a/desktop/proj/target"), None);
         assert_eq!(
             ok("/Users/a/Library/Developer/Xcode"),
             Some(Forbidden::XcodeArchives)

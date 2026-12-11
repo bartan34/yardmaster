@@ -160,10 +160,14 @@ fn page(json: bool) -> anyhow::Result<()> {
 fn on(json: bool) -> anyhow::Result<()> {
     let place = place()?;
     let mut config = Config::load()?;
+    let was = config.app.spotlight.enabled;
     config.app.spotlight.enabled = true;
     config.save()?;
-    impact::mark(&impact::file(&place.data_dir), true, super::usage::now_ms())
-        .context("could not record the start in the impact log")?;
+    // Only a real switch starts the impact box's "after" side (as in the app).
+    if !was {
+        impact::mark(&impact::file(&place.data_dir), true, super::usage::now_ms())
+            .context("could not record the start in the impact log")?;
+    }
     if json {
         return print_json!(&serde_json::json!({ "enabled": true }));
     }
@@ -191,14 +195,17 @@ fn off(json: bool, yes: bool) -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    let was = config.app.spotlight.enabled;
     config.app.spotlight.enabled = false;
     config.save()?;
-    impact::mark(
-        &impact::file(&place.data_dir),
-        false,
-        super::usage::now_ms(),
-    )
-    .context("could not record the stop in the impact log")?;
+    if was {
+        impact::mark(
+            &impact::file(&place.data_dir),
+            false,
+            super::usage::now_ms(),
+        )
+        .context("could not record the stop in the impact log")?;
+    }
     let report = measured(&place, &config)?;
     let plan = apply::plan_undo_all(&report);
     let applied = run_apply(&place, &config, &plan)?;

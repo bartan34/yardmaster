@@ -82,8 +82,11 @@ impl Runner for SystemRunner {
         let out = child.stdout.take();
         let reader = std::thread::spawn(move || {
             let mut buf = Vec::new();
-            if let Some(o) = out {
-                let _ = o.take(MAX_OUTPUT).read_to_end(&mut buf);
+            if let Some(mut o) = out {
+                let _ = (&mut o).take(MAX_OUTPUT).read_to_end(&mut buf);
+                // Keep draining past the cap so a talkative child is not blocked on a
+                // full pipe until the deadline.
+                let _ = io::copy(&mut o, &mut io::sink());
             }
             String::from_utf8_lossy(&buf).into_owned()
         });

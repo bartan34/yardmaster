@@ -59,17 +59,20 @@ export function useSpotlight(): SpotlightState {
 
   /** Reads Rust's cached page (settled after an apply, or just measured): no waiting. */
   const reload = useCallback(() => {
-    const mine = ++seq.current;
+    // Supersedes a running measurement only when the cache has a page to show: an
+    // empty cache must not drop the measurement's result.
+    const started = seq.current;
     spotlightCached()
       .then((r) => {
-        if (seq.current !== mine || !r) return;
+        if (seq.current !== started || !r) return;
+        seq.current++;
         setReport(r);
         measuringRef.current = false;
         setMeasuring(false);
         setError(null);
       })
       .catch((e: unknown) => {
-        if (seq.current === mine) setError(String(e));
+        if (seq.current === started) setError(String(e));
       });
   }, []);
 
