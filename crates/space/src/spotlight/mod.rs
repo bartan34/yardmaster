@@ -18,6 +18,7 @@ pub mod candidates;
 pub mod choices;
 pub mod exclusions;
 pub mod impact;
+pub mod powerlog;
 pub mod probe;
 pub mod record;
 pub mod report;
@@ -29,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 pub use apply::{ApplyReport, Plan, Step, StepResult};
 pub use exclusions::ListError;
-pub use impact::{Churn, Impact, Sample, Window};
+pub use impact::{Churn, CpuSource, Impact, Sample, Window};
 pub use report::{measure, preview_folder, report, restate, settle, FolderPreview};
 pub use run::{Output, Runner, SystemRunner};
 
