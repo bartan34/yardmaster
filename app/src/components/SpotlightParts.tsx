@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { language, t } from "../i18n";
 import type {
+  SpotlightChangeHour,
   SpotlightForbidden,
   SpotlightGroup,
   SpotlightListError,
@@ -134,4 +135,64 @@ export function tildePath(path: string): string {
 export function baseName(path: string): string {
   const parts = path.split("/").filter(Boolean);
   return parts[parts.length - 1] ?? path;
+}
+
+/** A small ⓘ that explains itself on hover or focus (title for the pointer, a popover for the keyboard). */
+export function InfoTip({ text, label }: { text: string; label: string }) {
+  return (
+    <span className="group relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label={label}
+        title={text}
+        className="inline-flex size-4 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:text-ink"
+      >
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+          <circle cx="8" cy="8" r="6.3" />
+          <path d="M8 7.2v3.6" strokeLinecap="round" />
+          <circle cx="8" cy="5.1" r="0.5" fill="currentColor" />
+        </svg>
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-0 z-20 mt-1 hidden w-64 rounded-row bg-raised p-2 text-meta font-normal text-ink-2 shadow-[var(--panel-shadow)] group-focus-within:block"
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/** Thin bars of files changed per hour over the last 24 hours; hidden when there is nothing to draw. */
+export function ChangesChart({ hours, pick, label }: { hours: SpotlightChangeHour[]; pick: "all" | "kept"; label: string }) {
+  const values = hours.map((h) => h[pick]);
+  const max = Math.max(0, ...values);
+  if (hours.length === 0 || max <= 0) return null;
+  const hm = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" });
+  const W = 240;
+  const H = 34;
+  const step = W / hours.length;
+  const bar = step * 0.7;
+  return (
+    <svg role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-1 block h-[34px] w-full">
+      {hours.map((h, i) => {
+        const v = h[pick];
+        const height = v > 0 ? Math.max((v / max) * H, 1.5) : 0;
+        return (
+          <rect
+            key={h.at_ms}
+            x={i * step + (step - bar) / 2}
+            y={H - height}
+            width={bar}
+            height={height}
+            rx={0.6}
+            fill="var(--series-1)"
+            opacity={i === hours.length - 1 ? 1 : 0.55}
+          >
+            <title>{t("spotlight.impact.changesHour", { time: hm.format(h.at_ms), count: fmtCount(v) })}</title>
+          </rect>
+        );
+      })}
+    </svg>
+  );
 }

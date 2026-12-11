@@ -14,6 +14,8 @@ const isKept = (r: SpotlightRow) => r.status === "excluded_by_yardmaster" || r.s
 /** The rows with their own working switch (`Row` also draws a locked one for the user's own entries). */
 const switchable = (interactive: boolean, r: SpotlightRow) =>
   interactive && r.status !== "excluded_by_user" && (r.status !== "not_indexed" || r.chosen || r.pending !== null);
+/** Not indexed, not chosen, nothing pending: macOS already keeps it out (hidden folders and the like). */
+const skippedByMac = (r: SpotlightRow) => r.status === "not_indexed" && !r.chosen && r.pending === null;
 const sum = (rows: SpotlightRow[], pick: (r: SpotlightRow) => number | null) => rows.reduce((n, r) => n + (pick(r) ?? 0), 0);
 
 /**
@@ -178,11 +180,16 @@ function GroupBlock({
 }) {
   const { t } = useT();
   const name = group ? t(`spotlight.group.${group}`) : t("spotlight.group.others");
-  const skipped = rows.length > 0 && rows.every((r) => r.status === "not_indexed" && !r.chosen && r.pending === null);
+  const skippedRows = rows.filter(skippedByMac).length;
+  const skipped = rows.length > 0 && skippedRows === rows.length;
   let meta: string;
   if (!group) meta = t("spotlight.group.othersCount", { count: count ?? 0 });
   else if (skipped) meta = t("spotlight.group.skipped");
-  else if (enabled && rows.some(isKept)) meta = t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
+  else if (enabled && rows.some(isKept))
+    meta =
+      skippedRows > 0
+        ? t("spotlight.group.countSkipped", { kept: rows.filter(isKept).length + skippedRows, total: rows.length, skipped: skippedRows })
+        : t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
   else meta = t("spotlight.group.indexed", { count: rows.filter((r) => r.status === "indexed").length });
   const own = group && onChooseMany ? rows.filter((r) => switchable(enabled, r)) : [];
   const allChosen = own.length > 0 && own.every((r) => r.chosen);
@@ -218,10 +225,10 @@ function GroupBlock({
         <span className="flex items-center justify-end">
           {group && onChooseMany && enabled && (
             <SwitchButton
-              checked={allChosen}
+              checked={allChosen || (own.length === 0 && skipped)}
               disabled={own.length === 0}
               label={t("spotlight.group.keepOut", { group: name })}
-              title={t("spotlight.group.keepOut", { group: name })}
+              title={own.length === 0 && skipped ? t("spotlight.row.skippedByMac") : t("spotlight.group.keepOut", { group: name })}
               onChange={(on) => onChooseMany(own.map((r) => r.candidate.path), on)}
             />
           )}
@@ -248,7 +255,8 @@ function Row({
   const byUser = row.status === "excluded_by_user";
   const muted = byUser || (row.status === "not_indexed" && !row.chosen);
   const kept = isKept(row);
-  const showSwitch = interactive && (row.status !== "not_indexed" || row.chosen || row.pending !== null);
+  const skipped = skippedByMac(row);
+  const showSwitch = interactive && (row.status !== "not_indexed" || row.chosen || row.pending !== null || skipped);
   return (
     <li
       className={`${GRID} rounded-control py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick ${
@@ -294,10 +302,16 @@ function Row({
         {byUser && interactive && <SettingsLink />}
         {showSwitch && (
           <SwitchButton
-            checked={byUser || row.chosen}
-            disabled={byUser}
+            checked={byUser || row.chosen || skipped}
+            disabled={byUser || skipped}
             label={t("spotlight.row.keepOut", { name: candidate.label })}
-            title={byUser ? t("spotlight.row.byUser") : t("spotlight.row.keepOut", { name: candidate.label })}
+            title={
+              byUser
+                ? t("spotlight.row.byUser")
+                : skipped
+                  ? t("spotlight.row.skippedByMac")
+                  : t("spotlight.row.keepOut", { name: candidate.label })
+            }
             onChange={(on) => onChoose(candidate.path, on)}
           />
         )}

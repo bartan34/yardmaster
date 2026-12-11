@@ -130,6 +130,7 @@ import type {
   ImpactRange,
   SpotlightAddResult,
   SpotlightApplyReport,
+  SpotlightChangeHour,
   SpotlightCandidate,
   SpotlightChange,
   SpotlightFolderPreview,
@@ -4133,11 +4134,32 @@ function spotSeries(hours: number, keptFrom: number | null): SpotlightPoint[] {
   return points;
 }
 
+/** 24 hours of file changes: quiet at night, busy in work hours, the current hour partial. */
+function spotChangeHours(hasAfter: boolean): SpotlightChangeHour[] {
+  const HOUR = 3_600_000;
+  const last = Math.floor(Date.now() / HOUR) * HOUR;
+  const out: SpotlightChangeHour[] = [];
+  for (let i = 23; i >= 0; i--) {
+    const at = last - i * HOUR;
+    const hr = new Date(at).getHours();
+    const work = hr >= 9 && hr <= 19;
+    const base = work ? 2400 + ((hr * 7919) % 5200) : hr >= 7 && hr < 23 ? 420 + ((hr * 131) % 600) : 35 + ((hr * 17) % 60);
+    const all = Math.round(i === 0 ? base * 0.4 : base);
+    out.push({ at_ms: at, all, kept: hasAfter ? Math.round(all * 0.78) : 0 });
+  }
+  return out;
+}
+
 function spotImpact(): SpotlightImpact {
-  const scale = spot.range === "week" ? 0.9 : spot.range === "month" ? 0.96 : 1;
+  const scale = spot.range === "today" ? 0.85 : spot.range === "week" ? 0.9 : spot.range === "month" ? 0.96 : 1;
   const hasAfter = spot.enabled && spot.items.some((i) => i.applied);
   const keptSince = hasAfter ? Date.now() - 14 * 86_400_000 : null;
-  const hours = spot.enabled ? (spot.range === "week" ? 168 : 720) : 48;
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const sinceMidnight = Math.max(2, Math.ceil((Date.now() - midnight.getTime()) / 3_600_000));
+  const hours = spot.enabled ? (spot.range === "today" ? sinceMidnight : spot.range === "week" ? 168 : 720) : 48;
+  // Before-hours first (grey), then kept hours: the sparks show grey history, then accent.
+  const seriesKeptFrom = hasAfter ? Date.now() - (spot.range === "today" ? Math.min(4, sinceMidnight - 1) : 30) * 3_600_000 : null;
   return {
     range: spot.range,
     enabled_at_ms: spot.enabled ? Date.now() - 9 * 86_400_000 : null,
@@ -4156,9 +4178,10 @@ function spotImpact(): SpotlightImpact {
     after: hasAfter
       ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 14 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
       : null,
-    series: spotSeries(hours, keptSince),
+    series: spotSeries(hours, seriesKeptFrom),
+    changes_by_hour: spotChangeHours(hasAfter),
     skipped_changes: hasAfter ? 1_180_000 : null,
-    cpu_saved_secs: hasAfter ? (424 - 76) * (spot.range === "week" ? 168 : 214) : null,
+    cpu_saved_secs: hasAfter ? (424 - 76) * (spot.range === "today" ? 12 : spot.range === "week" ? 168 : 214) : null,
     now: { at_ms: Date.now(), cpu_pct: 38, rss_kb: 402 * 1024, cpu_secs: 912_000 },
   };
 }

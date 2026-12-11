@@ -5,9 +5,10 @@ import type { SpotlightImpact } from "../types";
 /** Hours the stripes cover at most. */
 const SLOTS = 48;
 
-/** One stripe: an hour with a folder kept out. `would` is what it would have cost without. */
+/** One stripe: an hour. `kept` hours had a folder kept out and carry `would`, what they would have cost without. */
 export interface SparkSlot {
   at: number;
+  kept: boolean;
   would: number | null;
   now: number;
 }
@@ -15,11 +16,11 @@ export interface SparkSlot {
 export type SparkMetric = "cpu" | "memory";
 
 /**
- * The last kept hours, oldest first. The "would have been" value is the average of the
- * hours before anything was kept out that share the slot's local hour of day, else the
- * overall before average (null when there is no before at all).
+ * The last hours with samples, oldest first, before-hours (grey only) then kept hours. A kept
+ * hour's "would have been" value is the average of the before hours that share its local hour
+ * of day, else the overall before average (null when there is no before at all).
  */
-export function sparkSlots(impact: SpotlightImpact, metric: SparkMetric): SparkSlot[] {
+export function sparkSlots(impact: SpotlightImpact, metric: SparkMetric, limit = SLOTS): SparkSlot[] {
   const read = (p: { cpu_avg: number; rss_avg_mb: number }) => (metric === "cpu" ? p.cpu_avg : p.rss_avg_mb);
   const byHour = new Map<number, { sum: number; n: number }>();
   for (const p of impact.series) {
@@ -32,26 +33,28 @@ export function sparkSlots(impact: SpotlightImpact, metric: SparkMetric): SparkS
   }
   const overall = impact.before ? (metric === "cpu" ? impact.before.cpu_avg : impact.before.rss_avg_mb) : null;
   return impact.series
-    .filter((p) => p.kept && p.hours > 0)
-    .slice(-SLOTS)
+    .filter((p) => p.hours > 0)
+    .slice(-limit)
     .map((p) => {
       const agg = byHour.get(new Date(p.at_ms).getHours());
-      return { at: p.at_ms, would: agg ? agg.sum / agg.n : overall, now: read(p) };
+      return { at: p.at_ms, kept: p.kept, would: p.kept ? (agg ? agg.sum / agg.n : overall) : null, now: read(p) };
     });
 }
 
-/** Running total of CPU seconds saved over the slots (CPU % of one core times 36 s per hour). */
+/** Running total of CPU seconds saved over the kept slots (CPU % of one core times 36 s per hour). */
 export function savedRunning(slots: SparkSlot[]): { at: number; total: number }[] {
   let total = 0;
-  return slots.map((s) => {
-    total += s.would === null ? 0 : (Math.max(0, s.would - s.now) * 3600) / 100;
-    return { at: s.at, total };
-  });
+  return slots
+    .filter((s) => s.kept)
+    .map((s) => {
+      total += s.would === null ? 0 : (Math.max(0, s.would - s.now) * 3600) / 100;
+      return { at: s.at, total };
+    });
 }
 
-function Stripes({ children, label }: { children: React.ReactNode; label: string }) {
+function Stripes({ children, label }: { children?: React.ReactNode; label: string }) {
   return (
-    <div role="img" aria-label={label} className="mt-2 flex h-[46px] items-end gap-[2px] border-b border-line">
+    <div role="img" aria-label={label} className="mt-2 flex h-[46px] items-end justify-end border-b border-line">
       {children}
     </div>
   );
@@ -59,7 +62,11 @@ function Stripes({ children, label }: { children: React.ReactNode; label: string
 
 const pctOf = (v: number, max: number) => `${Math.max((v / max) * 100, v > 0 ? 3 : 0)}%`;
 
-/** Before (grey, behind) and now (accent, in front) per kept hour, one scale, with both numbers written under it. */
+/**
+ * A fixed timeline of hourly slots, right-aligned: grey bars for the hours before anything was
+ * kept out, then for each kept hour grey behind (would have been) and accent in front (now).
+ * Both numbers are written under it.
+ */
 export function SpotlightSpark({
   impact,
   metric,
@@ -76,7 +83,6 @@ export function SpotlightSpark({
 }) {
   const { t } = useT();
   const slots = useMemo(() => sparkSlots(impact, metric), [impact, metric]);
-  if (slots.length === 0) return null;
   const when = new Intl.DateTimeFormat(language(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const max = Math.max(...slots.map((s) => Math.max(s.would ?? 0, s.now)), Number.EPSILON);
   const before = beforeValue === null ? null : fmt(beforeValue);
@@ -92,17 +98,21 @@ export function SpotlightSpark({
         {slots.map((s) => (
           <span
             key={s.at}
-            className="relative h-full flex-1"
+            className="relative h-full shrink-0 px-px"
+            style={{ width: `${100 / SLOTS}%` }}
             title={
-              s.would === null
-                ? t("spotlight.impact.sparkNowTitle", { when: when.format(s.at), now: fmt(s.now) })
-                : t("spotlight.impact.sparkTitle", { when: when.format(s.at), before: fmt(s.would), now: fmt(s.now) })
+              !s.kept
+                ? t("spotlight.impact.sparkBeforeTitle", { when: when.format(s.at), value: fmt(s.now) })
+                : s.would === null
+                  ? t("spotlight.impact.sparkNowTitle", { when: when.format(s.at), now: fmt(s.now) })
+                  : t("spotlight.impact.sparkTitle", { when: when.format(s.at), before: fmt(s.would), now: fmt(s.now) })
             }
           >
-            {s.would !== null && (
-              <i className="absolute inset-x-0 bottom-0 rounded-t-[1.5px] bg-ink-3/35" style={{ height: pctOf(s.would, max) }} />
+            {!s.kept && <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-ink-3/35" style={{ height: pctOf(s.now, max) }} />}
+            {s.kept && s.would !== null && (
+              <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-ink-3/35" style={{ height: pctOf(s.would, max) }} />
             )}
-            <i className="absolute inset-x-0 bottom-0 rounded-t-[1.5px] bg-series-1" style={{ height: pctOf(s.now, max) }} />
+            {s.kept && <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-series-1" style={{ height: pctOf(s.now, max) }} />}
           </span>
         ))}
       </Stripes>
@@ -122,22 +132,37 @@ export function SpotlightSpark({
   );
 }
 
-/** The running total of CPU time saved, accent stripes only. */
+/** Most points the saved-time line carries; longer ranges are thinned (the last point is always kept). */
+const LINE_POINTS = 120;
+
+/** The running total of CPU time saved across the range: an accent line over a faint area, no axes. */
 export function SpotlightSavedSpark({ impact }: { impact: SpotlightImpact }) {
   const { t } = useT();
-  const slots = useMemo(() => sparkSlots(impact, "cpu"), [impact]);
-  const running = useMemo(() => savedRunning(slots), [slots]);
+  const running = useMemo(() => {
+    const all = savedRunning(sparkSlots(impact, "cpu", Number.POSITIVE_INFINITY));
+    if (all.length <= LINE_POINTS) return all;
+    const stride = Math.ceil(all.length / LINE_POINTS);
+    return all.filter((_, i) => i % stride === 0 || i === all.length - 1);
+  }, [impact]);
   const top = running.length > 0 ? (running[running.length - 1]?.total ?? 0) : 0;
-  if (running.length === 0 || top <= 0) return null;
+  if (running.length < 2 || top <= 0) return <Stripes label={t("spotlight.impact.savedEmpty")} />;
   const when = new Intl.DateTimeFormat(language(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const hours = (secs: number) => (secs / 3600).toFixed(1);
+  const W = 100;
+  const H = 46;
+  const step = W / (running.length - 1);
+  const pts = running.map((r, i) => `${(i * step).toFixed(2)},${(H - 2 - (r.total / top) * (H - 4)).toFixed(2)}`);
   return (
-    <Stripes label={t("spotlight.impact.savedAria", { hours: hours(top), count: running.length })}>
-      {running.map((r) => (
-        <span key={r.at} className="relative h-full flex-1" title={t("spotlight.impact.savedTitle", { when: when.format(r.at), hours: hours(r.total) })}>
-          <i className="absolute inset-x-0 bottom-0 rounded-t-[1.5px] bg-series-1" style={{ height: pctOf(r.total, top) }} />
-        </span>
-      ))}
-    </Stripes>
+    <div role="img" aria-label={t("spotlight.impact.savedAria", { hours: hours(top), count: running.length })} className="mt-2 border-b border-line">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-[46px] w-full">
+        <polygon points={`0,${H} ${pts.join(" ")} ${W},${H}`} className="fill-series-1/15" />
+        <polyline points={pts.join(" ")} fill="none" className="stroke-series-1" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        {running.map((r, i) => (
+          <rect key={r.at} x={Math.max(0, i * step - step / 2)} y={0} width={step} height={H} fill="transparent">
+            <title>{t("spotlight.impact.savedTitle", { when: when.format(r.at), hours: hours(r.total) })}</title>
+          </rect>
+        ))}
+      </svg>
+    </div>
   );
 }

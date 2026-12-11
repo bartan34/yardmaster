@@ -166,5 +166,17 @@
   "err.list.bad_path": "That path cannot go on the list.",
   "err.list.not_changed": "Spotlight did not take the change.",
   "err.list.lost_others": "Would have dropped your own entries; nothing written.",
-  "err.list.garbled": "Spotlight's list was unreadable: {{detail}}"
+  "err.list.garbled": "Spotlight's list was unreadable: {{detail}}",
+  "impact.today": "Today",
+  "impact.gatheringInfoLabel": "How the comparison works",
+  "impact.gatheringInfo": "Yardmaster compares Spotlight's load with folders kept out against the hours before. It needs 6 hours in each. It samples once a minute and leaves out its own measuring and the first 30 minutes after an apply, while Spotlight clears the kept-out folders.",
+  "impact.sparkBeforeTitle": "{{when}}: {{value}} (before)",
+  "impact.savedEmpty": "CPU time saved: not enough hours yet",
+  "impact.changesHour": "{{time}} · {{count}} files changed",
+  "impact.skippedAria": "Files changed per hour in folders kept out, last 24 hours",
+  "now.changesAria": "Files changed per hour in tool folders, last 24 hours",
+  "group.countSkipped": "{{kept}} of {{total}} kept out · {{skipped}} skipped by macOS",
+  "row.skippedByMac": "Spotlight holds nothing from this folder: macOS already skips it.",
+  "applying": "Applying {{count}} changes…",
+  "error.applyFailed": "{{count}} changes did not apply: {{reason}}"
 }

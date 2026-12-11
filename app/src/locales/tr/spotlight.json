@@ -166,5 +166,17 @@
   "err.list.bad_path": "Bu yol listeye eklenemez.",
   "err.list.not_changed": "Spotlight değişikliği almadı.",
   "err.list.lost_others": "Senin girişlerini silecekti; hiçbir şey yazılmadı.",
-  "err.list.garbled": "Spotlight'ın listesi okunamadı: {{detail}}"
+  "err.list.garbled": "Spotlight'ın listesi okunamadı: {{detail}}",
+  "impact.today": "Bugün",
+  "impact.gatheringInfoLabel": "Karşılaştırma nasıl çalışır",
+  "impact.gatheringInfo": "Yardmaster, Spotlight'ın dışarıda tutulan klasörlerle oluşturduğu yükü, öncesindeki saatlerle karşılaştırır. Her ikisi için de 6 saat gerekir. Dakikada bir örnek alır; kendi ölçümünü ve uygulamadan sonraki ilk 30 dakikayı (Spotlight dışarıda tutulan klasörleri temizlerken) hesaba katmaz.",
+  "impact.sparkBeforeTitle": "{{when}}: {{value}} (önce)",
+  "impact.savedEmpty": "Kazanılan CPU süresi: henüz yeterli saat yok",
+  "impact.changesHour": "{{time}} · {{count}} dosya değişti",
+  "impact.skippedAria": "Dışarıda tutulan klasörlerde saat başına değişen dosyalar, son 24 saat",
+  "now.changesAria": "Araç klasörlerinde saat başına değişen dosyalar, son 24 saat",
+  "group.countSkipped": "{{total}} klasörden {{kept}} tanesi dışarıda · {{skipped}} tanesini macOS atlıyor",
+  "row.skippedByMac": "Spotlight bu klasörden hiçbir şey tutmuyor: macOS zaten atlıyor.",
+  "applying": "{{count}} değişiklik uygulanıyor…",
+  "error.applyFailed": "{{count}} değişiklik uygulanamadı: {{reason}}"
 }
