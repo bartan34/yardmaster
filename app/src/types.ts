@@ -2806,7 +2806,12 @@ export interface SpotlightWindow {
   rss_avg_mb: number;
   rss_peak_mb: number;
   cpu_secs_per_hour: number;
+  /** Hours with memory samples; the memory figures average over these (0: no memory reading). CPU may come from powerlog and cover other hours. */
+  mem_hours: number;
 }
+
+/** Where the CPU figures come from: Yardmaster's samples, or macOS's energy log (powerlog) with samples filling its gaps. */
+export type SpotlightCpuSource = "samples" | "powerlog";
 
 /** One hour of Spotlight's load (the chart's raw series). */
 export interface SpotlightPoint {
@@ -2820,6 +2825,10 @@ export interface SpotlightPoint {
   rss_peak_mb: number;
   /** Yardmaster kept at least one folder out during the hour (an "after" hour). */
   kept: boolean;
+  /** The hour has memory samples (the memory fields are 0 otherwise). */
+  memory: boolean;
+  /** Spotlight was settling after a change of the list: drawn, counted in neither window. */
+  settling: boolean;
 }
 
 /** Files changed in one hour (the Ledger chart). */
@@ -2856,6 +2865,13 @@ export interface SpotlightImpact {
   /** Spotlight CPU time saved since it was turned on (seconds), from the before and after rates; null until `comparable`. */
   cpu_saved_secs: number | null;
   now: SpotlightSample | null;
+  cpu_source: SpotlightCpuSource;
+  /** The first hour powerlog contributed, when it did. */
+  history_from_ms: number | null;
+  /** Before has a memory reading and after at least an hour of them. */
+  memory_comparable: boolean;
+  /** Spotlight settles after the latest change until then (still ahead); those hours are left out. */
+  settle_until_ms: number | null;
 }
 
 /** The result of adding a folder by hand. */

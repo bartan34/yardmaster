@@ -15,8 +15,8 @@ use yardmaster_core::config::data_dir;
 use yardmaster_core::{Config, ImpactRange};
 use yardmaster_space::spotlight::apply::{self, Context, StepError};
 use yardmaster_space::spotlight::{
-    choices, impact, report, Api, ApplyReport, Change, Forbidden, Plan, SpotlightReport, Status,
-    SystemRunner,
+    choices, impact, powerlog, report, Api, ApplyReport, Change, Forbidden, Plan, SpotlightReport,
+    Status, SystemRunner,
 };
 use yardmaster_space::Env;
 
@@ -344,13 +344,16 @@ fn show_impact(json: bool, range: Option<RangeArg>) -> anyhow::Result<()> {
     let config = Config::load()?;
     let range = range.map_or(config.app.spotlight.impact_range, RangeArg::range);
     let lines = impact::load(&impact::file(&place.data_dir));
+    let now = super::usage::now_ms();
+    let history = powerlog::recent(&SystemRunner, now);
     let summary = impact::summarize(
         &lines,
         range,
-        super::usage::now_ms(),
-        yardmaster_agents::usage::local_day_start_ms(super::usage::now_ms()),
+        now,
+        yardmaster_agents::usage::local_day_start_ms(now),
         impact::sample(&SystemRunner),
         impact::logical_cores(),
+        history.as_deref(),
     );
     if json {
         return print_json!(&summary);
@@ -557,13 +560,19 @@ fn apply_text(applied: &ApplyReport, home: Option<&Path>) -> String {
 
 fn window_text(label: &str, w: &impact::Window, cores: u32) -> String {
     let c = f64::from(cores.max(1));
+    let memory = if w.mem_hours > 0.0 {
+        format!(
+            "memory avg {:.0} MB peak {:.0} MB ({:.1} h sampled)",
+            w.rss_avg_mb, w.rss_peak_mb, w.mem_hours
+        )
+    } else {
+        "memory: no samples".to_owned()
+    };
     format!(
-        "{label}: CPU avg {:.1}% peak {:.1}% of this Mac (avg {:.1}% of one core, {cores} cores) · memory avg {:.0} MB peak {:.0} MB · {:.0} CPU s/hour · {:.0} h sampled\n",
+        "{label}: CPU avg {:.1}% peak {:.1}% of this Mac (avg {:.1}% of one core, {cores} cores) · {:.0} CPU s/hour over {:.0} h · {memory}\n",
         w.cpu_avg / c,
         w.cpu_peak / c,
         w.cpu_avg,
-        w.rss_avg_mb,
-        w.rss_peak_mb,
         w.cpu_secs_per_hour,
         w.hours
     )
@@ -578,6 +587,24 @@ fn impact_text(i: &impact::Impact) -> String {
         ImpactRange::Total => "since the feature was turned on",
     };
     let _ = writeln!(out, "Spotlight's load ({range}):");
+    match (i.cpu_source, i.history_from_ms) {
+        (impact::CpuSource::Powerlog, Some(from)) => {
+            let hours = super::usage::now_ms().saturating_sub(from) / 3_600_000;
+            let days = f64::from(u32::try_from(hours).unwrap_or(u32::MAX)) / 24.0;
+            let _ = writeln!(
+                out,
+                "  CPU from macOS's energy log (powerlog, last {days:.1} days), memory from Yardmaster's samples"
+            );
+        }
+        _ => out.push_str("  CPU and memory from Yardmaster's samples (once a minute)\n"),
+    }
+    if let Some(until) = i.settle_until_ms {
+        let mins = until.saturating_sub(super::usage::now_ms()) / 60_000;
+        let _ = writeln!(
+            out,
+            "  Spotlight is settling after the last change; those hours are left out (about {mins} min more)"
+        );
+    }
     match &i.before {
         Some(w) => out.push_str(&window_text("  before", w, i.cores)),
         None => out.push_str("  before: no samples\n"),
@@ -743,6 +770,7 @@ mod tests {
             rss_avg_mb: 300.0,
             rss_peak_mb: 450.0,
             cpu_secs_per_hour: 450.0,
+            mem_hours: 2.0,
         };
         let i = impact::Impact {
             range: ImpactRange::Week,
@@ -763,8 +791,14 @@ mod tests {
             min_hours: 6.0,
             series: Vec::new(),
             changes_by_hour: Vec::new(),
+            cpu_source: impact::CpuSource::Powerlog,
+            history_from_ms: Some(1),
+            memory_comparable: false,
+            settle_until_ms: None,
         };
         let text = impact_text(&i);
+        assert!(text.contains("CPU from macOS's energy log"));
+        assert!(text.contains("memory avg 300 MB peak 450 MB (2.0 h sampled)"));
         assert!(text.contains("last 7 days"));
         assert!(text.contains(
             "before: CPU avg 1.6% peak 10.0% of this Mac (avg 12.5% of one core, 8 cores)"

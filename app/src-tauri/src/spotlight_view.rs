@@ -18,6 +18,7 @@ use tauri::{AppHandle, Emitter, State};
 use yardmaster_core::{ImpactRange, SpotlightSettings};
 use yardmaster_space::spotlight::apply::{self, Context, Plan};
 use yardmaster_space::spotlight::impact::{self, Impact, Recorder, Sample};
+use yardmaster_space::spotlight::powerlog::{self, CpuHour};
 use yardmaster_space::spotlight::{
     self, choices, norm, report, Api, ApplyReport, FolderPreview, Forbidden, Potential,
     SpotlightReport, Status, SystemRunner,
@@ -45,6 +46,11 @@ type SharedState<'a> = State<'a, Arc<Shared>>;
 
 static CACHE: OnceLock<Mutex<Option<SpotlightReport>>> = OnceLock::new();
 static LATEST: Mutex<Option<Sample>> = Mutex::new(None);
+/// powerlog's hours and when they were read; read again after [`HISTORY_EVERY`].
+static HISTORY: Mutex<Option<(Instant, Option<Vec<CpuHour>>)>> = Mutex::new(None);
+/// powerlog writes an interval every 5 to 45 minutes; reading it more often adds
+/// nothing.
+const HISTORY_EVERY: Duration = Duration::from_secs(5 * 60);
 static CHURN_RUNNING: AtomicBool = AtomicBool::new(false);
 
 fn cache() -> &'static Mutex<Option<SpotlightReport>> {
@@ -613,6 +619,20 @@ pub async fn spotlight_remove_folder(
     .await
 }
 
+/// Spotlight's CPU per hour from powerlog, read at most every [`HISTORY_EVERY`];
+/// `None` when it cannot be read (the impact box then uses the samples alone).
+fn history(now: u64) -> Option<Vec<CpuHour>> {
+    let mut held = HISTORY.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((at, hours)) = held.as_ref() {
+        if at.elapsed() < HISTORY_EVERY {
+            return hours.clone();
+        }
+    }
+    let hours = powerlog::recent(&SystemRunner, now);
+    *held = Some((Instant::now(), hours.clone()));
+    hours
+}
+
 fn impact_now(range: ImpactRange) -> Result<Impact, String> {
     let latest = *LATEST.lock().unwrap_or_else(PoisonError::into_inner);
     let latest = latest.or_else(|| {
@@ -623,6 +643,7 @@ fn impact_now(range: ImpactRange) -> Result<Impact, String> {
     let dir = data_dir()?;
     let lines = impact::load(&impact::file(&dir));
     let now = now_ms();
+    let history = history(now);
     let mut summary = impact::summarize(
         &lines,
         range,
@@ -630,6 +651,7 @@ fn impact_now(range: ImpactRange) -> Result<Impact, String> {
         yardmaster_agents::usage::local_day_start_ms(now),
         latest,
         impact::logical_cores(),
+        history.as_deref(),
     );
     let ours = spotlight::record::load(&spotlight::record::file(&dir)).unwrap_or_default();
     summary.changes_by_hour =
@@ -763,6 +785,15 @@ fn sampler(shared: &Shared, data_dir: &Path) {
     };
     loop {
         let s = settings(shared);
+        let folders = cache_get()
+            .map(|r| excluded_folders(&r))
+            .unwrap_or_default();
+        let kept = s.enabled && !folders.is_empty();
+        // The hour's readings so far go to the log as soon as the state changes, so
+        // "before" keeps them through the hold after an apply.
+        if let Err(e) = recorder.close_if_changed(kept) {
+            eprintln!("yardmaster: spotlight impact log: {e}");
+        }
         let quiet_now = quiet(
             now_ms(),
             QUIET_UNTIL_MS.load(Ordering::Acquire),
@@ -771,15 +802,12 @@ fn sampler(shared: &Shared, data_dir: &Path) {
         if s.sample && !quiet_now {
             if let Some(sample) = impact::sample(&SystemRunner) {
                 *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = Some(sample);
-                let folders = cache_get()
-                    .map(|r| excluded_folders(&r))
-                    .unwrap_or_default();
                 let extra = if folders.is_empty() {
                     0
                 } else {
                     skipped.get(&folders, now_ms())
                 };
-                if let Err(e) = recorder.push(sample, s.enabled && !folders.is_empty(), extra) {
+                if let Err(e) = recorder.push(sample, kept, extra) {
                     eprintln!("yardmaster: spotlight impact log: {e}");
                 }
             }

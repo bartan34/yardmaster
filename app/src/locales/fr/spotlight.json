@@ -190,5 +190,11 @@
   "group.countSkipped": "",
   "row.skippedByMac": "",
   "applying": "",
-  "error.applyFailed": ""
+  "error.applyFailed": "",
+  "now.baselineHistory": "",
+  "impact.settling": "",
+  "impact.sourceLabel": "",
+  "impact.sourcePowerlog": "",
+  "impact.sourceSamples": "",
+  "impact.sparkSettlingTitle": ""
 }

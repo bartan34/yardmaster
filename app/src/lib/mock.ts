@@ -4129,6 +4129,9 @@ function spotSeries(hours: number, keptFrom: number | null): SpotlightPoint[] {
       rss_avg_mb: empty ? 0 : (kept ? 190 : 410) * (0.85 + wave * 0.15),
       rss_peak_mb: empty ? 0 : (kept ? 400 : 1020) * (0.85 + wave * 0.15),
       kept,
+      // powerlog reaches back before Yardmaster's samples: the oldest hours have CPU only.
+      memory: !empty && h >= hours - 40,
+      settling: keptFrom !== null && at >= keptFrom && at < keptFrom + 2 * HOUR,
     });
   }
   return points;
@@ -4174,15 +4177,20 @@ function spotImpact(): SpotlightImpact {
       rss_avg_mb: 410,
       rss_peak_mb: 1020,
       cpu_secs_per_hour: 424,
+      mem_hours: 3.5,
     },
     after: hasAfter
-      ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 14 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76 }
+      ? { hours: spot.range === "week" ? 168 : 214, cpu_avg: 14 * scale, cpu_peak: 96, rss_avg_mb: 188, rss_peak_mb: 402, cpu_secs_per_hour: 76, mem_hours: 30 }
       : null,
     series: spotSeries(hours, seriesKeptFrom),
     changes_by_hour: spotChangeHours(hasAfter),
     skipped_changes: hasAfter ? 1_180_000 : null,
     cpu_saved_secs: hasAfter ? (424 - 76) * (spot.range === "today" ? 12 : spot.range === "week" ? 168 : 214) : null,
     now: { at_ms: Date.now(), cpu_pct: 38, rss_kb: 402 * 1024, cpu_secs: 912_000 },
+    cpu_source: "powerlog",
+    history_from_ms: Date.now() - 3.7 * 86_400_000,
+    memory_comparable: hasAfter,
+    settle_until_ms: null,
   };
 }
 

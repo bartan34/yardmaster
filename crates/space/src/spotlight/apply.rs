@@ -183,7 +183,8 @@ fn chosen(settings: &SpotlightSettings, path: &Path) -> bool {
 ///   choose it.
 ///
 /// Each change reads the list back ([`exclusions::set`]) and is recorded at once, so
-/// the record matches the list even when a later step fails.
+/// the record matches the list even when a later step fails. When at least one step
+/// succeeded, an `Applied` mark goes to the impact log (`impact::mark_applied`).
 ///
 /// # Errors
 ///
@@ -219,6 +220,15 @@ pub fn apply(plan: &Plan, cx: &Context<'_>) -> Result<ApplyReport, ListError> {
             Change::Include => include(step, cx, &mut applied, &mut entries, &file),
         };
         results.push(result);
+    }
+    if results.iter().any(|r| r.ok) {
+        // The impact box leaves Spotlight's settling time after this out; a log that
+        // cannot be written only costs that precision, never the apply.
+        let _ = super::impact::mark_applied(
+            &super::impact::file(cx.data_dir),
+            now_ms(),
+            !applied.entries.is_empty(),
+        );
     }
     Ok(ApplyReport { results, forgotten })
 }

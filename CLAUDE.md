@@ -216,8 +216,12 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   removed, the user's own entries are shown read-only. Turning the page off removes
   every recorded entry. The impact box samples Spotlight's processes with `/bin/ps`
   once a minute (`spotlight/impact.jsonl`, counts only), and change counts come from a
-  bounded mtime walk; folder counts come from `mdfind -count`. The MCP server only
-  reads (`spotlight_status`). Tests use fake `osascript`, `mdfind`, and `ps`; never run
+  bounded mtime walk; folder counts come from `mdfind -count`. CPU history comes from
+  the energy log macOS keeps (`spotlight::powerlog`): `/usr/bin/sqlite3` opens
+  `CurrentPowerlog.PLSQL` read-only and immutable with one fixed query that sums the
+  Spotlight coalitions only (no other app's row leaves the query); nothing is written,
+  copied, or stored from it, and any failure falls back to the samples. The MCP server only
+  reads (`spotlight_status`). Tests use fake `osascript`, `mdfind`, `ps`, and `sqlite3`; never run
   an apply against the real list while developing.
 - **Claude Code limits policy** (`yardmaster-agents::claude_limits`, the fallback
   CodexBar uses, MIT, ideas only). Sources, picked in Settings: Auto (OAuth, then CLI,

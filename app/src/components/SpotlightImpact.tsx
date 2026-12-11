@@ -1,4 +1,4 @@
-import { useT } from "../i18n";
+import { language, useT } from "../i18n";
 import { spotlightSetRange } from "../lib/ipc";
 import type { ImpactRange, SpotlightImpact as Impact, SpotlightPotential } from "../types";
 import { ChangesChart, fmtCount, fmtMb, fmtShare, InfoTip } from "./SpotlightParts";
@@ -43,7 +43,7 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
         <StatCard
           label={t("spotlight.now.memory")}
           value={now ? fmtMb(now.rss_kb / 1024) : DASH}
-          detail={before ? t("spotlight.now.avg", { value: fmtMb(before.rss_avg_mb) }) : undefined}
+          detail={before && before.mem_hours > 0 ? t("spotlight.now.avg", { value: fmtMb(before.rss_avg_mb) }) : undefined}
         />
         <StatCard
           label={t("spotlight.now.files")}
@@ -55,7 +55,13 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
         <StatCard
           label={t("spotlight.now.baseline")}
           value={hoursText(baseline)}
-          detail={baseline >= BASELINE_HOURS ? t("spotlight.now.baselineReady") : t("spotlight.now.baselineCollecting")}
+          detail={
+            baseline >= BASELINE_HOURS
+              ? impact?.cpu_source === "powerlog"
+                ? t("spotlight.now.baselineHistory")
+                : t("spotlight.now.baselineReady")
+              : t("spotlight.now.baselineCollecting")
+          }
         >
           <div className="h-1 overflow-hidden rounded-[2px] bg-series-1/22">
             <div className="h-full rounded-[2px] bg-series-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
@@ -80,8 +86,19 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   const after = impact?.after ?? null;
   const cores = impact?.cores ?? 1;
   const compare = impact?.comparable === true;
+  const memCompare = impact?.memory_comparable === true;
   const collecting = t("spotlight.impact.collecting");
-  const gathering = impact ? (
+  const clock = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" });
+  const settling = impact?.settle_until_ms != null ? (
+    <span className="inline-flex items-center gap-1">
+      {t("spotlight.impact.settling", { time: clock.format(impact.settle_until_ms) })}
+      <InfoTip text={t("spotlight.impact.gatheringInfo")} label={t("spotlight.impact.gatheringInfoLabel")} />
+    </span>
+  ) : null;
+  const days = impact?.history_from_ms != null ? Math.max(1, Math.round((Date.now() - impact.history_from_ms) / 86_400_000)) : 0;
+  const source =
+    impact?.cpu_source === "powerlog" ? t("spotlight.impact.sourcePowerlog", { days }) : t("spotlight.impact.sourceSamples");
+  const gathering = settling ?? (impact ? (
     <span className="inline-flex items-center gap-1">
       {t("spotlight.impact.gathering", {
         have: Math.floor(Math.min(before?.hours ?? 0, after?.hours ?? 0)),
@@ -91,24 +108,27 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
     </span>
   ) : (
     collecting
-  );
+  ));
   return (
     <section aria-label={t("spotlight.impact.title")}>
       <SecHead
         title={t("spotlight.impact.title")}
         trailing={
-          <Segmented
-            size="sm"
-            label={t("spotlight.impact.range")}
-            value={range}
-            onChange={choose}
-            options={[
-              { value: "today", label: t("spotlight.impact.today") },
-              { value: "week", label: t("spotlight.impact.week") },
-              { value: "month", label: t("spotlight.impact.month") },
-              { value: "total", label: t("spotlight.impact.total") },
-            ]}
-          />
+          <span className="flex items-center gap-1.5">
+            {impact && <InfoTip text={source} label={t("spotlight.impact.sourceLabel")} />}
+            <Segmented
+              size="sm"
+              label={t("spotlight.impact.range")}
+              value={range}
+              onChange={choose}
+              options={[
+                { value: "today", label: t("spotlight.impact.today") },
+                { value: "week", label: t("spotlight.impact.week") },
+                { value: "month", label: t("spotlight.impact.month") },
+                { value: "total", label: t("spotlight.impact.total") },
+              ]}
+            />
+          </span>
         }
       />
       <div className="grid grid-cols-4 gap-2">
@@ -129,10 +149,16 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
         </StatCard>
         <StatCard
           label={t("spotlight.impact.memory")}
-          value={after ? fmtMb(after.rss_avg_mb) : DASH}
-          detail={before ? (compare ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) }) : gathering) : collecting}
+          value={after && after.mem_hours > 0 ? fmtMb(after.rss_avg_mb) : DASH}
+          detail={
+            before && before.mem_hours > 0
+              ? memCompare
+                ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) })
+                : (settling ?? collecting)
+              : collecting
+          }
         >
-          {impact && after && (
+          {impact && after && after.mem_hours > 0 && (
             <SpotlightSpark
               impact={impact}
               metric="memory"
