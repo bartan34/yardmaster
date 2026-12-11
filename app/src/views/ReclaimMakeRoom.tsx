@@ -115,7 +115,7 @@ export function ReclaimMakeRoom({ onDone }: { onDone: (result: ReclaimResult) =>
       {error && <p className="pb-1 text-meta text-danger [text-wrap:pretty]">{error}</p>}
 
       {room && (
-        <div className="rise flex flex-col gap-2 rounded-row border border-line px-3 py-2.5">
+        <div className="rise flex flex-col gap-2 rounded-row bg-wash px-3 py-2.5">
           <RoomBar room={room} />
           <div className="flex items-baseline gap-2">
             <span className={`text-meta font-medium ${room.fits ? "text-live" : "text-level-warn"}`}>{room.verdict}</span>

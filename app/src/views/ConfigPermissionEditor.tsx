@@ -86,7 +86,7 @@ export function PermissionEditor({
   const kind = editableKind(agent, section.path);
   const preview = (setting: string, values: string[]) => onPreview({ agent, path: section.path, setting, values });
   return (
-    <div className="mx-3 mb-2 rounded-row border border-line bg-surface p-2.5">
+    <div className="mx-3 mb-2 rounded-row bg-wash p-2.5">
       {kind === "claude" && <ClaudeEditor section={section} busy={busy} onPreview={preview} />}
       {kind === "codex" && <CodexEditor section={section} busy={busy} onPreview={preview} />}
       <div className="mt-2 flex items-center gap-1.5">

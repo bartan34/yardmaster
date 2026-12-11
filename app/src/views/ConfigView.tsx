@@ -483,7 +483,7 @@ function FindingBox({
 }) {
   if (items.length === 0) return null;
   return (
-    <section className="rounded-panel border border-line" aria-label={title}>
+    <section className="rounded-panel bg-wash" aria-label={title}>
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <SeverityDot warn={warn} />
         <h3 className="text-title font-semibold text-ink">{title}</h3>
@@ -631,7 +631,7 @@ function PermissionBox({
   return (
     <section
       data-focus-key={g.key}
-      className="rounded-panel border border-line transition-colors duration-300 data-[flash]:bg-accent/15"
+      className="rounded-panel bg-wash transition-colors duration-300 data-[flash]:bg-accent/15"
       aria-label={g.agent}
     >
       <button

@@ -48,7 +48,7 @@ export function ConfigBox({
 }) {
   return (
     <Tag
-      className={`group/row flex min-w-0 flex-col gap-1 rounded-row border border-line px-3 py-2 transition-colors duration-150 hover:bg-wash/60 ${className}`}
+      className={`group/row flex min-w-0 flex-col gap-1 rounded-row bg-wash px-3 py-2 transition-colors duration-150 hover:bg-wash-2 ${className}`}
     >
       {children}
     </Tag>

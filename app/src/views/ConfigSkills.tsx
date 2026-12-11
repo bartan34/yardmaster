@@ -322,7 +322,7 @@ function AddSkill({
             className="h-7 w-full rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
           />
           {show && (
-            <div className="rise absolute top-full left-0 z-30 mt-1 w-[min(34rem,calc(100vw-3rem))] overflow-hidden rounded-row border border-line bg-surface shadow-[0_8px_24px_oklch(0%_0_0/0.22)]">
+            <div className="rise absolute top-full left-0 z-30 mt-1 w-[min(34rem,calc(100vw-3rem))] overflow-hidden rounded-row bg-surface shadow-(--panel-shadow)">
               <div className="scroll max-h-64 overflow-y-auto p-1">
                 {searching && <div className="px-2 py-1 text-fine text-ink-3">{t("config.add.searching")}</div>}
                 {searchError && <div className="px-2 py-1 text-fine text-danger">{searchError}</div>}
@@ -532,7 +532,7 @@ export function Skills({
             {hideError && <span className="text-fine text-danger">{hideError}</span>}
           </div>
         </ConfigBox>
-        <div className="rounded-row border border-line">
+        <div className="rounded-row bg-wash">
           <div className="grid items-end gap-3 border-b border-line px-3 py-1.5" style={grid}>
             <span className="flex items-center gap-2">
               <span className="text-ui font-semibold text-ink-2">{t("config.skills.skill")}</span>
@@ -640,7 +640,7 @@ function Legend({ legend }: { legend: AgentConfigPayload["skill_legend"] }) {
         {t("config.skills.legend")}
       </button>
       {open && (
-        <div className="rise mt-1.5 flex flex-col gap-0.5 rounded-row border border-line px-3 py-2">
+        <div className="rise mt-1.5 flex flex-col gap-0.5 rounded-row bg-wash px-3 py-2">
           {legend.map((l) => (
             <div key={l.state} className="grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-3 text-fine text-ink-3">
               <StateMark state={l.state} label={l.label} detail={l.detail} />

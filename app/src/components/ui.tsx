@@ -858,6 +858,7 @@ export function StatCard({
   children,
   onOpen,
   openTitle,
+  active = false,
   className = "",
 }: {
   label: string;
@@ -867,6 +868,8 @@ export function StatCard({
   onOpen?: () => void;
   /** Tooltip of the button: `Open Usage (⌘4)`. */
   openTitle?: string;
+  /** The card whose drill-down is open: accent tint instead of wash. */
+  active?: boolean;
   /** Grid placement only (`col-span-2`). */
   className?: string;
 }) {
@@ -878,14 +881,14 @@ export function StatCard({
       {children && <div className="mt-1 min-w-0">{children}</div>}
     </>
   );
-  const shape = `flex min-w-0 flex-col gap-1 rounded-row bg-wash px-3 py-2.5 text-left ${className}`;
+  const shape = `flex min-w-0 flex-col gap-1 rounded-row ${active ? "bg-accent/10" : "bg-wash"} px-3 py-2.5 text-left ${className}`;
   if (!onOpen) return <section className={shape}>{body}</section>;
   return (
     <button
       type="button"
       title={openTitle}
       onClick={onOpen}
-      className={`${shape} transition-colors duration-150 ease-out-quick hover:bg-wash-2`}
+      className={`${shape} transition-colors duration-150 ease-out-quick ${active ? "hover:bg-accent/15" : "hover:bg-wash-2"}`}
     >
       {body}
     </button>

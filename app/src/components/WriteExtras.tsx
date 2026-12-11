@@ -234,7 +234,7 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
             </>
           );
           return (
-            <li key={item.key} className="rounded-row border border-line">
+            <li key={item.key} className="rounded-row bg-wash">
               {canExpand ? (
                 <button
                   type="button"

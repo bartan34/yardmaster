@@ -98,21 +98,21 @@ export function ReclaimOverview({
             value={space.disk?.free ?? "–"}
             detail={drill === "free" ? t("reclaim.overview.hideFills") : t("reclaim.overview.whatFills")}
             onOpen={() => toggleDrill("free")}
-            className={drill === "free" ? "ring-1 ring-accent/50" : ""}
+            active={drill === "free"}
           />
           <StatCard
             label={t("reclaim.overview.safeToClean")}
             value={space.safe_label}
             detail={t("reclaim.group.places", { count: space.drill.safe.length })}
             onOpen={() => toggleDrill("safe")}
-            className={drill === "safe" ? "ring-1 ring-accent/50" : ""}
+            active={drill === "safe"}
           />
           <StatCard
             label={t("reclaim.overview.worthReviewing")}
             value={space.review_label}
             detail={t("reclaim.group.places", { count: space.drill.review.length })}
             onOpen={() => toggleDrill("review")}
-            className={drill === "review" ? "ring-1 ring-accent/50" : ""}
+            active={drill === "review"}
           />
           <StatCard
             label={t("reclaim.overview.inTrash")}
@@ -341,7 +341,7 @@ function SuggestionCard({
   const { t: tx } = useT();
   const t = s.target;
   return (
-    <div className={`flex h-full flex-col gap-1 rounded-row bg-wash px-3 py-2.5 ${active ? "ring-1 ring-accent/50" : ""}`}>
+    <div className={`flex h-full flex-col gap-1 rounded-row px-3 py-2.5 ${active ? "bg-accent/10" : "bg-wash"}`}>
       <div className="flex items-center gap-1.5">
         <GroupIcon id={t.group} />
         <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink" title={t.name}>
@@ -423,7 +423,7 @@ function DrillPanel({
     review: t("reclaim.overview.noteReview"),
   };
   return (
-    <section className="rise mt-2 rounded-row border border-line px-3 py-2.5" aria-label={title[kind]}>
+    <section className="rise mt-2 rounded-row bg-wash px-3 py-2.5" aria-label={title[kind]}>
       <div className="flex items-center gap-2 pb-1">
         <h3 className="text-meta font-medium text-ink">{title[kind]}</h3>
         <span className="flex-1" />
