@@ -176,6 +176,7 @@ fn spread(rows: &[(u64, u64, f64)], since_ms: u64, now_ms: u64) -> Vec<CpuHour> 
 }
 
 #[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
     use crate::spotlight::run::fake::{ok, Fake};
