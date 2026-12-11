@@ -1154,7 +1154,12 @@ mod tests {
             "/Users/a/q".into(),
         ];
         let c = s.clamped();
-        assert_eq!(c.spotlight.chosen, vec!["/Users/a/p/target", "/Users/a/q"]);
+        // Spotlight is macOS-only: a Unix path is not absolute on Windows, and is dropped.
+        if cfg!(unix) {
+            assert_eq!(c.spotlight.chosen, vec!["/Users/a/p/target", "/Users/a/q"]);
+        } else {
+            assert!(c.spotlight.chosen.is_empty());
+        }
         let cfg: Config =
             serde_json::from_str(r#"{"app":{"spotlight":{"enabled":true,"impact_range":"week"}}}"#)
                 .unwrap();
