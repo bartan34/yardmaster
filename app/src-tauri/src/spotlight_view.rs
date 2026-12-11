@@ -287,7 +287,9 @@ pub async fn spotlight_cached(shared: SharedState<'_>) -> Result<Option<Spotligh
     Ok(restated(&settings(&shared)))
 }
 
-/// Turn the page on. Nothing is chosen or applied.
+/// Turn the page on. When nothing is chosen yet, the recommended folders (indexed
+/// catalog rows, `choices::recommended`) are chosen so the review sheet opens with
+/// them; nothing is applied: the privacy list changes only from the user's apply.
 ///
 /// # Errors
 ///
@@ -304,6 +306,13 @@ pub async fn spotlight_enable(
         if !was {
             if let Err(e) = impact::mark(&impact::file(&data_dir()?), true, now_ms()) {
                 eprintln!("yardmaster: spotlight impact log: {e}");
+            }
+            if settings(&shared).chosen.is_empty() {
+                let home = env()?.home;
+                let current = restated_or_measure(&settings(&shared))?;
+                shared.update_config(&app, |c| {
+                    choices::preselect(&mut c.app.spotlight, &current, &home);
+                })?;
             }
         }
         restated_or_measure(&settings(&shared))

@@ -4202,6 +4202,12 @@ const spotlightMock = {
     return later(spotReport(), 1500);
   },
   spotlightEnable(): Promise<SpotlightReport> {
+    if (!spot.enabled && !spot.items.some((i) => i.chosen)) {
+      // Same rule as choices::preselect: indexed catalog rows, nothing hand-added.
+      for (const i of spot.items) {
+        if (spotStatus(i) === "indexed" && i.candidate.group !== "custom") i.chosen = true;
+      }
+    }
     spot.enabled = true;
     return later(spotReport(), 250);
   },

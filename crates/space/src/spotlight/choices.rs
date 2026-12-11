@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use yardmaster_core::SpotlightSettings;
 
-use super::{forbidden, norm, Forbidden, SpotlightReport, Status};
+use super::{forbidden, norm, Forbidden, Group, SpotlightReport, Status};
 
 /// `~` or `~/…` becomes a path in `home`; surrounding whitespace and trailing slashes
 /// go. Anything else is returned as typed (and later refused when not absolute).
@@ -56,6 +56,33 @@ pub fn choose(
         settings.chosen.push(id.clone());
     }
     Ok(id)
+}
+
+/// The folders Turn on suggests: every catalog row Spotlight indexes now. Hand-added
+/// folders, the user's own privacy-list entries, and rows that are not indexed (or
+/// whose count failed) are left out. Only folders the catalog listed are returned, so
+/// each one already passed the catalog's shape checks.
+#[must_use]
+pub fn recommended(report: &SpotlightReport) -> Vec<String> {
+    report
+        .rows
+        .iter()
+        .filter(|r| r.status == Status::Indexed && r.candidate.group != Group::Custom)
+        .map(|r| r.candidate.path.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Chooses the [`recommended`] folders when nothing is chosen yet (the first Turn on).
+/// Choices only: the privacy list changes later, from the user's apply. Returns how
+/// many folders were chosen; 0 when the user already has choices.
+pub fn preselect(settings: &mut SpotlightSettings, report: &SpotlightReport, home: &Path) -> usize {
+    if !settings.chosen.is_empty() {
+        return 0;
+    }
+    recommended(report)
+        .iter()
+        .filter(|p| choose(settings, report, home, p, true).is_ok())
+        .count()
 }
 
 /// Removes a hand-added folder from the page and from the choices. An entry Yardmaster
@@ -176,5 +203,46 @@ mod tests {
         };
         discard(&mut s, &r);
         assert_eq!(s.chosen, vec!["/Users/a/p/target".to_string()]);
+    }
+
+    #[test]
+    fn recommended_is_indexed_catalog_rows_only() {
+        let mut r = report(vec![
+            ("/Users/a/p/target", Status::Indexed),
+            ("/Users/a/p/node_modules", Status::NotIndexed),
+            ("/Users/a/q/node_modules", Status::ExcludedByUser),
+            ("/Users/a/r/target", Status::ExcludedByYardmaster),
+            ("/Users/a/s/target", Status::Unknown),
+            ("/Users/a/mine", Status::Indexed),
+        ]);
+        r.rows[5].candidate.group = Group::Custom;
+        assert_eq!(recommended(&r), vec!["/Users/a/p/target".to_string()]);
+    }
+
+    #[test]
+    fn preselect_only_when_nothing_is_chosen() {
+        let home = Path::new("/Users/a");
+        let r = report(vec![
+            ("/Users/a/p/target", Status::Indexed),
+            ("/Users/a/q/target", Status::Indexed),
+            ("/Users/a/q/dist", Status::NotIndexed),
+        ]);
+        let mut fresh = SpotlightSettings::default();
+        assert_eq!(preselect(&mut fresh, &r, home), 2);
+        assert_eq!(
+            fresh.chosen,
+            vec![
+                "/Users/a/p/target".to_string(),
+                "/Users/a/q/target".to_string()
+            ]
+        );
+        assert!(fresh.extra_paths.is_empty());
+
+        let mut picked = SpotlightSettings {
+            chosen: vec!["/Users/a/q/target".into()],
+            ..SpotlightSettings::default()
+        };
+        assert_eq!(preselect(&mut picked, &r, home), 0);
+        assert_eq!(picked.chosen, vec!["/Users/a/q/target".to_string()]);
     }
 }

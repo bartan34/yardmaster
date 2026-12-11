@@ -202,8 +202,11 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   `/usr/bin/osascript -l JavaScript` (script on stdin, paths as arguments, no password,
   no `unsafe`). Never: turning Spotlight or indexing off (`mdutil -i off`), erasing or
   rebuilding an index (`mdutil -E`), editing `VolumeConfiguration.plist`, `sudo`, or
-  marker files in the user's folders. Nothing is chosen by default and nothing changes
-  in the background: the list changes only from the user's apply (app, or CLI
+  marker files in the user's folders. Nothing changes in the background. The app's Turn
+  on, when nothing is chosen yet, pre-chooses the recommended folders (catalog rows
+  Spotlight indexes now, `choices::recommended`: never hand-added folders or the user's
+  own entries) and opens the review sheet; the CLI's `on` chooses nothing. Choices
+  alone change nothing: the list changes only from the user's apply (app, or CLI
   `spotlight apply --yes` / `off --yes`), after a dry run (`apply::plan`,
   `plan_undo_all`; the plans cannot be built any other way). Apply re-checks every step
   (still chosen, not a forbidden folder: home, a top folder, Xcode Archives, outside
