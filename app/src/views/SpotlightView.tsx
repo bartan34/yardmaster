@@ -90,7 +90,11 @@ export function SpotlightView() {
     setEnabling(true);
     setActionError(null);
     spotlightEnable()
-      .then(accept)
+      .then((next) => {
+        accept(next);
+        // Turn on pre-chooses the recommended folders: review them before anything changes.
+        if (next.rows.some((r) => r.pending === "exclude")) setSheet("apply");
+      })
       .catch((e: unknown) => setActionError(String(e)))
       .finally(() => setEnabling(false));
   };

@@ -14,7 +14,7 @@
   "error.load": "Spotlight okunamadı: {{message}}",
   "error.action": "Olmadı: {{message}}",
   "cta.title": "Araç klasörlerini Spotlight'ın dışında tut",
-  "cta.body": "Klasörleri sen seçersin. Uygulayana kadar hiçbir şey değişmez.",
+  "cta.body": "Spotlight'ın indekslediği geliştirme klasörleri seçili gelir; önce gözden geçirirsin. Uygulayana kadar hiçbir şey değişmez.",
   "cta.files": "daha az indekslenecek dosya",
   "cta.changes": "günde daha az değişiklik",
   "cta.turnOn": "Aç",

@@ -14,7 +14,7 @@
   "error.load": "Could not read Spotlight: {{message}}",
   "error.action": "That did not work: {{message}}",
   "cta.title": "Keep tool folders out of Spotlight",
-  "cta.body": "You pick the folders. Nothing changes until you apply.",
+  "cta.body": "The dev folders Spotlight indexes come chosen; review them first. Nothing changes until you apply.",
   "cta.files": "fewer files to index",
   "cta.changes": "fewer changes a day",
   "cta.turnOn": "Turn on",

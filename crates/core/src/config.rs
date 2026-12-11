@@ -313,8 +313,8 @@ pub struct SpotlightSettings {
     /// The feature's main switch. Off by default; turning it off removes every folder
     /// Yardmaster added to Spotlight's privacy list (after a preview).
     pub enabled: bool,
-    /// Absolute folders the user chose to keep out of the index. Empty by default: no
-    /// folder is chosen until the user switches it on.
+    /// Absolute folders the user chose to keep out of the index. Empty by default; the
+    /// app's first Turn on fills it with the recommended folders for review.
     pub chosen: Vec<String>,
     /// Absolute folders the user added by hand, listed under "Your folders".
     pub extra_paths: Vec<String>,
