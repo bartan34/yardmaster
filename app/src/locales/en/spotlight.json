@@ -180,7 +180,7 @@
   "applying": "Applying {{count}} changes…",
   "error.applyFailed": "{{count}} changes did not apply: {{reason}}",
   "now.baselineHistory": "From the Mac's energy log",
-  "impact.settling": "Spotlight settling until {{time}}",
+  "impact.settling": "Settling until {{time}}",
   "impact.sourceLabel": "Where the numbers come from",
   "impact.sourcePowerlog": "CPU: the energy log macOS keeps (last {{days}} days), read-only. Memory: Yardmaster's samples, once a minute.",
   "impact.sourceSamples": "CPU and memory: Yardmaster's samples of Spotlight's processes, once a minute (macOS's energy log could not be read).",
