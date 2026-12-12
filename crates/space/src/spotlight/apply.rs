@@ -233,9 +233,11 @@ pub fn apply(plan: &Plan, cx: &Context<'_>) -> Result<ApplyReport, ListError> {
     if results.iter().any(|r| r.ok) {
         // The impact box leaves Spotlight's settling time after this out; a log that
         // cannot be written only costs that precision, never the apply.
+        // Entries already gone from the list were not put back: Spotlight has nothing
+        // to read again for them.
         let included = results
             .iter()
-            .filter(|r| r.ok && r.change == Change::Include)
+            .filter(|r| r.ok && r.change == Change::Include && !forgotten.contains(&r.path))
             .count();
         let _ = super::impact::mark_applied(
             &super::impact::file(cx.data_dir),
@@ -608,6 +610,16 @@ mod tests {
         let r = apply(&plan_undo_recorded(&a, None), &cx).unwrap();
         assert!(r.all_ok(), "{r:?}");
         assert_eq!(r.forgotten, vec![PathBuf::from("/Users/a/gone")]);
+        // Nothing was put back, so the mark does not make Spotlight settle.
+        let marks = crate::spotlight::impact::load(&crate::spotlight::impact::file(&data));
+        assert!(matches!(
+            marks.last(),
+            Some(crate::spotlight::impact::Line::Applied {
+                kept: false,
+                included: Some(0),
+                ..
+            })
+        ));
     }
 
     #[test]

@@ -803,12 +803,16 @@ fn with_recorder(f: impl FnOnce(&mut Recorder) -> std::io::Result<()>) {
     }
 }
 
-/// Whether the Mac slept since the sampler's previous round at `prev` (ms since the
-/// epoch): far more wall time passed than one round takes. A sample taken right then
-/// (or in a dark wake, which wakes the Mac for seconds) shows waking up, not use.
-fn slept(prev: Option<u64>, now: u64) -> bool {
-    let round = u64::try_from(SAMPLE_EVERY.as_millis()).unwrap_or(u64::MAX);
-    prev.is_some_and(|p| now.saturating_sub(p) > round.saturating_mul(2))
+/// More wall time than awake time between two rounds than this means the Mac slept.
+const SLEPT_MS: u64 = 30_000;
+
+/// Whether the Mac slept between two sampler rounds: `wall_ms` of clock time passed
+/// but only `awake_ms` of [`Instant`] time, which on macOS stops while the Mac sleeps.
+/// A slow round (a folder walk) adds to both, so it is not mistaken for sleep. A sample
+/// taken right after a sleep (or in a dark wake, which wakes the Mac for seconds)
+/// shows waking up, not use.
+fn slept(wall_ms: u64, awake_ms: u64) -> bool {
+    wall_ms.saturating_sub(awake_ms) > SLEPT_MS
 }
 
 fn sampler(shared: &Shared, data_dir: &Path) {
@@ -819,11 +823,15 @@ fn sampler(shared: &Shared, data_dir: &Path) {
         hour: 0,
         value: 0,
     };
-    let mut prev_round = None;
+    let mut prev_round: Option<(u64, Instant)> = None;
     loop {
-        let round_at = now_ms();
-        let woke = slept(prev_round, round_at);
-        prev_round = Some(round_at);
+        let round = (now_ms(), Instant::now());
+        let woke = prev_round.is_some_and(|(wall, awake)| {
+            let awake_ms =
+                u64::try_from(round.1.duration_since(awake).as_millis()).unwrap_or(u64::MAX);
+            slept(round.0.saturating_sub(wall), awake_ms)
+        });
+        prev_round = Some(round);
         let s = settings(shared);
         let folders = cache_get()
             .map(|r| excluded_folders(&r))
@@ -936,13 +944,14 @@ mod tests {
     }
 
     #[test]
-    fn a_long_gap_between_rounds_means_the_mac_slept() {
-        assert!(!slept(None, 1_000_000));
-        assert!(!slept(Some(1_000_000), 1_000_000 + 61_000));
-        assert!(!slept(Some(1_000_000), 1_000_000 + 120_000));
-        assert!(slept(Some(1_000_000), 1_000_000 + 17 * 60_000));
+    fn wall_time_beyond_awake_time_means_the_mac_slept() {
+        // A normal round, and a slow one (a long folder walk): awake the whole time.
+        assert!(!slept(61_000, 60_500));
+        assert!(!slept(10 * 60_000, 10 * 60_000 - 200));
+        // 17 minutes asleep, a minute awake.
+        assert!(slept(18 * 60_000, 60_000));
         // A clock set back is no sleep.
-        assert!(!slept(Some(1_000_000), 500_000));
+        assert!(!slept(0, 60_000));
     }
 
     #[test]

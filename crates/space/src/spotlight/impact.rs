@@ -686,7 +686,11 @@ fn settle_spans(lines: &[Line], kept_since_ms: Option<u64>) -> Vec<(u64, u64)> {
                 }
                 was_kept = kept;
             }
-            Line::Disabled { at_ms } => starts.push(at_ms),
+            Line::Disabled { at_ms } => {
+                starts.push(at_ms);
+                // Off keeps nothing out, whether or not an apply mark follows.
+                was_kept = false;
+            }
             _ => {}
         }
     }
@@ -1780,6 +1784,20 @@ mod tests {
                 (t + 9 * HOUR_MS, t + 9 * HOUR_MS + SETTLE_MS)
             ]
         );
+        // A turn-off with nothing to take out writes no Applied mark; the next turn-on
+        // still settles.
+        let off = t + 20 * HOUR_MS;
+        let on = t + 30 * HOUR_MS;
+        let mut more = lines.clone();
+        more.push(Line::Disabled { at_ms: off });
+        more.push(Line::Applied {
+            at_ms: on,
+            kept: true,
+            included: Some(0),
+        });
+        let spans = settle_spans(&more, Some(t));
+        assert!(spans.contains(&(off, off + SETTLE_MS)));
+        assert!(spans.contains(&(on, on + SETTLE_MS)));
     }
 
     #[test]
