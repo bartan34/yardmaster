@@ -218,9 +218,11 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   once a minute (`spotlight/impact.jsonl`, counts only), and change counts come from a
   bounded mtime walk; folder counts come from `mdfind -count`. CPU history comes from
   the energy log macOS keeps (`spotlight::powerlog`): `/usr/bin/sqlite3` opens
-  `CurrentPowerlog.PLSQL` read-only and immutable with one fixed query that sums the
-  Spotlight coalitions only (no other app's row leaves the query); nothing is written,
-  copied, or stored from it, and any failure falls back to the samples. The MCP server only
+  `CurrentPowerlog.PLSQL` read-only (immutable only when that fails) with one fixed
+  query that returns, per interval, the Spotlight coalitions' sum and the whole Mac's
+  total, used only to leave out intervals the Mac slept through (no other app's row
+  or name leaves the query); nothing is written, copied, or stored from it, and any
+  failure falls back to the samples. The MCP server only
   reads (`spotlight_status`). Tests use fake `osascript`, `mdfind`, `ps`, and `sqlite3`; never run
   an apply against the real list while developing.
 - **Claude Code limits policy** (`yardmaster-agents::claude_limits`, the fallback

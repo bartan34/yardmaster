@@ -4132,7 +4132,15 @@ function spotSeries(hours: number, keptFrom: number | null): SpotlightPoint[] {
       // powerlog reaches back before Yardmaster's samples: the oldest hours have CPU only.
       memory: !empty && h >= hours - 40,
       settling: keptFrom !== null && at >= keptFrom && at < keptFrom + 2 * HOUR,
+      saved_secs: null,
     });
+  }
+  // The running total over the counted kept hours, as Rust sends it.
+  let total = 0;
+  for (const p of points) {
+    if (!p.kept || p.settling || p.hours === 0) continue;
+    total += (62 - p.cpu_avg) * 36 * p.hours;
+    p.saved_secs = Math.max(0, total);
   }
   return points;
 }

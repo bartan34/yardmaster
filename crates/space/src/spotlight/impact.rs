@@ -72,6 +72,11 @@ pub struct Point {
     /// such hours are drawn but count in neither window.
     #[serde(default)]
     pub settling: bool,
+    /// CPU seconds saved so far, through this hour: the running total behind
+    /// [`Impact::cpu_saved_secs`] (never below zero), on the hours "after" counts;
+    /// `None` on every other hour.
+    #[serde(default)]
+    pub saved_secs: Option<f64>,
 }
 
 /// Where the CPU figures come from.
@@ -211,6 +216,10 @@ pub enum Line {
         at_ms: u64,
         /// Whether Yardmaster keeps at least one folder out afterwards.
         kept: bool,
+        /// Folders put back into Spotlight (which reads them again); absent in older
+        /// logs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        included: Option<u32>,
     },
 }
 
@@ -231,6 +240,8 @@ const PROCESSES: [&str; 6] = [
 const HOUR_MS: u64 = 3_600_000;
 const DAY_MS: u64 = 24 * HOUR_MS;
 const SAMPLE_SECS: f64 = 60.0;
+/// Two samples further apart than this have a gap between them (sleep, a hold).
+const MAX_PAIR_SECS: f64 = 2.5 * SAMPLE_SECS;
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const KEEP_LINES: usize = 10_000;
 const MAX_CHURN_THREADS: usize = 4;
@@ -344,14 +355,33 @@ pub fn mark(file: &Path, enabled: bool, at_ms: u64) -> io::Result<()> {
     append(file, &line)
 }
 
-/// Appends an `Applied` line: an apply changed the list, and `kept` says whether
-/// Yardmaster keeps at least one folder out afterwards.
+/// Appends an `Applied` line: an apply changed the list, `kept` says whether
+/// Yardmaster keeps at least one folder out afterwards, and `included` how many folders
+/// it put back.
 ///
 /// # Errors
 ///
 /// When the log cannot be written.
-pub fn mark_applied(file: &Path, at_ms: u64, kept: bool) -> io::Result<()> {
-    append(file, &Line::Applied { at_ms, kept })
+pub fn mark_applied(file: &Path, at_ms: u64, kept: bool, included: u32) -> io::Result<()> {
+    append(
+        file,
+        &Line::Applied {
+            at_ms,
+            kept,
+            included: Some(included),
+        },
+    )
+}
+
+/// Whether an apply leaves Spotlight settling, so the next [`SETTLE_MS`] count in
+/// neither window: it started or stopped keeping folders out (Spotlight purges or
+/// reads again a whole set), or put folders back (Spotlight reads them again). Keeping
+/// one more folder out while others already are only drops that folder's entries,
+/// which is light, and does not settle. `included` is `None` for older logs, where only
+/// the start or stop counts.
+#[must_use]
+pub fn apply_settles(was_kept: bool, kept: bool, included: Option<u32>) -> bool {
+    was_kept != kept || included.is_some_and(|n| n > 0)
 }
 
 #[derive(Debug)]
@@ -365,16 +395,28 @@ struct Bucket {
 impl Bucket {
     #[allow(clippy::cast_precision_loss)] // sample counts and KiB are small
     fn line(&self) -> Option<Line> {
-        let first = self.samples.first()?;
-        let last = self.samples.last()?;
+        self.samples.first()?;
         let n = self.samples.len() as f64;
         let cpu_avg = self.samples.iter().map(|s| s.cpu_pct).sum::<f64>() / n;
         let cpu_peak = self.samples.iter().map(|s| s.cpu_pct).fold(0.0, f64::max);
         let rss_sum: u64 = self.samples.iter().map(|s| s.rss_kb).sum();
         let rss_peak = self.samples.iter().map(|s| s.rss_kb).max().unwrap_or(0);
-        let delta = last.cpu_secs - first.cpu_secs;
-        let span = last.at_ms.saturating_sub(first.at_ms) as f64 / 1000.0;
-        let per_hour = if self.samples.len() > 1 && delta >= 0.0 && span > 0.0 {
+        // CPU time between consecutive samples, over the time between them; pairs with
+        // a gap (the Mac slept, or samples were held) are left out, so sleep does not
+        // dilute the rate.
+        let (mut delta, mut span) = (0.0, 0.0);
+        let mut broken = false;
+        for pair in self.samples.windows(2) {
+            let gap = pair[1].at_ms.saturating_sub(pair[0].at_ms) as f64 / 1000.0;
+            let d = pair[1].cpu_secs - pair[0].cpu_secs;
+            if d < 0.0 {
+                broken = true;
+            } else if gap > 0.0 && gap <= MAX_PAIR_SECS {
+                delta += d;
+                span += gap;
+            }
+        }
+        let per_hour = if !broken && span > 0.0 {
             delta / span * 3600.0
         } else {
             cpu_avg / 100.0 * 3600.0
@@ -436,6 +478,26 @@ impl Recorder {
         if let Some(b) = self.open.as_mut() {
             b.samples.push(s);
             b.skipped = skipped_changes;
+        }
+        Ok(())
+    }
+
+    /// The open hour's line as it would be written now, so the current hour counts
+    /// before it ends; `None` without samples.
+    #[must_use]
+    pub fn open_line(&self) -> Option<Line> {
+        self.open.as_ref().and_then(Bucket::line)
+    }
+
+    /// Writes the open hour's line now (the app quitting); later samples in the same
+    /// hour start a new line, which [`summarize`] merges with this one.
+    ///
+    /// # Errors
+    ///
+    /// When the log cannot be written.
+    pub fn flush(&mut self) -> io::Result<()> {
+        if let Some(line) = self.open.take().as_ref().and_then(Bucket::line) {
+            append(&self.file, &line)?;
         }
         Ok(())
     }
@@ -525,24 +587,10 @@ fn matched_before(
     after: &[(u64, Window)],
     day_start_ms: u64,
 ) -> Option<Window> {
-    if before.is_empty() {
-        return None;
-    }
-    let all = combine(before.iter().map(|(_, w)| w));
+    let (all, slots) = before_slots(before, day_start_ms)?;
     if after.is_empty() {
         return Some(all);
     }
-    let mut by_hour: [Vec<Window>; 24] = Default::default();
-    for (at, w) in before {
-        by_hour[hour_of_day(*at, day_start_ms)].push(*w);
-    }
-    let slots: Vec<Option<Window>> = by_hour
-        .iter()
-        .map(|ws| {
-            let c = combine(ws.iter());
-            (c.hours > 0.0).then_some(c)
-        })
-        .collect();
     let (mut weight, mut avg, mut per_hour) = (0.0, 0.0, 0.0);
     for (at, a) in after {
         let b = slots[hour_of_day(*at, day_start_ms)].unwrap_or(all);
@@ -560,13 +608,59 @@ fn matched_before(
     })
 }
 
+/// Every before hour combined, and combined per local hour of day (`None` where that
+/// hour has none); `None` without before hours.
+fn before_slots(
+    before: &[(u64, Window)],
+    day_start_ms: u64,
+) -> Option<(Window, Vec<Option<Window>>)> {
+    if before.is_empty() {
+        return None;
+    }
+    let all = combine(before.iter().map(|(_, w)| w));
+    let mut by_hour: [Vec<Window>; 24] = Default::default();
+    for (at, w) in before {
+        by_hour[hour_of_day(*at, day_start_ms)].push(*w);
+    }
+    let slots = by_hour
+        .iter()
+        .map(|ws| {
+            let c = combine(ws.iter());
+            (c.hours > 0.0).then_some(c)
+        })
+        .collect();
+    Some((all, slots))
+}
+
+/// CPU seconds saved through each after hour, oldest first: each hour's drop from the
+/// before hours at the same hour of day ([`matched_before`]'s match), summed; the sum
+/// over every hour equals the drop between the matched windows times the after hours.
+fn saved_running(
+    before: &[(u64, Window)],
+    after: &[(u64, Window)],
+    day_start_ms: u64,
+) -> Vec<(u64, f64)> {
+    let Some((all, slots)) = before_slots(before, day_start_ms) else {
+        return Vec::new();
+    };
+    let mut total = 0.0;
+    after
+        .iter()
+        .map(|(at, a)| {
+            let b = slots[hour_of_day(*at, day_start_ms)].unwrap_or(all);
+            total += (b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours;
+            (*at, total)
+        })
+        .collect()
+}
+
 /// Whether a folder was kept out at `t`, from the `Applied` / `Disabled` marks, when
 /// any `Applied` mark is at or before `t`; `None` for older logs without them.
 fn kept_by_marks(lines: &[Line], t: u64) -> Option<bool> {
     let mut state = None;
     for l in lines {
         match *l {
-            Line::Applied { at_ms, kept } if at_ms <= t => state = Some(kept),
+            Line::Applied { at_ms, kept, .. } if at_ms <= t => state = Some(kept),
             Line::Disabled { at_ms } if at_ms <= t && state.is_some() => state = Some(false),
             _ => {}
         }
@@ -574,16 +668,28 @@ fn kept_by_marks(lines: &[Line], t: u64) -> Option<bool> {
     state
 }
 
-/// The spans Spotlight settles in: after each apply that changed the list and each
-/// turn-off, and, for logs without `Applied` marks, after the first kept hour.
+/// The spans Spotlight settles in: after each apply that settles it
+/// ([`apply_settles`]) and each turn-off, and, for logs without `Applied` marks, after
+/// the first kept hour.
 fn settle_spans(lines: &[Line], kept_since_ms: Option<u64>) -> Vec<(u64, u64)> {
-    let mut starts: Vec<u64> = lines
-        .iter()
-        .filter_map(|l| match *l {
-            Line::Applied { at_ms, .. } | Line::Disabled { at_ms } => Some(at_ms),
-            _ => None,
-        })
-        .collect();
+    let mut starts = Vec::new();
+    let mut was_kept = false;
+    for l in lines {
+        match *l {
+            Line::Applied {
+                at_ms,
+                kept,
+                included,
+            } => {
+                if apply_settles(was_kept, kept, included) {
+                    starts.push(at_ms);
+                }
+                was_kept = kept;
+            }
+            Line::Disabled { at_ms } => starts.push(at_ms),
+            _ => {}
+        }
+    }
     if let Some(k) = kept_since_ms {
         let marked = lines.iter().any(|l| {
             matches!(*l, Line::Applied { at_ms, .. }
@@ -648,7 +754,9 @@ pub fn summarize(
                     enabled: true,
                     ..
                 } if at_ms >= from => Some(at_ms),
-                Line::Applied { at_ms, kept: true } if at_ms >= t => Some(at_ms - at_ms % HOUR_MS),
+                Line::Applied {
+                    at_ms, kept: true, ..
+                } if at_ms >= t => Some(at_ms - at_ms % HOUR_MS),
                 _ => None,
             })
             .min()
@@ -716,9 +824,11 @@ pub fn summarize(
                 kept,
                 memory: w.mem_hours > 0.0,
                 settling,
+                saved_secs: None,
             });
         }
-        let after_hour = kept && at >= cutoff;
+        // Kept hours of an earlier run (before the latest turn-on) are in neither window.
+        let after_hour = kept && kept_since_ms.is_some_and(|k| at >= k) && at >= cutoff;
         if after_hour {
             skipped = skipped.saturating_add(r.skipped);
         }
@@ -737,6 +847,12 @@ pub fn summarize(
             history_from_ms = Some(at);
         }
     }
+    let running = saved_running(&before, &after, day_start_ms);
+    for p in &mut series {
+        if let Ok(i) = running.binary_search_by_key(&p.at_ms, |&(at, _)| at) {
+            p.saved_secs = Some(running[i].1.max(0.0));
+        }
+    }
     let before = matched_before(&before, &after, day_start_ms);
     let after = (!after.is_empty()).then(|| combine(after.iter().map(|(_, w)| w)));
     let comparable = before
@@ -745,9 +861,10 @@ pub fn summarize(
     let memory_comparable = before
         .zip(after)
         .is_some_and(|(b, a)| b.mem_hours > 0.0 && a.mem_hours >= MIN_MEMORY_HOURS);
+    // The running total's end, so the headline and the chart agree.
     let cpu_saved_secs = before
         .zip(after)
-        .map(|(b, a)| ((b.cpu_secs_per_hour - a.cpu_secs_per_hour) * a.hours).max(0.0));
+        .map(|_| running.last().map_or(0.0, |&(_, t)| t).max(0.0));
     Impact {
         range,
         enabled_at_ms,
@@ -1149,6 +1266,7 @@ mod tests {
             Line::Applied {
                 at_ms: on,
                 kept: true,
+                included: None,
             },
             hour(on + DAY_MS, true, 10.0, 3.0, 5),
             hour(now - HOUR_MS, true, 30.0, 3.0, 7),
@@ -1223,6 +1341,7 @@ mod tests {
                 Line::Applied {
                     at_ms: on,
                     kept: true,
+                    included: None,
                 },
                 hour(on + 3 * HOUR_MS, true, 10.0, after_hours, 0),
             ]
@@ -1503,6 +1622,7 @@ mod tests {
             Line::Applied {
                 at_ms: applied,
                 kept: true,
+                included: None,
             },
         ];
         // The sampler wrote kept hours from the third hour on.
@@ -1551,9 +1671,11 @@ mod tests {
             lines.push(hour(day + 2 * HOUR_MS, false, 0.0, 1.0, 0));
             lines.push(hour(day + 10 * HOUR_MS, false, 100.0, 1.0, 0));
         }
+        lines.push(Line::Enabled { at_ms: midnight });
         lines.push(Line::Applied {
             at_ms: midnight,
             kept: true,
+            included: None,
         });
         lines.push(hour(midnight + 10 * HOUR_MS, true, 50.0, 1.0, 0));
         let now = midnight + 11 * HOUR_MS;
@@ -1578,6 +1700,7 @@ mod tests {
             Line::Applied {
                 at_ms: t,
                 kept: true,
+                included: None,
             },
             Line::Disabled {
                 at_ms: t + 5 * HOUR_MS,
@@ -1595,12 +1718,13 @@ mod tests {
     fn applied_marks_and_early_close() {
         let dir = tempfile::tempdir().unwrap();
         let f = file(dir.path());
-        mark_applied(&f, 7, true).unwrap();
+        mark_applied(&f, 7, true, 0).unwrap();
         assert_eq!(
             load(&f),
             vec![Line::Applied {
                 at_ms: 7,
-                kept: true
+                kept: true,
+                included: Some(0),
             }]
         );
         let mut r = Recorder::new(f.clone());
@@ -1619,6 +1743,156 @@ mod tests {
         );
         r.close_if_changed(true).unwrap();
         assert_eq!(load(&f).len(), 2);
+    }
+
+    #[test]
+    fn only_applies_that_start_stop_or_put_back_settle() {
+        assert!(apply_settles(false, true, None));
+        assert!(apply_settles(true, false, Some(0)));
+        assert!(apply_settles(true, true, Some(1)));
+        assert!(!apply_settles(true, true, Some(0)));
+        assert!(!apply_settles(true, true, None));
+        let t = 100 * DAY_MS;
+        let lines = vec![
+            Line::Applied {
+                at_ms: t,
+                kept: true,
+                included: Some(0),
+            },
+            // One more folder kept out: no settling.
+            Line::Applied {
+                at_ms: t + 5 * HOUR_MS,
+                kept: true,
+                included: Some(0),
+            },
+            // A folder put back: Spotlight reads it again.
+            Line::Applied {
+                at_ms: t + 9 * HOUR_MS,
+                kept: true,
+                included: Some(1),
+            },
+        ];
+        let spans = settle_spans(&lines, Some(t));
+        assert_eq!(
+            spans,
+            vec![
+                (t, t + SETTLE_MS),
+                (t + 9 * HOUR_MS, t + 9 * HOUR_MS + SETTLE_MS)
+            ]
+        );
+    }
+
+    #[test]
+    fn kept_hours_of_an_earlier_run_are_in_neither_window() {
+        let now = 100 * DAY_MS;
+        let old = now - 10 * DAY_MS;
+        let on = now - DAY_MS;
+        let lines = vec![
+            Line::Enabled { at_ms: old },
+            Line::Applied {
+                at_ms: old,
+                kept: true,
+                included: Some(0),
+            },
+            hour(old + 5 * HOUR_MS, true, 99.0, 1.0, 50),
+            Line::Disabled {
+                at_ms: old + DAY_MS,
+            },
+            Line::Applied {
+                at_ms: old + DAY_MS,
+                kept: false,
+                included: Some(1),
+            },
+            hour(on - 5 * HOUR_MS, false, 40.0, 1.0, 0),
+            Line::Enabled { at_ms: on },
+            Line::Applied {
+                at_ms: on,
+                kept: true,
+                included: Some(0),
+            },
+            hour(on + 5 * HOUR_MS, true, 10.0, 1.0, 3),
+        ];
+        let i = summarize(&lines, ImpactRange::Total, now, 0, None, 4, None);
+        let a = i.after.unwrap();
+        assert!((a.hours - 1.0).abs() < 1e-9 && (a.cpu_avg - 10.0).abs() < 1e-9);
+        assert_eq!(i.skipped_changes, Some(3));
+        // Turned off: nothing is "after", whatever older runs kept out.
+        let off = summarize(&lines[..6], ImpactRange::Total, now, 0, None, 4, None);
+        assert!(off.after.is_none() && off.cpu_saved_secs.is_none());
+    }
+
+    #[test]
+    fn open_hour_is_readable_and_flushed() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = file(dir.path());
+        let mut r = Recorder::new(f.clone());
+        assert!(r.open_line().is_none());
+        r.push(smp(5 * HOUR_MS, 1.0, 1024, 10.0), true, 2).unwrap();
+        r.push(smp(5 * HOUR_MS + 60_000, 3.0, 1024, 11.0), true, 2)
+            .unwrap();
+        let Some(Line::Hour { samples, .. }) = r.open_line() else {
+            panic!("no open line");
+        };
+        assert_eq!(samples, 2);
+        assert!(load(&f).is_empty());
+        r.flush().unwrap();
+        assert_eq!(load(&f).len(), 1);
+        assert!(r.open_line().is_none());
+        r.flush().unwrap();
+        assert_eq!(load(&f).len(), 1);
+    }
+
+    #[test]
+    fn cpu_rate_skips_gaps_between_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = file(dir.path());
+        let mut r = Recorder::new(f.clone());
+        let h = 7 * HOUR_MS;
+        // 6 CPU seconds in the first minute, then 40 minutes asleep (1 CPU second), then
+        // 6 more in a minute: 12 s over 2 awake minutes, not 13 s over 42 minutes.
+        r.push(smp(h, 10.0, 1024, 100.0), true, 0).unwrap();
+        r.push(smp(h + 60_000, 10.0, 1024, 106.0), true, 0).unwrap();
+        r.push(smp(h + 41 * 60_000, 10.0, 1024, 107.0), true, 0)
+            .unwrap();
+        r.push(smp(h + 42 * 60_000, 10.0, 1024, 113.0), true, 0)
+            .unwrap();
+        let Some(Line::Hour { window, .. }) = r.open_line() else {
+            panic!("no open line");
+        };
+        assert!((window.cpu_secs_per_hour - 12.0 / 120.0 * 3600.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn saved_series_runs_up_to_the_headline() {
+        let midnight = 100 * DAY_MS;
+        let mut lines = Vec::new();
+        for d in 1..=3 {
+            let day = midnight - d * DAY_MS;
+            lines.push(hour(day + 9 * HOUR_MS, false, 20.0, 1.0, 0));
+            lines.push(hour(day + 10 * HOUR_MS, false, 2.0, 1.0, 0));
+        }
+        lines.push(Line::Enabled { at_ms: midnight });
+        lines.push(Line::Applied {
+            at_ms: midnight,
+            kept: true,
+            included: Some(0),
+        });
+        // 09:00 saves (200 - 50) s; 10:00 costs (100 - 20) s more than before.
+        lines.push(hour(midnight + 9 * HOUR_MS, true, 5.0, 1.0, 0));
+        lines.push(hour(midnight + 10 * HOUR_MS, true, 10.0, 1.0, 0));
+        let now = midnight + 11 * HOUR_MS;
+        let i = summarize(&lines, ImpactRange::Total, now, midnight, None, 4, None);
+        let saved: Vec<f64> = i.series.iter().filter_map(|p| p.saved_secs).collect();
+        assert_eq!(saved.len(), 2);
+        assert!((saved[0] - 150.0).abs() < 1e-9);
+        assert!((saved[1] - 70.0).abs() < 1e-9);
+        assert!((i.cpu_saved_secs.unwrap() - 70.0).abs() < 1e-9);
+        // Before hours carry no running total.
+        assert!(i
+            .series
+            .iter()
+            .filter(|p| !p.kept)
+            .all(|p| p.saved_secs.is_none()));
     }
 
     #[test]

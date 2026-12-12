@@ -169,7 +169,7 @@
   "err.list.garbled": "Spotlight's list was unreadable: {{detail}}",
   "impact.today": "Today",
   "impact.gatheringInfoLabel": "How the comparison works",
-  "impact.gatheringInfo": "Yardmaster compares Spotlight's load with folders kept out against the hours before, at the same hours of the day. It needs 6 hours in each. CPU comes from the energy log macOS keeps (Yardmaster's own samples where the log has none), memory from Yardmaster's samples. The 2 hours after each change of the list are left out while Spotlight clears or reads folders again. Until then the cards show the live reading (\"now\") and an early estimate.",
+  "impact.gatheringInfo": "Yardmaster compares Spotlight's load with folders kept out against the hours before, at the same hours of the day. It needs 6 hours in each. CPU comes from the energy log macOS keeps (Yardmaster's own samples where the log has none), memory from Yardmaster's samples. The 2 hours after folders start or stop being kept out, or one is put back, are left out while Spotlight clears or reads folders again. Until then the cards show the live reading (\"now\") and an early estimate.",
   "impact.sparkBeforeTitle": "{{when}}: {{value}} (before)",
   "impact.savedEmpty": "CPU time saved: not enough hours yet",
   "impact.changesHour": "{{time}} · {{count}} files changed",

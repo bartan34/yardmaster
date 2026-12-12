@@ -46,6 +46,9 @@ type SharedState<'a> = State<'a, Arc<Shared>>;
 
 static CACHE: OnceLock<Mutex<Option<SpotlightReport>>> = OnceLock::new();
 static LATEST: Mutex<Option<Sample>> = Mutex::new(None);
+/// The sampler's recorder, shared so the box can show the open hour and quitting can
+/// write it to the log.
+static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 /// powerlog's hours and when they were read; read again after [`HISTORY_EVERY`].
 static HISTORY: Mutex<Option<(Instant, Option<Vec<CpuHour>>)>> = Mutex::new(None);
 /// powerlog writes an interval every 5 to 45 minutes; reading it more often adds
@@ -641,7 +644,16 @@ fn impact_now(range: ImpactRange) -> Result<Impact, String> {
         Some(s)
     });
     let dir = data_dir()?;
-    let lines = impact::load(&impact::file(&dir));
+    let mut lines = impact::load(&impact::file(&dir));
+    // The hour still open counts too: it reaches the log only when it ends.
+    if let Some(open) = RECORDER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(Recorder::open_line)
+    {
+        lines.push(open);
+    }
     let now = now_ms();
     let history = history(now);
     let mut summary = impact::summarize(
@@ -776,14 +788,42 @@ impl Skipped {
     }
 }
 
+/// Writes the open hour's readings to the log; called when the app quits.
+pub fn flush_impact() {
+    with_recorder(Recorder::flush);
+}
+
+/// Runs `f` on the shared recorder (when the sampler started one) and logs its error.
+fn with_recorder(f: impl FnOnce(&mut Recorder) -> std::io::Result<()>) {
+    let mut held = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(r) = held.as_mut() {
+        if let Err(e) = f(r) {
+            eprintln!("yardmaster: spotlight impact log: {e}");
+        }
+    }
+}
+
+/// Whether the Mac slept since the sampler's previous round at `prev` (ms since the
+/// epoch): far more wall time passed than one round takes. A sample taken right then
+/// (or in a dark wake, which wakes the Mac for seconds) shows waking up, not use.
+fn slept(prev: Option<u64>, now: u64) -> bool {
+    let round = u64::try_from(SAMPLE_EVERY.as_millis()).unwrap_or(u64::MAX);
+    prev.is_some_and(|p| now.saturating_sub(p) > round.saturating_mul(2))
+}
+
 fn sampler(shared: &Shared, data_dir: &Path) {
-    let mut recorder = Recorder::new(impact::file(data_dir));
+    *RECORDER.lock().unwrap_or_else(PoisonError::into_inner) =
+        Some(Recorder::new(impact::file(data_dir)));
     let mut skipped = Skipped {
         at: None,
         hour: 0,
         value: 0,
     };
+    let mut prev_round = None;
     loop {
+        let round_at = now_ms();
+        let woke = slept(prev_round, round_at);
+        prev_round = Some(round_at);
         let s = settings(shared);
         let folders = cache_get()
             .map(|r| excluded_folders(&r))
@@ -791,25 +831,22 @@ fn sampler(shared: &Shared, data_dir: &Path) {
         let kept = s.enabled && !folders.is_empty();
         // The hour's readings so far go to the log as soon as the state changes, so
         // "before" keeps them through the hold after an apply.
-        if let Err(e) = recorder.close_if_changed(kept) {
-            eprintln!("yardmaster: spotlight impact log: {e}");
-        }
+        with_recorder(|r| r.close_if_changed(kept));
         let quiet_now = quiet(
             now_ms(),
             QUIET_UNTIL_MS.load(Ordering::Acquire),
             MEASURING.load(Ordering::Acquire),
         );
-        if s.sample && !quiet_now {
+        if s.sample && !quiet_now && !woke {
             if let Some(sample) = impact::sample(&SystemRunner) {
                 *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = Some(sample);
+                // Outside the recorder's lock: this may walk the folders.
                 let extra = if folders.is_empty() {
                     0
                 } else {
                     skipped.get(&folders, now_ms())
                 };
-                if let Err(e) = recorder.push(sample, kept, extra) {
-                    eprintln!("yardmaster: spotlight impact log: {e}");
-                }
+                with_recorder(|r| r.push(sample, kept, extra));
             }
         }
         maybe_measure_churn(data_dir);
@@ -896,6 +933,16 @@ mod tests {
         assert!(quiet(1000, 1001, 0));
         assert!(!quiet(1000, 1000, 0));
         assert!(!quiet(1000, 0, 0));
+    }
+
+    #[test]
+    fn a_long_gap_between_rounds_means_the_mac_slept() {
+        assert!(!slept(None, 1_000_000));
+        assert!(!slept(Some(1_000_000), 1_000_000 + 61_000));
+        assert!(!slept(Some(1_000_000), 1_000_000 + 120_000));
+        assert!(slept(Some(1_000_000), 1_000_000 + 17 * 60_000));
+        // A clock set back is no sleep.
+        assert!(!slept(Some(1_000_000), 500_000));
     }
 
     #[test]
