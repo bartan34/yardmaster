@@ -233,10 +233,15 @@ pub fn apply(plan: &Plan, cx: &Context<'_>) -> Result<ApplyReport, ListError> {
     if results.iter().any(|r| r.ok) {
         // The impact box leaves Spotlight's settling time after this out; a log that
         // cannot be written only costs that precision, never the apply.
+        let included = results
+            .iter()
+            .filter(|r| r.ok && r.change == Change::Include)
+            .count();
         let _ = super::impact::mark_applied(
             &super::impact::file(cx.data_dir),
             now_ms(),
             !applied.entries.is_empty(),
+            u32::try_from(included).unwrap_or(u32::MAX),
         );
     }
     Ok(ApplyReport { results, forgotten })

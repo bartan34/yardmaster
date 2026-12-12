@@ -90,6 +90,8 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   const memCompare = impact?.memory_comparable === true;
   const collecting = t("spotlight.impact.collecting");
   const clock = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" });
+  // Memory needs one hour after: "0.6 of 1 h", not "0 of 1 h" for most of it.
+  const tenths = new Intl.NumberFormat(language(), { maximumFractionDigits: 1 });
   const settlingText = impact?.settle_until_ms != null ? t("spotlight.impact.settling", { time: clock.format(impact.settle_until_ms) }) : null;
   const days = impact?.history_from_ms != null ? Math.max(1, Math.round((Date.now() - impact.history_from_ms) / 86_400_000)) : 0;
   const source =
@@ -102,7 +104,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
   const cpuValue = after ? after.cpu_avg : now?.cpu_pct;
   const memAfter = after && after.mem_hours > 0 ? after : null;
   const memValue = memAfter ? memAfter.rss_avg_mb : now ? now.rss_kb / 1024 : undefined;
-  const memStatus = settlingText ?? (memCompare || !memAfter ? null : t("spotlight.impact.early", { have: Math.floor(memAfter.mem_hours), need: 1 }));
+  const memStatus = settlingText ?? (memCompare || !memAfter ? null : t("spotlight.impact.early", { have: tenths.format(Math.floor(memAfter.mem_hours * 10) / 10), need: 1 }));
   const saved = impact?.cpu_saved_secs ?? null;
   const savedStatus = saved == null ? cpuStatus : compare ? null : t("spotlight.impact.early", { have, need });
   // A status takes a second line in its card; when any card has one, every card keeps

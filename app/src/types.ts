@@ -2829,6 +2829,8 @@ export interface SpotlightPoint {
   memory: boolean;
   /** Spotlight was settling after a change of the list: drawn, counted in neither window. */
   settling: boolean;
+  /** CPU seconds saved so far in the range, up to and including this hour (counted after hours only, else null); the last equals `cpu_saved_secs`. */
+  saved_secs: number | null;
 }
 
 /** Files changed in one hour (the Ledger chart). */

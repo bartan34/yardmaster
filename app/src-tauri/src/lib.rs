@@ -269,7 +269,10 @@ fn on_run_event(event: &RunEvent) {
                 api.prevent_exit();
             }
         }
-        RunEvent::Exit => lifecycle::on_exit(),
+        RunEvent::Exit => {
+            spotlight_view::flush_impact();
+            lifecycle::on_exit();
+        }
         _ => {}
     }
 }

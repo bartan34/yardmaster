@@ -45,17 +45,6 @@ export function sparkSlots(impact: SpotlightImpact, metric: SparkMetric, limit =
     });
 }
 
-/** Running total of CPU seconds saved over the kept slots (CPU % of one core times 36 s per hour). */
-export function savedRunning(slots: SparkSlot[]): { at: number; total: number }[] {
-  let total = 0;
-  return slots
-    .filter((s) => s.kept)
-    .map((s) => {
-      total += s.would === null || s.settling ? 0 : (Math.max(0, s.would - s.now) * 3600) / 100;
-      return { at: s.at, total };
-    });
-}
-
 function Stripes({ children, label }: { children?: React.ReactNode; label: string }) {
   return (
     <div role="img" aria-label={label} className="mt-2 flex h-[46px] items-end justify-end border-b border-line">
@@ -146,11 +135,11 @@ export function SpotlightSpark({
 /** Most points the saved-time line carries; longer ranges are thinned (the last point is always kept). */
 const LINE_POINTS = 120;
 
-/** The running total of CPU time saved across the range: an accent line over a faint area, no axes. */
+/** The running total of CPU time saved across the range (Rust's, the same sum as the headline): an accent line over a faint area, no axes. */
 export function SpotlightSavedSpark({ impact }: { impact: SpotlightImpact }) {
   const { t } = useT();
   const running = useMemo(() => {
-    const all = savedRunning(sparkSlots(impact, "cpu", Number.POSITIVE_INFINITY));
+    const all = impact.series.flatMap((p) => (p.saved_secs === null ? [] : [{ at: p.at_ms, total: p.saved_secs }]));
     if (all.length <= LINE_POINTS) return all;
     const stride = Math.ceil(all.length / LINE_POINTS);
     return all.filter((_, i) => i % stride === 0 || i === all.length - 1);
