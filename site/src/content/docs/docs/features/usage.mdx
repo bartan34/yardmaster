@@ -18,7 +18,7 @@ Usage answers two questions: how many tokens your agents used, and how much of e
 
     <Shot src="/shots/docs/usage-tokens-light.webp" srcDark="/shots/docs/usage-tokens-dark.webp" alt="Usage view, 7 d period, all agents, bar chart split by agent with project and model lists" caption="Usage, 7 d." />
 
-    Click the refresh button in the header (**Scan again**) to read the session files again.
+    Click the refresh button in the header (**Scan again**) to read the session files again. The popover’s Now and Tokens tabs refresh every minute while focused. Press **⌘R** in the popover to refresh immediately.
   </TabItem>
   <TabItem label="CLI" icon="terminal">
     ```sh
@@ -100,7 +100,7 @@ Most agents have a short window (5 hours) and a weekly window. Yardmaster shows 
     OpenCode, Pi, Qwen Code, Kimi Code, and Copilot CLI keep no limits on disk.
     ```
 
-    `limits` prints the readings Yardmaster kept: Codex from its latest session file, Claude Code, Cursor, and Gemini from their last reading. It does not ask any server itself. Add `--json` for JSON.
+    `limits` prints the readings Yardmaster kept: Codex from the latest reading in recent sessions, Claude Code, Cursor, and Gemini from their last reading. It does not ask any server itself. Add `--json` for JSON.
   </TabItem>
   <TabItem label="MCP" icon="seti:json">
     Tool: `get_limits` (read-only, local only). No arguments.
@@ -196,7 +196,7 @@ Background reads happen at most every 5 minutes and never under **Manual**. The 
 
 ### Codex
 
-Codex's 5-hour and weekly windows come from the newest session file on disk, so there is nothing to turn on and no request.
+Yardmaster compares the timestamps of 5-hour and weekly limit readings in recent Codex sessions, including older sessions you resumed. These readings come from local files and update when Codex records new usage.
 
 **Codex free resets** is separate and off by default. Turn it on with <UiPath path={["Settings", "General", "Limits", "Codex free resets"]} /> (`codex_resets`). It sends `GET chatgpt.com/backend-api/wham/rate-limit-reset-credits` with the access token and account id from Codex's `auth.json`, which Yardmaster never refreshes or writes back. An expired sign-in asks you to run `codex`. It runs at most every 30 minutes, never under **Manual**, and stores the count and expiry dates only. Turning it off removes the reading.
 

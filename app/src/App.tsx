@@ -15,7 +15,7 @@ import { Settings } from "./components/Settings";
 import { Button, SectionLabel, SkeletonRows, TabBar } from "./components/ui";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
-import { prefetchPopoverUsage } from "./hooks/usePopoverUsage";
+import { prefetchPopoverUsage, refreshPopoverUsage } from "./hooks/usePopoverUsage";
 import { usePorts } from "./hooks/usePorts";
 import { canStop, rowActions } from "./lib/actions";
 import {
@@ -84,6 +84,11 @@ export function App() {
   useAppearance(config.config.app);
   useLanguage(config.config.app.language);
   return <PortsView ports={ports} config={config} mode="popover" />;
+}
+
+function refreshView() {
+  void rescan();
+  refreshPopoverUsage();
 }
 
 interface PortsViewProps {
@@ -261,7 +266,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         setQuery("");
       },
       openWindow: (next) => void openDashboard(next),
-      refresh: () => void rescan(),
+      refresh: refreshView,
       measureDisk: () => {
         void spaceOverview(true).catch(() => undefined);
         void openDashboard("reclaim");
@@ -315,7 +320,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
       }
       if (mod && e.key.toLowerCase() === "r") {
         e.preventDefault();
-        void rescan();
+        refreshView();
         return;
       }
       if (mod && e.key.toLowerCase() === "f") {
@@ -497,7 +502,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
           onToggleShowAll={onPorts ? () => setShowAllOverride(!showAll) : undefined}
           pinned={pinned}
           onTogglePin={popover ? togglePinWindow : undefined}
-          onRescan={() => void rescan()}
+          onRescan={refreshView}
           onOpenPalette={popover ? () => setPalette(true) : undefined}
           onOpenWindow={popover ? () => void openDashboard() : undefined}
           settingsOpen={view === "settings"}
@@ -581,7 +586,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   )}
                   <div className="flex-1" />
                   {tab === "limits" && (
-                    <Button variant="ghost" title={keys(t("shell.footer.refreshTitle"))} onClick={() => void rescan()}>
+                    <Button variant="ghost" title={keys(t("shell.footer.refreshTitle"))} onClick={refreshView}>
                       {t("common.refresh")}
                     </Button>
                   )}
