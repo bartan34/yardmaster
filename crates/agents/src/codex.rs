@@ -111,7 +111,7 @@ impl Vendor for Codex {
 }
 
 /// Callers pass `.jsonl` files only; the name prefix tells rollouts from other files.
-fn is_rollout(path: &Path) -> bool {
+pub(crate) fn is_rollout(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with("rollout-"))

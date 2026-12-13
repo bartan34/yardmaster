@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { usePopoverReport } from "../hooks/usePopoverUsage";
 import { useT } from "../i18n";
-import { getUsage, listSessions, openDashboard } from "../lib/ipc";
-import type { UsagePayload, UsageShare } from "../types";
+import { openDashboard } from "../lib/ipc";
+import type { UsageShare } from "../types";
 import { EmptyState } from "./EmptyState";
 import {
   Chart,
@@ -15,59 +16,10 @@ import {
 } from "./TokensReport";
 import { Segmented, SkeletonRows } from "./ui";
 
-/** Refresh at most this often while the tab is open. */
-const REFRESH_MS = 60_000;
-/** A fresh scan when the popover is opened again after this long. */
-const RESCAN_MS = 60_000;
 /** Rows shown before "Show all". */
 const TOP = 5;
 
 type Dist = "agents" | "projects" | "models" | "providers" | "sessions";
-
-/**
- * The usage for a period and agent, reloaded every minute while mounted.
- * `get_usage` counts the sessions of the last scan, which only the dashboard used to
- * make, so this scans when it mounts and again when the popover is opened (its window
- * takes focus) after a minute or more; the minute ticks reuse that scan (it reads every
- * transcript, so it is not polled while the popover is hidden). A changed period or
- * agent keeps the previous payload (`stale`) until the new one arrives.
- */
-function useUsage(period: Period, agent: AgentChoice): { usage: UsagePayload | null; error: string | null; stale: boolean } {
-  const [loaded, setLoaded] = useState<{ key: string; usage: UsagePayload } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const scannedAt = useRef(0);
-  const key = `${period}/${agent}`;
-  useEffect(() => {
-    let alive = true;
-    const load = (scan: boolean) =>
-      (scan
-        ? listSessions().then(() => {
-            scannedAt.current = Date.now();
-          })
-        : Promise.resolve()
-      )
-        .then(() => getUsage(usageRequest(period, agent)))
-        .then((u) => {
-          if (alive) {
-            setLoaded({ key, usage: u });
-            setError(null);
-          }
-        })
-        .catch((e: unknown) => {
-          if (alive) setError(String(e));
-        });
-    const onFocus = () => void load(Date.now() - scannedAt.current >= RESCAN_MS);
-    void load(Date.now() - scannedAt.current >= RESCAN_MS);
-    const t = setInterval(() => void load(false), REFRESH_MS);
-    window.addEventListener("focus", onFocus);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [period, agent, key]);
-  return { usage: loaded?.usage ?? null, error, stale: loaded !== null && loaded.key !== key };
-}
 
 /**
  * The popover's Tokens tab: a compact Usage report (period and agent, total and split,
@@ -81,7 +33,7 @@ export function TokensPanel() {
   const [split, setSplit] = useState<"agent" | "kind">("agent");
   const [dist, setDist] = useState<Dist>("agents");
   const [all, setAll] = useState(false);
-  const { usage, error, stale } = useUsage(period, agent);
+  const { usage, error, stale } = usePopoverReport(usageRequest(period, agent));
 
   const controls = (
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 pt-1 pb-1">

@@ -1,59 +1,91 @@
 import { useEffect, useState } from "react";
 import { getUsage, listSessions } from "../lib/ipc";
-import type { UsagePayload } from "../types";
+import type { UsagePayload, UsageRequest } from "../types";
 
-/** A fresh scan when the popover is opened again after this long (it reads every transcript). */
 const RESCAN_MS = 60_000;
-
-let cached: UsagePayload | null = null;
+const week = { days: 7 };
+let cachedWeek: UsagePayload | null = null;
 let scannedAt = 0;
-let inflight: Promise<void> | null = null;
-const listeners = new Set<(u: UsagePayload) => void>();
+let scanning: Promise<void> | null = null;
+const refreshers = new Set<() => void>();
 
-function read(): Promise<void> {
-  if (inflight) return inflight;
-  const rescan = cached !== null && Date.now() - scannedAt >= RESCAN_MS;
-  if (cached !== null && !rescan) return Promise.resolve();
+/** Now and Tokens share the Rust session cache. Scan once even on a tab or filter change mid-read. */
+function scan(force: boolean): Promise<void> {
+  if (scanning) return scanning;
   const started = Date.now();
-  inflight = (rescan ? listSessions().then(() => getUsage({ days: 7 })) : getUsage({ days: 7 }))
-    .then((u) => {
-      cached = u;
+  if (!force && scannedAt && started - scannedAt < RESCAN_MS) return Promise.resolve();
+  scanning = listSessions()
+    .then(() => {
       scannedAt = started;
-      for (const l of listeners) l(u);
+    })
+    .finally(() => {
+      scanning = null;
+    });
+  return scanning;
+}
+
+/** Warm the Now tab while the popover starts. get_usage scans a cold Rust cache itself. */
+export function prefetchPopoverUsage(): void {
+  if (scanning || scannedAt) return;
+  const started = Date.now();
+  scanning = getUsage(week)
+    .then((usage) => {
+      cachedWeek = usage;
+      scannedAt = started;
     })
     .catch(() => undefined)
     .finally(() => {
-      inflight = null;
+      scanning = null;
     });
-  return inflight;
 }
 
-/** Start the first read before the Now tab is shown (the popover window lives from launch). */
-export function prefetchPopoverUsage(): void {
-  void read();
+/** The header, shortcut and command palette also refresh the active token report. */
+export function refreshPopoverUsage(): void {
+  for (const refresh of refreshers) refresh();
 }
 
-/**
- * The week's tokens for the popover's Now tab, kept for the life of the popover window so
- * the figure is there whenever the tab mounts: the tab unmounts on every switch, and a
- * scan per mount showed "—" until it finished.
- *
- * The first read asks `get_usage` directly (it scans once when Rust has no sessions
- * cached); later reads rescan with `list_sessions` first, at most once a minute, when
- * the popover is opened. The last figures stay on screen while a read runs.
- */
-export function usePopoverUsage(): UsagePayload | null {
-  const [usage, setUsage] = useState<UsagePayload | null>(cached);
+/** Keep the previous figures visible while the requested period or agent loads. */
+export function usePopoverReport({ days, agent }: UsageRequest) {
+  const key = `${days}/${agent ?? "all"}`;
+  const weekly = days === week.days && !agent;
+  const [loaded, setLoaded] = useState<{ key: string; usage: UsagePayload } | null>(
+    weekly && cachedWeek ? { key, usage: cachedWeek } : null,
+  );
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    listeners.add(setUsage);
-    if (cached) setUsage(cached);
-    void read();
-    const onFocus = () => void read();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      listeners.delete(setUsage);
-      window.removeEventListener("focus", onFocus);
+    let sequence = 0;
+    const load = (force = false) => {
+      const current = ++sequence;
+      void scan(force)
+        .then(() => getUsage(agent ? { days, agent } : { days }))
+        .then((usage) => {
+          if (sequence !== current) return;
+          if (weekly) cachedWeek = usage;
+          setLoaded({ key, usage });
+          setError(null);
+        })
+        .catch((e: unknown) => {
+          if (sequence === current) setError(String(e));
+        });
     };
-  }, []);
-  return usage;
+    const refresh = () => load(true);
+    const onFocus = () => load();
+    refreshers.add(refresh);
+    window.addEventListener("focus", onFocus);
+    const timer = setInterval(() => {
+      if (document.hasFocus()) load();
+    }, RESCAN_MS);
+    load();
+    return () => {
+      sequence++;
+      refreshers.delete(refresh);
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, [days, agent, key, weekly]);
+  return { usage: loaded?.usage ?? null, error, stale: loaded !== null && loaded.key !== key };
+}
+
+export function usePopoverUsage(): UsagePayload | null {
+  return usePopoverReport(week).usage;
 }

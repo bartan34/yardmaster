@@ -2,9 +2,9 @@
 //!
 //! Codex writes its `rate_limits` (the 5-hour and weekly windows, with `used_percent`
 //! and `resets_at`) into every `token_count` event of the rollout it is working on.
-//! [`codex_limits`] reads the last such event from the tail of the newest rollout
-//! under the last two day folders, so a poll costs one small read, not a session
-//! scan. [`Announced`] turns each reading into the notices worth showing:
+//! [`codex_limits`] compares the reading times from recently written rollouts.
+//! Only their tails are read, including sessions resumed from older day folders.
+//! [`Announced`] turns each reading into the notices worth showing:
 //! a window crossing 80 % or 90 %, once per window until it resets.
 //!
 //! Claude Code keeps no limits on disk: it hands them only to the user's statusLine
@@ -28,41 +28,42 @@ use yardmaster_core::Agent;
 use crate::model::{LimitSource, RateLimits, RateWindow};
 use crate::usage::{rfc3339_ms, window_label};
 
-/// Bytes read from the end of the rollout.
+/// Try a small tail first. A large tool result can push the reading further back.
 const TAIL_BYTES: u64 = 64 * 1024;
-/// Day folders under `sessions/` looked at, newest first.
-const DAYS: usize = 2;
+const MAX_TAIL_BYTES: u64 = 1024 * 1024;
+/// Bound the work per poll even when many parallel sessions have no reading.
+const CANDIDATES: usize = 16;
 /// The thresholds a window is announced at, in percent, lowest first.
 pub const THRESHOLDS: [u8; 2] = [80, 90];
 
-/// Rollouts tried, newest first, before giving up (a session that ended before its
-/// first `token_count` carries no limits).
-const CANDIDATES: usize = 5;
-
-/// Codex's newest plan limits under `root` (`~/.codex`): the last `token_count`
-/// event in the tail of the most recently modified rollout, looking at the last two
-/// day folders under `sessions/` and at `archived_sessions/` (where Codex moves a
-/// thread once it is archived). `None` when no recent rollout carries limits.
+/// Codex's latest plan reading across recently written rollouts. A tool result
+/// can touch a file after another session has recorded a newer limit.
 #[must_use]
 pub fn codex_limits(root: &Path) -> Option<RateLimits> {
     newest_rollouts(root)
         .into_iter()
         .take(CANDIDATES)
-        .find_map(|path| limits_from_tail(&tail_of(&path)?))
+        .filter_map(|path| rollout_limits(&path))
+        .max_by_key(|limits| limits.at_ms)
 }
 
-fn tail_of(path: &Path) -> Option<Vec<u8>> {
+fn rollout_limits(path: &Path) -> Option<RateLimits> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
-    file.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES)))
-        .ok()?;
     let mut tail = Vec::new();
-    file.read_to_end(&mut tail).ok()?;
-    Some(tail)
+    for size in [TAIL_BYTES, MAX_TAIL_BYTES] {
+        file.seek(SeekFrom::Start(len.saturating_sub(size))).ok()?;
+        tail.clear();
+        (&mut file).take(size).read_to_end(&mut tail).ok()?;
+        let reading = limits_from_tail(&tail);
+        if reading.is_some() || len <= size {
+            return reading;
+        }
+    }
+    None
 }
 
-/// `rollout-*.jsonl` files under the last [`DAYS`] day folders and
-/// `archived_sessions/`, most recently modified first.
+/// A resumed rollout stays under the date it started, even months later.
 fn newest_rollouts(root: &Path) -> Vec<PathBuf> {
     let mut days: Vec<PathBuf> = Vec::new();
     for year in subdirs(&root.join("sessions")).unwrap_or_default() {
@@ -70,13 +71,11 @@ fn newest_rollouts(root: &Path) -> Vec<PathBuf> {
             days.extend(subdirs(&month).unwrap_or_default());
         }
     }
-    days.sort();
     let mut found: Vec<(u64, PathBuf)> = days
         .iter()
-        .rev()
-        .take(DAYS)
         .chain(std::iter::once(&root.join("archived_sessions")))
         .flat_map(|dir| files_with_ext(dir, "jsonl").unwrap_or_default())
+        .filter(|file| crate::codex::is_rollout(file))
         .filter_map(|file| Some((modified_ms(&file)?, file)))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -251,7 +250,7 @@ pub fn claude_limits(data_dir: &Path) -> Option<RateLimits> {
 }
 
 /// Every tool's plan limits that this machine keeps: Claude Code's last reading
-/// under `data_dir` (relay or active source), Codex from its newest rollout under
+/// under `data_dir` (relay or active source), Codex from recent rollouts under
 /// `codex_root` with the reset credits last read under `data_dir`, and Cursor's and
 /// Gemini's last readings under `data_dir` (see [`crate::cursor_limits`] and
 /// [`crate::gemini_limits`]; Gemini's under [`Agent::GeminiCli`]). Other tools keep no
@@ -796,6 +795,57 @@ mod tests {
         assert!((codex_limits(&dir).unwrap().windows[0].used_percent - 81.0).abs() < f64::EPSILON);
         assert!(codex_limits(Path::new("/nonexistent/yardmaster")).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const EARLY: &str = r#"{"timestamp":"2026-10-10T10:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":25}}}}"#;
+    const LATE: &str = r#"{"timestamp":"2026-10-10T10:20:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":45}}}}"#;
+
+    #[test]
+    fn codex_limits_survive_long_tool_output() {
+        let dir = temp_dir("quota-output");
+        let day = dir.join("sessions/2026/10/10");
+        std::fs::create_dir_all(&day).unwrap();
+        let output = "x".repeat(70_000);
+        std::fs::write(
+            day.join("rollout-a.jsonl"),
+            format!(
+                "{LATE}\n{{\"type\":\"response_item\",\"payload\":{{\"output\":\"{output}\"}}}}\n"
+            ),
+        )
+        .unwrap();
+        assert_eq!(codex_limits(&dir), limits_from_tail(LATE.as_bytes()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn codex_limits_use_event_time_across_parallel_rollouts() {
+        let dir = temp_dir("quota-parallel");
+        let day = dir.join("sessions/2026/10/10");
+        std::fs::create_dir_all(&day).unwrap();
+        let newer = day.join("rollout-b.jsonl");
+        std::fs::write(&newer, LATE).unwrap();
+        // A newer reading in a file last modified before a sibling's tool output.
+        File::options()
+            .write(true)
+            .open(newer)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+            .unwrap();
+        std::fs::write(day.join("rollout-a.jsonl"), EARLY).unwrap();
+        assert_eq!(codex_limits(&dir), limits_from_tail(LATE.as_bytes()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn codex_limits_include_resumed_sessions_from_older_days() {
+        let dir = temp_dir("quota-resumed");
+        for (day, line) in [("08", LATE), ("09", EARLY), ("10", EARLY)] {
+            let folder = dir.join("sessions/2026/10").join(day);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("rollout-a.jsonl"), line).unwrap();
+        }
+        assert_eq!(codex_limits(&dir), limits_from_tail(LATE.as_bytes()));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A statusLine input as Claude Code sends it, trimmed, hand-written.

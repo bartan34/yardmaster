@@ -5,7 +5,7 @@ import { UsageLimits } from "../components/UsageLimits";
 import { Button, IconButton, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
 import { useT } from "../i18n";
-import { getUsage } from "../lib/ipc";
+import { getUsage, rescan } from "../lib/ipc";
 import type { AppSettings, UsageLimits as Limits, UsagePayload } from "../types";
 import { ViewHeader } from "./ViewHeader";
 import { Footnotes } from "./ReclaimAgents";
@@ -68,6 +68,11 @@ export function UsageView({
   }, [data, period, agent, arrangement, retryTick]);
 
   const loadError = error ?? usageError;
+  const scanAgain = () => {
+    // Live limits come from the poller, independently of the session scan.
+    void rescan().catch((err: unknown) => setUsageError(String(err)));
+    refresh();
+  };
   const retry = () => {
     if (!data) refresh();
     else setRetryTick((n) => n + 1);
@@ -76,7 +81,7 @@ export function UsageView({
   return (
     <div className="flex h-full flex-col">
       <ViewHeader title={t("usage.view.title")} subtitle={t("usage.view.subtitle")}>
-        <IconButton label={t("usage.view.scanAgain")} onClick={refresh}>
+        <IconButton label={t("usage.view.scanAgain")} onClick={scanAgain}>
           <span className={loading ? "shimmer" : ""}>
             <Icon.Refresh />
           </span>
