@@ -7,13 +7,26 @@ const week = { days: 7 };
 let cachedWeek: UsagePayload | null = null;
 let scannedAt = 0;
 let scanning: Promise<void> | null = null;
+let queuedScan: Promise<void> | null = null;
 const refreshers = new Set<() => void>();
 
 /** Now and Tokens share the Rust session cache. Scan once even on a tab or filter change mid-read. */
 function scan(force: boolean): Promise<void> {
-  if (scanning) return scanning;
+  if (queuedScan) return queuedScan;
+  if (scanning) {
+    if (!force) return scanning;
+    queuedScan = scanning.catch(() => undefined).then(() => {
+      queuedScan = null;
+      return startScan();
+    });
+    return queuedScan;
+  }
+  if (!force && scannedAt && Date.now() - scannedAt < RESCAN_MS) return Promise.resolve();
+  return startScan();
+}
+
+function startScan(): Promise<void> {
   const started = Date.now();
-  if (!force && scannedAt && started - scannedAt < RESCAN_MS) return Promise.resolve();
   scanning = listSessions()
     .then(() => {
       scannedAt = started;
@@ -24,19 +37,15 @@ function scan(force: boolean): Promise<void> {
   return scanning;
 }
 
-/** Warm the Now tab while the popover starts. get_usage scans a cold Rust cache itself. */
+/** Warm the Now tab with a fresh scan while the popover starts. */
 export function prefetchPopoverUsage(): void {
   if (scanning || scannedAt) return;
-  const started = Date.now();
-  scanning = getUsage(week)
+  void scan(false)
+    .then(() => getUsage(week))
     .then((usage) => {
-      cachedWeek = usage;
-      scannedAt = started;
+      cachedWeek ??= usage;
     })
-    .catch(() => undefined)
-    .finally(() => {
-      scanning = null;
-    });
+    .catch(() => undefined);
 }
 
 /** The header, shortcut and command palette also refresh the active token report. */

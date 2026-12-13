@@ -18,6 +18,7 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -33,6 +34,9 @@ const TAIL_BYTES: u64 = 64 * 1024;
 const MAX_TAIL_BYTES: u64 = 1024 * 1024;
 /// Bound the work per poll even when many parallel sessions have no reading.
 const CANDIDATES: usize = 16;
+/// Search older folders periodically to pick up sessions resumed there.
+const HISTORY_INTERVAL: Duration = Duration::from_secs(300);
+const RECENT_DAYS: usize = 2;
 /// The thresholds a window is announced at, in percent, lowest first.
 pub const THRESHOLDS: [u8; 2] = [80, 90];
 
@@ -40,10 +44,63 @@ pub const THRESHOLDS: [u8; 2] = [80, 90];
 /// can touch a file after another session has recorded a newer limit.
 #[must_use]
 pub fn codex_limits(root: &Path) -> Option<RateLimits> {
-    newest_rollouts(root)
-        .into_iter()
-        .take(CANDIDATES)
-        .filter_map(|path| rollout_limits(&path))
+    newest_reading(&newest_rollouts(root))
+}
+
+/// The app's recurring limit reader. Most polls only stat files in the newest
+/// day folders and the candidates from the last history scan.
+#[derive(Debug)]
+pub struct LimitPoller {
+    codex_root: Option<PathBuf>,
+    history_scanned_at: Option<Instant>,
+    recent_rollouts: Vec<PathBuf>,
+}
+
+impl LimitPoller {
+    /// Poll Codex under this root alongside the other tools' stored limits.
+    #[must_use]
+    pub fn new(codex_root: Option<PathBuf>) -> Self {
+        Self {
+            codex_root,
+            history_scanned_at: None,
+            recent_rollouts: Vec::new(),
+        }
+    }
+
+    /// Re-read the limit snapshots. An explicit refresh also searches older folders.
+    pub fn read(&mut self, data_dir: Option<&Path>, force_history: bool) -> Vec<AgentLimits> {
+        let codex = self.read_codex(force_history);
+        limits_with_codex(codex, data_dir)
+    }
+
+    fn read_codex(&mut self, force_history: bool) -> Option<RateLimits> {
+        let root = self.codex_root.as_deref()?;
+        if force_history
+            || self
+                .history_scanned_at
+                .is_none_or(|at| at.elapsed() >= HISTORY_INTERVAL)
+        {
+            self.history_scanned_at = Some(Instant::now());
+            self.recent_rollouts = newest_rollouts(root);
+        } else {
+            let mut paths = self.recent_rollouts.clone();
+            paths.extend(
+                rollout_days(root)
+                    .take(RECENT_DAYS)
+                    .flat_map(|dir| rollouts_in(&dir)),
+            );
+            paths.sort_unstable();
+            paths.dedup();
+            self.recent_rollouts = most_recent_rollouts(paths);
+        }
+        newest_reading(&self.recent_rollouts)
+    }
+}
+
+fn newest_reading(paths: &[PathBuf]) -> Option<RateLimits> {
+    paths
+        .iter()
+        .filter_map(|path| rollout_limits(path))
         .max_by_key(|limits| limits.at_ms)
 }
 
@@ -65,21 +122,35 @@ fn rollout_limits(path: &Path) -> Option<RateLimits> {
 
 /// A resumed rollout stays under the date it started, even months later.
 fn newest_rollouts(root: &Path) -> Vec<PathBuf> {
-    let mut days: Vec<PathBuf> = Vec::new();
-    for year in subdirs(&root.join("sessions")).unwrap_or_default() {
-        for month in subdirs(&year).unwrap_or_default() {
-            days.extend(subdirs(&month).unwrap_or_default());
-        }
-    }
-    let mut found: Vec<(u64, PathBuf)> = days
-        .iter()
-        .chain(std::iter::once(&root.join("archived_sessions")))
-        .flat_map(|dir| files_with_ext(dir, "jsonl").unwrap_or_default())
-        .filter(|file| crate::codex::is_rollout(file))
+    most_recent_rollouts(
+        rollout_days(root)
+            .chain(std::iter::once(root.join("archived_sessions")))
+            .flat_map(|dir| rollouts_in(&dir)),
+    )
+}
+
+fn rollout_days(root: &Path) -> impl Iterator<Item = PathBuf> {
+    subdirs(&root.join("sessions"))
+        .unwrap_or_default()
+        .into_iter()
+        .rev()
+        .flat_map(|year| subdirs(&year).unwrap_or_default().into_iter().rev())
+        .flat_map(|month| subdirs(&month).unwrap_or_default().into_iter().rev())
+}
+
+fn rollouts_in(dir: &Path) -> Vec<PathBuf> {
+    let mut paths = files_with_ext(dir, "jsonl").unwrap_or_default();
+    paths.retain(|path| crate::codex::is_rollout(path));
+    paths
+}
+
+fn most_recent_rollouts(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut found: Vec<(u64, PathBuf)> = paths
+        .into_iter()
         .filter_map(|file| Some((modified_ms(&file)?, file)))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    found.into_iter().map(|(_, p)| p).collect()
+    found.into_iter().take(CANDIDATES).map(|(_, p)| p).collect()
 }
 
 /// The last `token_count` event with `rate_limits` in a rollout tail.
@@ -257,12 +328,16 @@ pub fn claude_limits(data_dir: &Path) -> Option<RateLimits> {
 /// limits and are absent.
 #[must_use]
 pub fn all_limits(codex_root: Option<&Path>, data_dir: Option<&Path>) -> Vec<AgentLimits> {
+    limits_with_codex(codex_root.and_then(codex_limits), data_dir)
+}
+
+fn limits_with_codex(codex: Option<RateLimits>, data_dir: Option<&Path>) -> Vec<AgentLimits> {
     let now_ms = crate::live::now_ms();
     let claude = data_dir.and_then(claude_limits).map(|limits| AgentLimits {
         agent: Agent::ClaudeCode,
         limits,
     });
-    let codex = codex_root.and_then(codex_limits).map(|mut limits| {
+    let codex = codex.map(|mut limits| {
         limits.resets = data_dir.and_then(|d| crate::codex_resets::codex_resets(d, now_ms));
         AgentLimits {
             agent: Agent::Codex,
@@ -845,6 +920,31 @@ mod tests {
             std::fs::write(folder.join("rollout-a.jsonl"), line).unwrap();
         }
         assert_eq!(codex_limits(&dir), limits_from_tail(LATE.as_bytes()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn codex_poll_searches_history_periodically_and_on_manual_refresh() {
+        let dir = temp_dir("quota-poll");
+        for day in ["09", "10"] {
+            let folder = dir.join("sessions/2026/10").join(day);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("rollout-a.jsonl"), EARLY).unwrap();
+        }
+        let mut poll = LimitPoller::new(Some(dir.clone()));
+        assert_eq!(poll.read_codex(false), limits_from_tail(EARLY.as_bytes()));
+        let older_day = dir.join("sessions/2026/10/08");
+        std::fs::create_dir_all(&older_day).unwrap();
+        let resumed = older_day.join("rollout-resumed.jsonl");
+        std::fs::write(&resumed, LATE).unwrap();
+        assert_eq!(poll.read_codex(false), limits_from_tail(EARLY.as_bytes()));
+        assert_eq!(poll.read_codex(true), limits_from_tail(LATE.as_bytes()));
+
+        std::fs::remove_file(resumed).unwrap();
+        std::fs::write(older_day.join("rollout-other.jsonl"), LATE).unwrap();
+        assert_eq!(poll.read_codex(false), limits_from_tail(EARLY.as_bytes()));
+        poll.history_scanned_at = Some(Instant::now().checked_sub(HISTORY_INTERVAL).unwrap());
+        assert_eq!(poll.read_codex(false), limits_from_tail(LATE.as_bytes()));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
