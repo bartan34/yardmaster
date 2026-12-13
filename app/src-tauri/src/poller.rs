@@ -520,9 +520,7 @@ fn run(app: &AppHandle, shared: &Shared) {
     let mut live = LiveScanner::new();
     let home = yardmaster_agents::paths::home();
     let mut agents_signature: Option<u64> = None;
-    let mut last_quota: Vec<AgentLimits> = Vec::new();
-    let mut last_quota_check: Option<Instant> = None;
-    let mut announced = load_announced();
+    let mut quota_poll = QuotaPoll::new();
 
     loop {
         match discovery.snapshot() {
@@ -564,14 +562,8 @@ fn run(app: &AppHandle, shared: &Shared) {
                 }
 
                 // A full scan (popover shown, Rescan, config saved) reads the limits again.
-                let (quota_notices, quota_read) = poll_quota(
-                    shared,
-                    &mut last_quota,
-                    &mut last_quota_check,
-                    &mut announced,
-                    config.app.notify_quota,
-                    full || shared.limits_dirty.swap(false, Ordering::Relaxed),
-                );
+                let (quota_notices, quota_read) =
+                    quota_poll.read(shared, config.app.notify_quota, full);
                 if full || quota_read || agents_changed {
                     emit(app, EVENT_LIMITS, &shared.limits());
                 }
@@ -607,7 +599,7 @@ fn run(app: &AppHandle, shared: &Shared) {
                     &shared.rows(),
                     &agents,
                     &config.app,
-                    quota_hot(&last_quota, now_ms()),
+                    quota_hot(&quota_poll.last, now_ms()),
                 );
             }
             Err(e) => {
@@ -620,38 +612,58 @@ fn run(app: &AppHandle, shared: &Shared) {
     }
 }
 
-/// Read every tool's limits at most once per [`QUOTA_INTERVAL`] (or now, when
-/// `force`), store the newest readings, and return the notices for thresholds crossed
-/// since the previous ones, plus whether a read happened. A tool with no reading this
-/// time keeps its previous one. What was announced is kept per window in `announced`
-/// (and `limits/announced.json`), so a threshold is announced once per window, also
-/// across restarts.
-fn poll_quota(
-    shared: &Shared,
-    last: &mut Vec<AgentLimits>,
-    last_check: &mut Option<Instant>,
-    announced: &mut yardmaster_agents::Announced,
-    notify_enabled: bool,
-    force: bool,
-) -> (Vec<Notice>, bool) {
-    if !force && last_check.is_some_and(|t| t.elapsed() < QUOTA_INTERVAL) {
-        return (Vec::new(), false);
-    }
-    *last_check = Some(Instant::now());
-    let now = yardmaster_agents::all_limits(
-        yardmaster_agents::paths::codex_root().as_deref(),
-        yardmaster_core::config::data_dir().as_deref(),
-    );
-    let before = announced.clone();
-    let (merged, notices) = next_quota(last, now, notify_enabled, announced, now_ms());
-    if *announced != before {
-        if let Some(dir) = yardmaster_core::config::data_dir() {
-            let _ = announced.save(&dir);
+struct QuotaPoll {
+    last: Vec<AgentLimits>,
+    last_check: Option<Instant>,
+    limits: yardmaster_agents::quota::LimitPoller,
+    announced: yardmaster_agents::Announced,
+}
+
+impl QuotaPoll {
+    fn new() -> Self {
+        Self {
+            last: Vec::new(),
+            last_check: None,
+            limits: yardmaster_agents::quota::LimitPoller::new(
+                yardmaster_agents::paths::codex_root(),
+            ),
+            announced: load_announced(),
         }
     }
-    shared.set_quota(merged.clone());
-    *last = merged;
-    (notices, true)
+
+    /// Read limits at most once per [`QUOTA_INTERVAL`] or after a refresh, and send
+    /// notices for thresholds crossed since the previous reading. Keep notices in
+    /// `limits/announced.json` so each threshold is announced once per window.
+    fn read(&mut self, shared: &Shared, notify_enabled: bool, full: bool) -> (Vec<Notice>, bool) {
+        let limits_changed = shared.limits_dirty.swap(false, Ordering::Relaxed);
+        if !full
+            && !limits_changed
+            && self
+                .last_check
+                .is_some_and(|t| t.elapsed() < QUOTA_INTERVAL)
+        {
+            return (Vec::new(), false);
+        }
+        self.last_check = Some(Instant::now());
+        let data_dir = yardmaster_core::config::data_dir();
+        let now = self.limits.read(data_dir.as_deref(), full);
+        let before = self.announced.clone();
+        let (merged, notices) = next_quota(
+            &self.last,
+            now,
+            notify_enabled,
+            &mut self.announced,
+            now_ms(),
+        );
+        if self.announced != before {
+            if let Some(dir) = data_dir {
+                let _ = self.announced.save(&dir);
+            }
+        }
+        shared.set_quota(merged.clone());
+        self.last = merged;
+        (notices, true)
+    }
 }
 
 /// The readings to keep (each new one, plus the previous one of a tool missing now)
