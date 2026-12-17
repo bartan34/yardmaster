@@ -346,5 +346,12 @@
   "notices.growthAbove": "",
   "notices.growthLabel": "",
   "notices.footerWin": "",
-  "notices.footer": ""
+  "notices.footer": "",
+  "prices.title": "",
+  "prices.switch": "",
+  "prices.hint": "",
+  "prices.downloading": "",
+  "prices.updated": "",
+  "prices.none": "",
+  "prices.update": ""
 }

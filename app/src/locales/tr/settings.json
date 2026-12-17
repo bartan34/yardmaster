@@ -342,5 +342,12 @@
   "notices.growthAbove": "Günlük büyüme şunun üstünde",
   "notices.growthLabel": "Günlük büyüme eşiği",
   "notices.footerWin": "Son ölçümden okunur; bunlar için hiçbir şey taramaz. Bildirim yalnızca boyutları ve adları gösterir.",
-  "notices.footer": "Son ölçümden okunur; bunlar için hiçbir şey taramaz. Bildirim yalnızca boyutları ve adları gösterir; tıklamak Alan Kazan'ı o öğede açar."
+  "notices.footer": "Son ölçümden okunur; bunlar için hiçbir şey taramaz. Bildirim yalnızca boyutları ve adları gösterir; tıklamak Alan Kazan'ı o öğede açar.",
+  "prices.title": "Fiyatlar",
+  "prices.switch": "Kullanım'da tahmini fiyatları göster",
+  "prices.hint": "LiteLLM'in herkese açık fiyat listesini GitHub'dan indirir; kullanım verisi gönderilmez. API liste fiyatıyla tahmin; abonelik planları farklı faturalanır.",
+  "prices.downloading": "Fiyatlar indiriliyor…",
+  "prices.updated": "{{when}} güncellendi · {{count}} model",
+  "prices.none": "Henüz fiyat listesi indirilmedi",
+  "prices.update": "Fiyatları güncelle"
 }

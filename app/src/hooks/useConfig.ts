@@ -50,6 +50,7 @@ export const defaultSettings: AppSettings = {
   gemini_local_limits: false,
   gemini_web_limits: false,
   gemini_cli_limits: false,
+  prices_enabled: false,
   limits_order: [],
   limits_hidden: [],
   limits_windows_order: [],

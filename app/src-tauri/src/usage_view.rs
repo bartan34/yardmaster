@@ -2,10 +2,11 @@
 //!
 //! The numbers come from `yardmaster_agents::usage` over the sessions of the last scan
 //! (the same ones History and Reclaim show); every label is made here. Token counts
-//! only: Yardmaster shows no prices. Plan limits are each tool's last reading (Codex's
-//! newest rollout snapshot, Claude Code's last relayed statusLine input), which can be
-//! old; the labels say how old and whether a window has reset since. A tool that keeps
-//! no limits on disk is listed with a note, never with a made-up 0 %.
+//! only; the opt-in price estimates are a separate view (`crate::pricing_view`). Plan
+//! limits are each tool's last reading (Codex's newest rollout snapshot, Claude Code's
+//! last relayed statusLine input), which can be old; the labels say how old and
+//! whether a window has reset since. A tool that keeps no limits on disk is listed with
+//! a note, never with a made-up 0 %.
 //!
 //! Before counting, the sessions go through the usage ledger ([`recorded`]): the app is
 //! its only writer, so totals keep sessions whose transcripts were deleted since.

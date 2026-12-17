@@ -342,5 +342,12 @@
   "notices.growthAbove": "Growth in a day above",
   "notices.growthLabel": "Daily growth threshold",
   "notices.footerWin": "Read from the last measurement; nothing scans for them. A notice shows sizes and names only.",
-  "notices.footer": "Read from the last measurement; nothing scans for them. A notice shows sizes and names only, and clicking it opens Reclaim on that item."
+  "notices.footer": "Read from the last measurement; nothing scans for them. A notice shows sizes and names only, and clicking it opens Reclaim on that item.",
+  "prices.title": "Prices",
+  "prices.switch": "Show estimated prices in Usage",
+  "prices.hint": "Downloads LiteLLM's public price list from GitHub; no usage data is sent. Estimates at API list price; subscription plans are billed differently.",
+  "prices.downloading": "Downloading prices…",
+  "prices.updated": "Updated {{when}} · {{count}} models",
+  "prices.none": "No price list downloaded yet",
+  "prices.update": "Update prices"
 }

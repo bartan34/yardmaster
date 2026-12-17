@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/icons";
+import { PricesSheet } from "../components/PricesSheet";
 import { TokensReport, usageRequest, type AgentChoice, type Period } from "../components/TokensReport";
 import { UsageLimits } from "../components/UsageLimits";
 import { Button, IconButton, SkeletonRows } from "../components/ui";
@@ -14,7 +15,8 @@ import { Footnotes } from "./ReclaimAgents";
  * Usage: each tool's plan limits (Limits, which do not depend on the period) and the
  * tokens agents used per day, agent, project, model, and session (Tokens, with its own
  * period and agent controls). Computed in Rust (`usage_view.rs`) from the sessions of
- * the window's one scan, so a rescan refreshes it. Token counts only: no prices.
+ * the window's one scan, so a rescan refreshes it. Prices are opt-in estimates in their
+ * own sheet (`PricesSheet`, off until the user turns them on there or in Settings).
  */
 export function UsageView({
   sessions,
@@ -36,6 +38,7 @@ export function UsageView({
   const wanted = `${period}:${agent}`;
   const [usageError, setUsageError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const [pricesOpen, setPricesOpen] = useState(false);
   // Rust orders the limits cards and bars and words them (used or left, reset style,
   // pace); when any of those settings change, ask again so a move or hide shows at once.
   const arrangement = [
@@ -81,6 +84,9 @@ export function UsageView({
   return (
     <div className="flex h-full flex-col">
       <ViewHeader title={t("usage.view.title")} subtitle={t("usage.view.subtitle")}>
+        <Button size="sm" title={t("usage.prices.buttonTitle")} onClick={() => setPricesOpen(true)}>
+          {t("usage.prices.button")}
+        </Button>
         <IconButton label={t("usage.view.scanAgain")} onClick={scanAgain}>
           <span className={loading ? "shimmer" : ""}>
             <Icon.Refresh />
@@ -120,6 +126,7 @@ export function UsageView({
           </>
         )}
       </main>
+      {pricesOpen && <PricesSheet request={usageRequest(period, agent)} onClose={() => setPricesOpen(false)} />}
     </div>
   );
 }
