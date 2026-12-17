@@ -187,5 +187,8 @@
   "impact.sparkSettlingTitle": "{{when}}: {{now}} (Spotlight settling, not counted)",
   "impact.early": "early estimate · {{have}} of {{need}} h",
   "turningOff_one": "Putting 1 folder back in Spotlight…",
-  "turningOff_other": "Putting {{count}} folders back in Spotlight…"
+  "turningOff_other": "Putting {{count}} folders back in Spotlight…",
+  "impact.average": "average",
+  "impact.sparkAvg": "avg {{value}}",
+  "group.changesSkipped": "{{skipped}} of these in folders macOS skips"
 }

@@ -188,7 +188,7 @@ function GroupBlock({
   else if (enabled && rows.some(isKept))
     meta =
       skippedRows > 0
-        ? t("spotlight.group.countSkipped", { kept: rows.filter(isKept).length + skippedRows, total: rows.length, skipped: skippedRows })
+        ? t("spotlight.group.countSkipped", { kept: rows.filter(isKept).length, total: rows.length, skipped: skippedRows })
         : t("spotlight.group.count", { kept: rows.filter(isKept).length, total: rows.length });
   else meta = t("spotlight.group.indexed", { count: rows.filter((r) => r.status === "indexed").length });
   const own = group && onChooseMany ? rows.filter((r) => switchable(enabled, r)) : [];
@@ -196,6 +196,10 @@ function GroupBlock({
   const waiting = rows.filter((r) => r.pending !== null).length;
   const indexed = sum(rows, (r) => r.indexed);
   const changes = sum(rows, (r) => r.changes_24h);
+  // A group whose rows were counted shows 0, as its rows do; blank only when nothing was walked.
+  const counted = rows.some((r) => r.changes_24h !== null);
+  // Changes in folders macOS skips anyway are not kept out by Yardmaster; the tip says how many.
+  const changesSkipped = sum(rows.filter(skippedByMac), (r) => r.changes_24h);
   return (
     <section>
       <div className={`${GRID} pt-2.5 pr-2.5 pb-0.5 pl-0.5`}>
@@ -221,7 +225,12 @@ function GroupBlock({
           {waiting > 0 && <span className="shrink-0 text-fine font-normal text-accent-ink">· {t("spotlight.group.waiting", { count: waiting })}</span>}
         </button>
         <span className="tnum text-right font-mono text-fine text-ink-3">{indexed > 0 ? fmtCount(indexed) : ""}</span>
-        <span className="tnum text-right font-mono text-fine text-ink-3">{changes > 0 ? fmtCount(changes) : ""}</span>
+        <span
+          className="tnum text-right font-mono text-fine text-ink-3"
+          title={changesSkipped > 0 ? t("spotlight.group.changesSkipped", { skipped: fmtCount(changesSkipped) }) : undefined}
+        >
+          {counted ? fmtCount(changes) : ""}
+        </span>
         <span className="flex items-center justify-end">
           {group && onChooseMany && enabled && (
             <SwitchButton

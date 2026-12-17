@@ -163,11 +163,16 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** Thin bars of files changed per hour over the last 24 hours; hidden when there is nothing to draw. */
+/** Height of an hour with no changes: a stub, so the 24 hours read as one continuous strip. */
+const ZERO_BAR = 1.5;
+/** Shortest bar for an hour with changes, so it stands above the stubs. */
+const MIN_BAR = 3;
+
+/** Thin bars of files changed per hour over the last 24 hours (stubs for quiet hours); hidden when there are no hours. */
 export function ChangesChart({ hours, pick, label }: { hours: SpotlightChangeHour[]; pick: "all" | "kept"; label: string }) {
   const values = hours.map((h) => h[pick]);
   const max = Math.max(0, ...values);
-  if (hours.length === 0 || max <= 0) return null;
+  if (hours.length === 0) return null;
   const hm = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit" });
   const W = 240;
   const H = 34;
@@ -177,7 +182,7 @@ export function ChangesChart({ hours, pick, label }: { hours: SpotlightChangeHou
     <svg role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-1 block h-[34px] w-full">
       {hours.map((h, i) => {
         const v = h[pick];
-        const height = v > 0 ? Math.max((v / max) * H, 1.5) : 0;
+        const height = v > 0 ? Math.max((v / max) * H, MIN_BAR) : ZERO_BAR;
         return (
           <rect
             key={h.at_ms}
@@ -187,7 +192,7 @@ export function ChangesChart({ hours, pick, label }: { hours: SpotlightChangeHou
             height={height}
             rx={0.6}
             fill="var(--series-1)"
-            opacity={i === hours.length - 1 ? 1 : 0.55}
+            opacity={v > 0 ? (i === hours.length - 1 ? 1 : 0.55) : 0.3}
           >
             <title>{t("spotlight.impact.changesHour", { time: hm.format(h.at_ms), count: fmtCount(v) })}</title>
           </rect>

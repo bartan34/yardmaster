@@ -174,5 +174,8 @@
   "impact.sourceSamples": "",
   "impact.sparkSettlingTitle": "",
   "impact.early": "",
-  "turningOff_other": ""
+  "turningOff_other": "",
+  "impact.average": "",
+  "impact.sparkAvg": "",
+  "group.changesSkipped": ""
 }

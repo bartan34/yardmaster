@@ -187,5 +187,8 @@
   "impact.sparkSettlingTitle": "{{when}}: {{now}} (Spotlight toparlanıyor, sayılmadı)",
   "impact.early": "erken tahmin · {{need}} saatin {{have}}",
   "turningOff_one": "1 klasör Spotlight'a geri ekleniyor…",
-  "turningOff_other": "{{count}} klasör Spotlight'a geri ekleniyor…"
+  "turningOff_other": "{{count}} klasör Spotlight'a geri ekleniyor…",
+  "impact.average": "ortalama",
+  "impact.sparkAvg": "ort. {{value}}",
+  "group.changesSkipped": "bunların {{skipped}} tanesi macOS'un atladığı klasörlerde"
 }

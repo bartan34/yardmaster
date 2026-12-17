@@ -200,5 +200,8 @@
   "impact.early": "",
   "turningOff_one": "",
   "turningOff_many": "",
-  "turningOff_other": ""
+  "turningOff_other": "",
+  "impact.average": "",
+  "impact.sparkAvg": "",
+  "group.changesSkipped": ""
 }

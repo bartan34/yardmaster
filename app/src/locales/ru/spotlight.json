@@ -213,5 +213,8 @@
   "turningOff_one": "",
   "turningOff_few": "",
   "turningOff_many": "",
-  "turningOff_other": ""
+  "turningOff_other": "",
+  "impact.average": "",
+  "impact.sparkAvg": "",
+  "group.changesSkipped": ""
 }

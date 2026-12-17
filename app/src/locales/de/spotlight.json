@@ -187,5 +187,8 @@
   "impact.sparkSettlingTitle": "",
   "impact.early": "",
   "turningOff_one": "",
-  "turningOff_other": ""
+  "turningOff_other": "",
+  "impact.average": "",
+  "impact.sparkAvg": "",
+  "group.changesSkipped": ""
 }
