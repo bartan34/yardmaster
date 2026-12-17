@@ -222,6 +222,7 @@ After a 429, the source waits before asking again.
 | Skill search | `api.github.com` | After you type at least 2 characters in Add a skill and pause | The text you typed, no token | Only when you type |
 | Skill install and update | GitHub (`git clone`) | When you install or update a skill | Nothing beyond the clone | Only when you ask |
 | Remote MCP health check | The server's own host | Only on a click or command; stops within 10 s | No credentials | Only when you ask |
+| Price estimates | `raw.githubusercontent.com` (LiteLLM's public price list) | When you turn prices on, when you click Update prices, and at most once a day while on, never under Manual | Nothing: a plain GET with no credentials and no usage data | Off |
 
 To turn the Claude Code source off, open <UiPath path={["Settings", "General", "Limits"]} />
 and choose **Status line only** under **Claude Code source** (CLI: `yardmaster settings set

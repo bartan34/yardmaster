@@ -379,7 +379,7 @@ export const FEATURES: Feature[] = [
     name: "Tokens and limits",
     kbd: "⌘4",
     question: "How much is left before I hit the limit?",
-    lead: "Tokens per day, agent, project, model, and session, counted from the files each agent writes. Plan limits sit above them, with the time each window resets. Yardmaster counts tokens and never shows prices.",
+    lead: "Tokens per day, agent, project, model, and session, counted from the files each agent writes. Plan limits sit above them, with the time each window resets. Prices are an opt-in estimate at API list price, worked out on your machine.",
     facts: [
       { term: "Tokens", text: "By day, agent, project, model, provider, or session, for today, 7 days, 30 days, or all." },
       {
@@ -538,7 +538,7 @@ export const MCP_TOOLS: McpTool[] = [
   { name: "kill_port", summary: "Stops what listens on a port: SIGTERM, a wait, a check. Refuses databases, editors, OS services, apps that are not dev servers, and servers another live agent session started.", args: ["port", "force?", "grace_ms?"], acts: true },
   { name: "my_footprint", summary: "What the calling session holds: processes, memory, ports, and what earlier sessions left in the same project.", args: [] },
   { name: "disk_footprint", summary: "What fills the disk, by group and target, each marked safe, review, or cleaned elsewhere. It never cleans.", args: ["group?", "top?"] },
-  { name: "get_usage", summary: "Tokens per day, agent, project, and model, read from the files agents keep. No prices.", args: ["days?", "agent?", "project?"] },
+  { name: "get_usage", summary: "Tokens per day, agent, project, and model, read from the files agents keep. No prices (those are in the app only).", args: ["days?", "agent?", "project?"] },
   { name: "get_limits", summary: "The last plan-limit readings: percent used per window and when each resets. Local files only.", args: [] },
   { name: "get_config", summary: "What each agent loads: MCP servers, skills, rule files, hooks, permissions, and findings.", args: ["what?", "project?"] },
   { name: "audit_session", summary: "What a session did: each tool call with risk flags, the commands it ran, the files it wrote.", args: ["session_id?", "risky_only?"] },
@@ -573,7 +573,7 @@ export const SAFETY = {
     },
     {
       title: "No telemetry, no account",
-      body: "The app reads Claude Code's plan limits with Claude Code's own sign-in, unless you choose Status line only in Settings. Cursor and Gemini limits, Codex reset credits, GitHub skill search and install, and checks of remote MCP servers stay off until you turn them on.",
+      body: "The app reads Claude Code's plan limits with Claude Code's own sign-in, unless you choose Status line only in Settings. Cursor and Gemini limits, Codex reset credits, GitHub skill search and install, checks of remote MCP servers, and the price list download stay off until you turn them on.",
     },
   ],
   linkSafety: "Safety and privacy, in full",
