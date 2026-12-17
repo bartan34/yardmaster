@@ -116,6 +116,7 @@ Open <UiPath path={["Settings"]} /> (⌘,). It has four sections.
 - **Reclaim**: auto clean mode, the targets it may move, the low-space threshold, and its notice. See [Reclaim](/docs/features/reclaim/).
 - **Limits**: where plan limits come from (Claude Code, Cursor, Gemini, Codex resets), how often they refresh, how they look, and Keychain access. Network sources are opt-in. See [Usage](/docs/features/usage/).
 - **Claude Code status line**: one-click setup and undo of the limits relay.
+- **Prices**: opt-in price estimates in Usage (off by default): the switch, the last download of LiteLLM's public price list, and **Update prices**. Nothing about your usage is sent. See [Usage](/docs/features/usage/#estimate-prices).
 - **List**: always show system, editor, and hidden ports.
 - **Startup**: launch at login.
 - **What is this?**: which assistant and search engine the "Ask" and "Search" row actions open. Nothing is sent until you press them.
@@ -163,7 +164,7 @@ The config file is shared with the CLI, so the two never disagree.
   </TabItem>
 </Tabs>
 
-<SafetyNote>Settings change how Yardmaster looks and when it speaks. Network features (limits sources, skill search) stay off until you turn them on here.</SafetyNote>
+<SafetyNote>Settings change how Yardmaster looks and when it speaks. Network features (limits sources, skill search, the price list) stay off until you turn them on here.</SafetyNote>
 
 ## Next
 

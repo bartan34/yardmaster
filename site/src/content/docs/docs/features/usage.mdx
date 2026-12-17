@@ -8,7 +8,7 @@ import UiPath from '../../../../components/docs/UiPath.astro';
 import Shot from '../../../../components/docs/Shot.astro';
 import SafetyNote from '../../../../components/docs/SafetyNote.astro';
 
-Usage answers two questions: how many tokens your agents used, and how much of each plan limit is left. It counts tokens only. It never shows money, because Yardmaster keeps no price table and does not know what your plan costs you. Token counts come from the files the agents already keep on disk. Plan limits come from those files too where an agent writes them there, and from a source you choose where it does not (see [Limit sources](#limit-sources)).
+Usage answers two questions: how many tokens your agents used, and how much of each plan limit is left. It counts tokens. Prices are off by default: if you turn them on, the app estimates what those tokens would cost at API list price (see [Estimate prices](#estimate-prices)), which is not what a subscription plan bills you. Token counts come from the files the agents already keep on disk. Plan limits come from those files too where an agent writes them there, and from a source you choose where it does not (see [Limit sources](#limit-sources)).
 
 ## See tokens per day, agent, project, model, or session
 
@@ -69,7 +69,23 @@ Usage answers two questions: how many tokens your agents used, and how much of e
   </TabItem>
 </Tabs>
 
-<SafetyNote>Usage reads local session files and makes no network request. It shows token counts only, never prices.</SafetyNote>
+<SafetyNote>Usage reads local session files and makes no network request. Prices are a separate, opt-in feature (below).</SafetyNote>
+
+## Estimate prices
+
+Off by default, and in the app only. Click **Prices** in the Usage header. The first time, a sheet says what turning it on does: Yardmaster downloads LiteLLM's public price list for AI models (about 6 MB, MIT licensed) from `raw.githubusercontent.com`. It is a plain download: nothing about your usage, projects, or accounts is sent. **Turn on and download** turns it on; **Cancel** leaves it off. The same switch is in <UiPath path={["Settings", "General", "Prices"]} />, with the time of the last download, the number of models, **Update prices**, and the last error if a download failed.
+
+With prices on, **Prices** opens an estimate for the period and agent chosen in Usage: the total, cache savings, the split into input, output, cache reads, and cache writes, and lists per day (per month for long periods), per agent, and per model. Every amount is an estimate at API list price; subscription plans (Claude, ChatGPT, Cursor, Gemini) are billed differently.
+
+- Each model's tokens are multiplied by that model's rates. Cache writes use the 5-minute rate; a model without cache rates is priced at its input rate; long-context surcharges are not applied, so long prompts can read low.
+- Model names are matched to the price list with provider prefixes, date suffixes, and effort suffixes (`-high`) removed. A model the list does not name is marked **unpriced** and left out of the total, never counted as $0.
+- **Cache savings** are cache-read tokens × (input rate − cache-read rate): what those tokens would have cost more as uncached input, at list price.
+- Costs are computed when the sheet opens and never stored. Only the trimmed price list is kept on disk.
+- The list updates when you turn prices on, when you click **Update prices**, and at most once a day while prices are on (never when refreshes are set to Manual). A failed download keeps the last list and shows why; nothing retries in a loop.
+
+The CLI and the MCP server show no prices and never download the list.
+
+<SafetyNote>The price list download sends nothing about you: one GET to `raw.githubusercontent.com` with no credentials. Turning prices off stops downloads and estimates.</SafetyNote>
 
 ## See what is left of each plan limit
 

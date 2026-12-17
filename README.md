@@ -113,7 +113,7 @@ turn it on.
 | | What you get | Docs |
 |---|---|---|
 | **Now** | Live agent sessions, working or waiting for you, with their project, worktree, processes, and listening ports. Stop a session or a port safely. | [Now](https://getyardmaster.app/docs/features/now/) |
-| **Usage and limits** | Tokens per day, project, and model (no prices). Plan limits for Claude Code (read by default), Codex, Cursor, and Gemini (each opt-in). | [Usage](https://getyardmaster.app/docs/features/usage/) |
+| **Usage and limits** | Tokens per day, project, and model, with opt-in price estimates at API list price (off by default). Plan limits for Claude Code (read by default), Codex, Cursor, and Gemini (each opt-in). | [Usage](https://getyardmaster.app/docs/features/usage/) |
 | **Reclaim** | What development left on your disk: package caches, Xcode and Android data, toolchains, editor caches, local models, project build output, old installers, and agent transcripts and worktrees. Each item is safe, review first, or left to its owner. Everything moves to the system Trash after a preview and can be put back. Growth history; auto clean is off by default. | [Reclaim](https://getyardmaster.app/docs/features/reclaim/) |
 | **Hygiene** | Credentials agents left in transcripts and config files, shown masked, never the value. Scheduled scan, risky actions, per-session audit. | [Hygiene](https://getyardmaster.app/docs/features/hygiene/) |
 | **Config** | What each agent loads: MCP servers (health check, copy between agents), skills (search, install, update, link), rule files and drift. | [Config](https://getyardmaster.app/docs/features/config/) |
@@ -239,7 +239,9 @@ cannot change configuration, install skills, edit rules, or move or delete files
 - **No telemetry, no accounts.** The app reads Claude Code's plan limits from
   Anthropic with Claude Code's own sign-in unless you choose "Status line only" in
   Settings. Every other request is opt-in: Cursor limits, Codex reset credits, Gemini
-  limits, GitHub skill search and install, and the health check of a remote MCP server.
+  limits, GitHub skill search and install, the health check of a remote MCP server, and
+  price estimates (one download of LiteLLM's public price list from
+  `raw.githubusercontent.com`; nothing about your usage is sent).
 
 More in [Safety](https://getyardmaster.app/docs/safety/) and
 [docs/architecture.md](docs/architecture.md).

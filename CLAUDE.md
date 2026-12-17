@@ -12,7 +12,7 @@ and a Tauri 2 tray app. MIT licensed, no telemetry, no accounts.
 It has grown into "mission control for the AI coding agents on your machine": live
 agent sessions and what they hold (Now, with ports as a sub-view), disk used by agent
 and dev data with safe cleanup (Reclaim), a cross-vendor session browser (History),
-usage (tokens only, no prices), config, and hygiene.
+usage (tokens, with opt-in price estimates in the app), config, and hygiene.
 
 The name is **Yardmaster** (it replaced the placeholder `portkit`).
 Keep it in as few places as possible (workspace `Cargo.toml`, crate names, binary
@@ -344,6 +344,21 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   read it and never write. A file that does not parse is renamed aside (`.bad`, `.bad.N`),
   never deleted. Only usage reads it: session lists, History, and Reclaim show what is on
   disk.
+- **Prices policy** (`yardmaster-agents::pricing`, app only, off by default:
+  `prices_enabled`). Prices are an estimate at API list rates from LiteLLM's public
+  table (MIT; nothing from its `enterprise/`). The table is downloaded only while prices
+  are on: once when turned on, on "Update prices", and at most once a day in the
+  background (never under the Manual refresh setting), with one GET to
+  `raw.githubusercontent.com` through the `curl` rules of `claude_limits::http` (config
+  on stdin, `https` only, no redirects, 60 s timeout, 32 MiB cap, no credentials, nothing
+  about the user sent). A 403, 429, or any failure keeps the last table and reports it;
+  nothing retries. Only the rates are kept, trimmed, in `data_dir()/pricing/rates.json`
+  (0600, atomic, with fetch time and source); a file that does not parse is renamed
+  aside (`.bad`), never deleted. Costs are computed when the view asks and never stored;
+  token counting does not change. A model the table does not name is unpriced, never
+  $0; a missing cache rate falls back to the input rate, a cache write to the 5-minute
+  rate; cache savings are against the uncached list price. The CLI and the MCP server
+  never fetch or price.
 - **Secret values never leave the scanner.** `yardmaster-agents::hygiene` reports a
   credential as a kind, a key name, a fingerprint, and a preview with the value masked;
   no client, log, test, or report may carry the value itself. The scan record
@@ -357,8 +372,10 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   transcript on disk is not implemented and needs its own policy first (transcripts
   are vendor files).
 - **No telemetry, no network calls** except the documented features above and below:
-  an MCP health check of a remote server, fetching or searching skills on GitHub, and
-  the vendor limits sources (later an update check). All of them start from a click or
+  an MCP health check of a remote server, fetching or searching skills on GitHub, the
+  vendor limits sources, and the price table (opt-in, off by default: one GET of
+  LiteLLM's public JSON from `raw.githubusercontent.com`, nothing sent; Prices policy
+  above) (later an update check). All of them start from a click or
   a Settings choice, with one default: the Claude Code limits source starts in Auto,
   so the app reads Claude Code's plan limits from Anthropic (and, in Auto only, through
   Claude Desktop's sign-in) without the user turning it on; "Off (status line only)"
