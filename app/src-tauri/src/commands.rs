@@ -215,7 +215,7 @@ static CURSOR_COOKIE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static GEMINI_COOKIE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Serialises [`update_settings`] transactions, which run on the blocking pool.
-static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Replace the app settings. The shortcut is registered first; if the OS rejects it the
 /// previous settings stay and the error is returned. Sizes are clamped, the window is

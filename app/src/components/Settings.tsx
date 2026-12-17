@@ -5,6 +5,7 @@ import { LOCALES, pickerLocales, resolveLanguage, t as tt, useT } from "../i18n"
 import { keyCap } from "../lib/keys";
 import { IS_WINDOWS } from "./RelayGuide";
 import { StatusLineSetup } from "./StatusLineSetup";
+import { fetchedLabel, usePriceStatus } from "./PricesSheet";
 import {
   appVersion,
   autostartEnabled,
@@ -17,7 +18,9 @@ import {
   openInBrowser,
   menuBarPreview,
   patchSettings,
+  refreshPrices,
   setAutostart,
+  setPricesEnabled,
   setClaudeSessionKey,
   setCursorCookie,
   setGeminiCookie,
@@ -38,6 +41,7 @@ import {
   type MenuBarPreview,
   type MenuModule,
   type MenuSlot,
+  type PriceStatus,
   type RelayStatus,
   type SlotStyle,
   type VendorFetchStatus,
@@ -234,6 +238,8 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
       <LimitsSettings settings={settings} save={save} />
 
       <ClaudeLimits />
+
+      <PricesSettings />
 
       <Section title={t("settings.list.title")}>
         <Switch
@@ -547,6 +553,54 @@ function OtherVendorLimits({
       />
       {statusError && <Problem>{statusError}</Problem>}
     </>
+  );
+}
+
+/**
+ * Settings → Prices: the opt-in API-price estimates in Usage. The switch goes through
+ * its own command (turning on downloads the rate table at once), not `save`.
+ */
+function PricesSettings() {
+  const { t, lang } = useT();
+  const [status, setStatus, statusError] = usePriceStatus();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (work: () => Promise<PriceStatus>) => {
+    setBusy(true);
+    setError(null);
+    work()
+      .then(setStatus)
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const working = busy || (status?.refreshing ?? false);
+  const problem = error ?? statusError ?? status?.error ?? null;
+  return (
+    <Section title={t("settings.prices.title")}>
+      <Switch
+        label={t("settings.prices.switch")}
+        hint={t("settings.prices.hint")}
+        checked={status?.enabled ?? false}
+        disabled={!status || working}
+        onChange={(v) => run(() => setPricesEnabled(v))}
+      />
+      {status?.enabled && (
+        <Field
+          label={
+            working
+              ? t("settings.prices.downloading")
+              : status.fetched_ms
+                ? t("settings.prices.updated", { when: fetchedLabel(status.fetched_ms, lang), count: status.entries })
+                : t("settings.prices.none")
+          }
+        >
+          <Button size="sm" onClick={() => run(refreshPrices)} disabled={working}>
+            {t("settings.prices.update")}
+          </Button>
+        </Field>
+      )}
+      {problem && <Problem>{problem}</Problem>}
+    </Section>
   );
 }
 

@@ -79,6 +79,8 @@ import type {
   SkillLinkRequest,
   UsageLimits,
   UsagePayload,
+  PriceStatus,
+  PriceView,
   RelayStatus,
   ClaudeFetchStatus,
   UsageRequest,
@@ -112,6 +114,7 @@ export const EVENTS = {
   reclaimChanged: "reclaim://changed",
   reclaimMeasured: "reclaim://measured",
   spotlightChanged: "spotlight://changed",
+  pricesChanged: "prices://changed",
 } as const;
 
 /** Label of the main window (`dashboard::WINDOW_LABEL`); the popover is "main". */
@@ -205,6 +208,16 @@ const tauriBackend = {
   listFiles: (request: ActivityRequest): Promise<FilesPayload> => invoke<FilesPayload>("list_files", { request }),
   /** Tokens used in a period, from the last listed sessions. */
   getUsage: (request: UsageRequest): Promise<UsagePayload> => invoke<UsagePayload>("get_usage", { request }),
+  /** Prices' setting, the stored rate table, and the last download. */
+  priceStatus: (): Promise<PriceStatus> => invoke<PriceStatus>("price_status"),
+  /** Turn prices on (downloads the rate table at once) or off. */
+  setPricesEnabled: (enabled: boolean): Promise<PriceStatus> => invoke<PriceStatus>("set_prices_enabled", { enabled }),
+  /** "Update prices": download the rate table now (nothing while prices are off). */
+  refreshPrices: (): Promise<PriceStatus> => invoke<PriceStatus>("refresh_prices"),
+  /** Estimated cost of a Usage period and agent, computed now and never stored. */
+  getPriceView: (request: UsageRequest): Promise<PriceView> => invoke<PriceView>("get_price_view", { request }),
+  /** A price download started or ended, or prices were turned on or off. */
+  onPricesChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.pricesChanged, () => handler()),
   /** The statusLine relay line for Claude Code's limits and whether a reading arrived. */
   limitsRelay: (): Promise<RelayStatus> => invoke<RelayStatus>("limits_relay"),
   /** How Claude Code's limits are fetched: source, attempts, what is available on this Mac. */
@@ -430,6 +443,11 @@ export const {
   listCommands,
   listFiles,
   getUsage,
+  priceStatus,
+  setPricesEnabled,
+  refreshPrices,
+  getPriceView,
+  onPricesChanged,
   limitsRelay,
   claudeLimitsStatus,
   refreshClaudeLimits,

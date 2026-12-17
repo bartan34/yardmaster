@@ -3,6 +3,8 @@
 // `ipc.ts` only imports it when `import.meta.env.DEV` and Tauri internals are absent.
 
 import type {
+  PriceStatus,
+  PriceView,
   Freed,
   MakeRoom,
   MakeRoomTarget,
@@ -356,6 +358,7 @@ const config: Config = {
   gemini_local_limits: false,
   gemini_web_limits: false,
   gemini_cli_limits: false,
+  prices_enabled: false,
   limits_order: [],
   limits_hidden: [],
   limits_windows_order: [],
@@ -1067,6 +1070,93 @@ function shareRows(rows: ShareInput[], total: number, agentOf?: (key: string) =>
     .filter((r) => r.tokens > 0)
     .sort((a, b) => b.tokens - a.tokens)
     .map(({ tokens: _, ...row }) => row);
+}
+
+let mockPricesFetched: number | null = null;
+let mockPricesRefreshing = false;
+
+function mockPriceStatus(): PriceStatus {
+  return {
+    enabled: config.app.prices_enabled,
+    refreshing: mockPricesRefreshing,
+    error: null,
+    checked_ms: mockPricesFetched,
+    fetched_ms: mockPricesFetched,
+    entries: mockPricesFetched ? 640 : 0,
+    source: "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+  };
+}
+
+/** A made-up estimate for the Usage price sheet; amounts scale with the period. */
+function mockPriceView(request: UsageRequest): PriceView {
+  const days = request.days === 0 ? 90 : request.days;
+  const status = mockPriceStatus();
+  const base: PriceView = {
+    enabled: status.enabled,
+    has_rates: status.fetched_ms !== null,
+    from: null,
+    to: "2026-10-03",
+    days: request.days,
+    monthly: days > 62,
+    total_usd: 0,
+    cache_savings_usd: 0,
+    split: { input_usd: 0, output_usd: 0, cache_read_usd: 0, cache_write_usd: 0 },
+    priced_tokens: 0,
+    priced_tokens_label: "0",
+    unpriced_tokens: 0,
+    unpriced_tokens_label: "",
+    agents: [],
+    models: [],
+    buckets: [],
+    fetched_ms: status.fetched_ms,
+    entries: status.entries,
+    source: status.source,
+  };
+  if (!base.enabled || !base.has_rates) return base;
+  const per = (usd: number) => Math.round(usd * days * 100) / 100;
+  const rate = (input: number, output: number, read: number, write: number) => ({ input, output, cache_read: read, cache_write: write });
+  const models: PriceView["models"] = [
+    { key: "model:claude-opus-5-5", label: "claude-opus-5-5", agent: null, agents: ["claude-code"], tokens: 41_000_000 * days, tokens_label: `${41 * days}.0M`, cost_usd: per(38.4), share: 71, cache_savings_usd: per(64.2), unpriced_tokens: 0, unpriced_tokens_label: "", rate_key: "claude-opus-5-5", rates: rate(4, 20, 0.2, 5) },
+    { key: "model:gpt-6.2-sol", label: "gpt-6.2-sol", agent: null, agents: ["codex"], tokens: 6_200_000 * days, tokens_label: `${6.2 * days}M`, cost_usd: per(9.1), share: 17, cache_savings_usd: per(7.3), unpriced_tokens: 0, unpriced_tokens_label: "", rate_key: "gpt-6.2-sol", rates: rate(2, 10, 0.1, 2) },
+    { key: "model:gemini-4-neon-high", label: "gemini-4-neon-high", agent: null, agents: ["gemini-cli"], tokens: 3_100_000 * days, tokens_label: `${3.1 * days}M`, cost_usd: per(6.5), share: 12, cache_savings_usd: per(2.0), unpriced_tokens: 0, unpriced_tokens_label: "", rate_key: "gemini/gemini-4-neon", rates: rate(3, 15, 0.15, 3) },
+    { key: "model:grok-bot-default", label: "grok-bot-default", agent: null, agents: ["cursor"], tokens: 900_000 * days, tokens_label: `${0.9 * days}M`, cost_usd: null, share: 0, cache_savings_usd: 0, unpriced_tokens: 900_000 * days, unpriced_tokens_label: `${0.9 * days}M`, rate_key: null, rates: null },
+    { key: "model:", label: "", agent: null, agents: ["opencode"], tokens: 120_000 * days, tokens_label: `${0.12 * days}M`, cost_usd: null, share: 0, cache_savings_usd: 0, unpriced_tokens: 120_000 * days, unpriced_tokens_label: `${0.12 * days}M`, rate_key: null, rates: null },
+  ];
+  const owners: [string, string][] = [
+    ["Claude Code", "claude-code"],
+    ["Codex", "codex"],
+    ["Gemini", "gemini-cli"],
+    ["Cursor", "cursor"],
+  ];
+  const agents: PriceView["agents"] = owners
+    .flatMap(([label, agent], i) => {
+      const m = models[i];
+      return m ? [{ ...m, key: label, label, agent, rate_key: null, rates: null }] : [];
+    })
+    .filter((a) => !request.agent || a.agent === request.agent);
+  const total = agents.reduce((sum, a) => sum + (a.cost_usd ?? 0), 0);
+  const bucketCount = base.monthly ? 3 : Math.min(days, 30);
+  const buckets = Array.from({ length: bucketCount }, (_, i) => {
+    const cost = Math.round((total / bucketCount) * (0.4 + ((i * 7) % 10) / 8) * 100) / 100;
+    const date = base.monthly ? `2026-${String(8 + i).padStart(2, "0")}` : `2026-10-${String(i + 1).padStart(2, "0")}`;
+    return { date, cost_usd: cost, percent: 0, current: i === bucketCount - 1, unpriced_tokens: 0 };
+  });
+  const max = Math.max(...buckets.map((b) => b.cost_usd), 0.01);
+  for (const b of buckets) b.percent = Math.round((b.cost_usd / max) * 100);
+  return {
+    ...base,
+    from: buckets[0]?.date ?? null,
+    total_usd: total,
+    cache_savings_usd: agents.reduce((sum, a) => sum + a.cache_savings_usd, 0),
+    split: { input_usd: total * 0.22, output_usd: total * 0.41, cache_read_usd: total * 0.27, cache_write_usd: total * 0.1 },
+    priced_tokens: 50_300_000 * days,
+    priced_tokens_label: `${(50.3 * days).toFixed(1)}M`,
+    unpriced_tokens: 1_020_000 * days,
+    unpriced_tokens_label: `${(1.02 * days).toFixed(1)}M`,
+    agents,
+    models: request.agent ? models.filter((m) => m.agents.includes(request.agent ?? "")) : models,
+    buckets,
+  };
 }
 
 function usagePayload(request: UsageRequest): UsagePayload {
@@ -5087,6 +5177,32 @@ export const mockBackend = {
   },
   getUsage(request: UsageRequest): Promise<UsagePayload> {
     return later(usagePayload(request), 250);
+  },
+  priceStatus(): Promise<PriceStatus> {
+    return later(mockPriceStatus(), 80);
+  },
+  setPricesEnabled(enabled: boolean): Promise<PriceStatus> {
+    config.app.prices_enabled = enabled;
+    if (!enabled) return later(mockPriceStatus(), 120);
+    mockPricesRefreshing = true;
+    return later(undefined, 900).then(() => {
+      mockPricesRefreshing = false;
+      mockPricesFetched = Date.now();
+      return mockPriceStatus();
+    });
+  },
+  refreshPrices(): Promise<PriceStatus> {
+    if (!config.app.prices_enabled) return later(mockPriceStatus(), 80);
+    return later(undefined, 700).then(() => {
+      mockPricesFetched = Date.now();
+      return mockPriceStatus();
+    });
+  },
+  getPriceView(request: UsageRequest): Promise<PriceView> {
+    return later(mockPriceView(request), 200);
+  },
+  onPricesChanged(_handler: () => void): Promise<() => void> {
+    return Promise.resolve(() => {});
   },
   planStatusline(undo: boolean): Promise<WritePreview> {
     return later(statuslinePreview(undo), 300);

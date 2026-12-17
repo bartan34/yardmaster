@@ -340,6 +340,8 @@ export interface AppSettings {
   gemini_web_limits: boolean;
   /** Ask the `agy` CLI that ships with the Gemini app for its quota while the app is closed. */
   gemini_cli_limits: boolean;
+  /** Show estimated API list prices in Usage from LiteLLM's public table; off by default. */
+  prices_enabled: boolean;
   /** Agent ids in the order the user arranged the limits cards; the rest follow. */
   limits_order: string[];
   /** Agent ids whose limits card the user hid. */
@@ -1020,7 +1022,101 @@ export interface UsageRequest {
   agent?: KnownAgentId;
 }
 
-/** Mirrors `usage_view::UsagePayload`. Tokens only; no prices. */
+/* --- prices (yardmaster-agents::pricing, app `pricing_view.rs`) ---------------------- */
+
+/** Mirrors `pricing_view::PriceStatus`. */
+export interface PriceStatus {
+  enabled: boolean;
+  /** A download runs now. */
+  refreshing: boolean;
+  /** Why the last download failed; the last table is kept. */
+  error: string | null;
+  /** When the last download attempt ended (ms). */
+  checked_ms: number | null;
+  /** When the stored table was downloaded (ms); null when there is none. */
+  fetched_ms: number | null;
+  /** Models in the stored table. */
+  entries: number;
+  /** Where the rates come from. */
+  source: string;
+}
+
+/** Mirrors `pricing_view::PriceSplit`: the estimate per token kind, US dollars. */
+export interface PriceSplit {
+  input_usd: number;
+  output_usd: number;
+  cache_read_usd: number;
+  cache_write_usd: number;
+}
+
+/** Mirrors `pricing_view::RatesPerMillion`: US dollars per million tokens, after fallbacks. */
+export interface RatesPerMillion {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+
+/** Mirrors `pricing_view::PriceRow`: one agent or model. */
+export interface PriceRow {
+  key: string;
+  /** The agent's label, or the model as recorded (empty: no model recorded). */
+  label: string;
+  agent: Agent | null;
+  /** The agents that used a model, in vendor order. */
+  agents: Agent[];
+  tokens: number;
+  tokens_label: string;
+  /** Null when nothing in the row could be priced (never 0 for an unknown model). */
+  cost_usd: number | null;
+  /** Share of the period's estimate, 0–100. */
+  share: number;
+  cache_savings_usd: number;
+  unpriced_tokens: number;
+  /** Empty when none. */
+  unpriced_tokens_label: string;
+  rate_key: string | null;
+  rates: RatesPerMillion | null;
+}
+
+/** Mirrors `pricing_view::PriceBucket`: one day or month. */
+export interface PriceBucket {
+  /** `YYYY-MM-DD`, or `YYYY-MM` when monthly. */
+  date: string;
+  cost_usd: number;
+  /** Length relative to the largest bucket, 0–100. */
+  percent: number;
+  current: boolean;
+  unpriced_tokens: number;
+}
+
+/** Mirrors `pricing_view::PriceView`. Every amount is an estimate at API list price, in US dollars. */
+export interface PriceView {
+  enabled: boolean;
+  /** A rate table is stored; without one nothing is priced. */
+  has_rates: boolean;
+  from: string | null;
+  to: string;
+  days: number;
+  /** Buckets are months instead of days. */
+  monthly: boolean;
+  total_usd: number;
+  /** Cache-read tokens × (input rate − cache-read rate), vs. uncached list price. */
+  cache_savings_usd: number;
+  split: PriceSplit;
+  priced_tokens: number;
+  priced_tokens_label: string;
+  unpriced_tokens: number;
+  unpriced_tokens_label: string;
+  agents: PriceRow[];
+  models: PriceRow[];
+  buckets: PriceBucket[];
+  fetched_ms: number | null;
+  entries: number;
+  source: string;
+}
+
+/** Mirrors `usage_view::UsagePayload`. Tokens only; prices are the separate `PriceView`. */
 export interface UsagePayload {
   total: string;
   summary: string;

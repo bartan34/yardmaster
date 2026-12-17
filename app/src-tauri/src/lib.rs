@@ -29,6 +29,7 @@ pub mod menubar;
 pub mod openers;
 pub mod poller;
 pub mod popover_disk;
+pub mod pricing_view;
 pub mod reclaim;
 pub mod reclaim_notify;
 pub mod reclaim_schedule;
@@ -65,6 +66,7 @@ fn setup(
     poller::spawn(app.handle().clone(), Arc::clone(shared));
     claude_fetch::spawn(Arc::clone(shared));
     vendor_fetch::spawn(Arc::clone(shared));
+    pricing_view::spawn(app.handle().clone());
     spotlight_view::spawn(Arc::clone(shared));
     hygiene_schedule::spawn(app.handle().clone(), Arc::clone(shared));
     // A view that saw `scanning: true` reloads when the scan ends.
@@ -120,6 +122,7 @@ pub fn run() {
         .manage(sessions)
         .manage(activity)
         .manage(risks)
+        .manage(Arc::new(pricing_view::Prices::default()))
         .invoke_handler(handlers())
         .setup(move |app| setup(app, &shared, space))
         .on_window_event(|window, event| {
@@ -187,6 +190,10 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::list_sessions,
         commands::search_sessions,
         commands::get_usage,
+        pricing_view::price_status,
+        pricing_view::set_prices_enabled,
+        pricing_view::refresh_prices,
+        pricing_view::get_price_view,
         commands::vendor_archives,
         agent_data_map::agent_data_map,
         commands::limits_relay,
