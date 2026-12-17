@@ -636,6 +636,11 @@ pub struct AppSettings {
     /// Run the `agy` CLI that ships with the Gemini app (`agy -p /usage`) for the same
     /// quota while the Gemini app is closed. Off by default.
     pub gemini_cli_limits: bool,
+    /// Show estimated API list prices for the tokens in Usage, from LiteLLM's public
+    /// price table (downloaded only while this is on: when turned on, on a click, and at
+    /// most once a day in the background unless refreshes are Manual). Off by default;
+    /// nothing about the user's usage is sent.
+    pub prices_enabled: bool,
     /// Tools in the order the user arranged their limits cards, by agent id
     /// (`claude-code`, `codex`, `cursor`, …). Unknown ids are ignored; tools not listed
     /// keep their default order after the listed ones.
@@ -760,6 +765,7 @@ impl Default for AppSettings {
             gemini_local_limits: false,
             gemini_web_limits: false,
             gemini_cli_limits: false,
+            prices_enabled: false,
             limits_order: Vec::new(),
             limits_hidden: Vec::new(),
             limits_windows_order: Vec::new(),
@@ -1335,6 +1341,15 @@ mod tests {
         assert_eq!(cfg.app.reclaim_scan, ReclaimScan::Every6Hours);
         let text = serde_json::to_string(&Config::default()).unwrap();
         assert!(text.contains(r#""reclaim_scan":"daily""#));
+    }
+
+    #[test]
+    fn prices_are_off_by_default_and_old_configs_load() {
+        assert!(!AppSettings::default().prices_enabled);
+        let old: Config = serde_json::from_str(r#"{"app":{"codex_resets":true}}"#).unwrap();
+        assert!(!old.app.prices_enabled);
+        let on: Config = serde_json::from_str(r#"{"app":{"prices_enabled":true}}"#).unwrap();
+        assert!(on.app.prices_enabled);
     }
 
     #[test]

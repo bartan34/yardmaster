@@ -20,6 +20,28 @@ pub(crate) fn unique_temp_path(parent: &Path, name: &str) -> PathBuf {
     parent.join(format!("{prefix}{name}.{}.{seq}.tmp", std::process::id()))
 }
 
+/// Rename a broken file Yardmaster keeps to `<name>.bad` (or `.bad.1`, `.bad.2`, …
+/// when that is taken), never deleting it. `fallback` names it when `path` has no file
+/// name.
+pub(crate) fn set_aside(path: &Path, fallback: &str) -> std::io::Result<PathBuf> {
+    let name = path
+        .file_name()
+        .map_or_else(|| fallback.to_owned(), |n| n.to_string_lossy().into_owned());
+    for n in 0..100u32 {
+        let aside = if n == 0 {
+            path.with_file_name(format!("{name}.bad"))
+        } else {
+            path.with_file_name(format!("{name}.bad.{n}"))
+        };
+        if fs::symlink_metadata(&aside).is_ok() {
+            continue;
+        }
+        fs::rename(path, &aside)?;
+        return Ok(aside);
+    }
+    Err(std::io::Error::other("no free name to set the file aside"))
+}
+
 /// Size of a file, or of a directory tree (bounded depth). Unreadable entries count 0.
 pub(crate) fn tree_bytes(path: &Path) -> u64 {
     walk_bytes(path, 0, MAX_DEPTH)
