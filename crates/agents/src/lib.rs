@@ -59,6 +59,7 @@ mod opencode_live;
 pub mod owner;
 pub mod paths;
 pub mod pi;
+pub mod pricing;
 pub mod prompts;
 pub mod prune;
 pub mod quota;

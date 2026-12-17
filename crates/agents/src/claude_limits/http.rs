@@ -55,6 +55,13 @@ pub(crate) trait Http {
     /// The response, or why there is none (no curl, timeout, network error).
     fn get(&self, request: &Request<'_>) -> Result<Response, String>;
 
+    /// [`Http::get`] for a large public document (a price list), whose body may weigh
+    /// up to `max_body` bytes instead of the usual 1 MiB. Same rules otherwise.
+    fn get_document(&self, request: &Request<'_>, max_body: u64) -> Result<Response, String> {
+        let _ = max_body;
+        self.get(request)
+    }
+
     /// An HTTPS POST of `body`, JSON Yardmaster wrote itself, under the same rules as
     /// [`Http::get`] (`https` only, no redirects, headers on stdin).
     fn post(&self, _request: &Request<'_>, _body: &str) -> Result<Response, String> {
@@ -80,20 +87,26 @@ impl Http for Curl {
     fn get(&self, request: &Request<'_>) -> Result<Response, String> {
         let program = curl_path().ok_or_else(|| "curl is not installed".to_owned())?;
         let config = config_text(request)?;
-        run(&program, &config, request.timeout)
+        run(&program, &config, request.timeout, MAX_BODY)
+    }
+
+    fn get_document(&self, request: &Request<'_>, max_body: u64) -> Result<Response, String> {
+        let program = curl_path().ok_or_else(|| "curl is not installed".to_owned())?;
+        let config = config_text_capped(request, max_body)?;
+        run(&program, &config, request.timeout, max_body)
     }
 
     fn post(&self, request: &Request<'_>, body: &str) -> Result<Response, String> {
         let program = curl_path().ok_or_else(|| "curl is not installed".to_owned())?;
         let mut config = config_text(request)?;
         config.push_str(&body_line(body)?);
-        run(&program, &config, request.timeout)
+        run(&program, &config, request.timeout, MAX_BODY)
     }
 
     fn post_local(&self, request: &LocalPost<'_>) -> Result<Response, String> {
         let program = curl_path().ok_or_else(|| "curl is not installed".to_owned())?;
         let config = local_config_text(request)?;
-        run(&program, &config, request.timeout)
+        run(&program, &config, request.timeout, MAX_BODY)
     }
 
     fn local_listeners(&self, port: u16) -> Vec<u32> {
@@ -111,6 +124,10 @@ pub(crate) fn header_ok(value: &str) -> bool {
 }
 
 fn config_text(request: &Request<'_>) -> Result<String, String> {
+    config_text_capped(request, MAX_BODY)
+}
+
+fn config_text_capped(request: &Request<'_>, max_body: u64) -> Result<String, String> {
     if !request.url.starts_with("https://") || !header_ok(request.url) {
         return Err("refused an unexpected address".to_owned());
     }
@@ -119,7 +136,7 @@ fn config_text(request: &Request<'_>) -> Result<String, String> {
     text.push_str("silent\nshow-error\n");
     text.push_str("proto = \"=https\"\n");
     let _ = writeln!(text, "max-time = {}", request.timeout.as_secs().max(1));
-    let _ = writeln!(text, "max-filesize = {MAX_BODY}");
+    let _ = writeln!(text, "max-filesize = {max_body}");
     for (name, value) in &request.headers {
         if !header_ok(value) {
             return Err(format!("refused an unexpected {name} value"));
@@ -188,7 +205,7 @@ fn body_line(body: &str) -> Result<String, String> {
     Ok(format!("data-binary = \"{body}\"\n"))
 }
 
-fn run(program: &Path, config: &str, timeout: Duration) -> Result<Response, String> {
+fn run(program: &Path, config: &str, timeout: Duration, max_body: u64) -> Result<Response, String> {
     let mut cmd = Command::new(program);
     cmd.args(["-q", "--config", "-"])
         .stdin(Stdio::piped())
@@ -206,7 +223,7 @@ fn run(program: &Path, config: &str, timeout: Duration) -> Result<Response, Stri
             return Err(format!("could not talk to curl ({e})"));
         }
     }
-    let out = read_pipe(child.stdout.take(), MAX_BODY + 4096);
+    let out = read_pipe(child.stdout.take(), max_body + 4096);
     let err = read_pipe(child.stderr.take(), 4096);
     // curl stops itself at max-time; this only catches a curl that hangs past it.
     let deadline = Instant::now() + timeout + Duration::from_secs(5);
@@ -345,6 +362,10 @@ mod tests {
         assert!(text.contains("proto = \"=https\"\n"));
         assert!(text.contains("max-time = 30\n"));
         assert!(text.contains("write-out = \"\\n@@yardmaster-status@@ %{http_code}"));
+        assert!(text.contains(&format!("max-filesize = {MAX_BODY}\n")));
+        let big = config_text_capped(&request, 32 * 1024 * 1024).unwrap();
+        assert!(big.contains("max-filesize = 33554432\n"));
+        assert!(big.contains("proto = \"=https\"\n"));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Usage: tokens per local day, agent, project, model, and session, from the
 //! [`UsageSlot`](crate::model::UsageSlot)s the adapters record while scanning, plus the
-//! newest Codex rate-limit snapshot. Tokens only; Yardmaster shows no prices.
+//! newest Codex rate-limit snapshot. Tokens only: the opt-in price estimates are
+//! [`crate::pricing`], computed from the same slots when a view is built.
 //!
 //! Slots are 15 minutes of UTC, so each falls inside one local day in every time zone
 //! and days are exact without re-reading transcripts. Nothing here reads files or calls
@@ -527,7 +528,7 @@ pub fn usage_label(agent: &Agent) -> String {
     }
 }
 
-fn selected(s: &Session, options: &UsageOptions) -> bool {
+pub(crate) fn selected(s: &Session, options: &UsageOptions) -> bool {
     options
         .agent
         .as_ref()
@@ -557,7 +558,7 @@ fn last_date<Tz: TimeZone>(s: &Session, tz: &Tz) -> Option<NaiveDate> {
     local_date(tz, ms)
 }
 
-fn local_date<Tz: TimeZone>(tz: &Tz, ms: u64) -> Option<NaiveDate> {
+pub(crate) fn local_date<Tz: TimeZone>(tz: &Tz, ms: u64) -> Option<NaiveDate> {
     let ms = i64::try_from(ms).ok()?;
     tz.timestamp_millis_opt(ms).single().map(|t| t.date_naive())
 }

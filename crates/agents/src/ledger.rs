@@ -343,22 +343,7 @@ fn load_for_write(path: &Path) -> (Ledger, bool) {
 
 /// Rename a broken ledger to `<name>.bad` (or `.bad.1`, … when that is taken).
 fn set_aside(path: &Path) -> io::Result<PathBuf> {
-    let name = path
-        .file_name()
-        .map_or_else(|| FILE.to_owned(), |n| n.to_string_lossy().into_owned());
-    for n in 0..100u32 {
-        let aside = if n == 0 {
-            path.with_file_name(format!("{name}.bad"))
-        } else {
-            path.with_file_name(format!("{name}.bad.{n}"))
-        };
-        if std::fs::symlink_metadata(&aside).is_ok() {
-            continue;
-        }
-        std::fs::rename(path, &aside)?;
-        return Ok(aside);
-    }
-    Err(io::Error::other("no free name to set the ledger aside"))
+    crate::fsutil::set_aside(path, FILE)
 }
 
 /// Merge `from` into `into` entry by entry, slots by field maximum.
