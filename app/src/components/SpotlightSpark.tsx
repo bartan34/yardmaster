@@ -66,6 +66,7 @@ export function SpotlightSpark({
   fmt,
   beforeValue,
   nowValue,
+  average,
 }: {
   impact: SpotlightImpact;
   metric: SparkMetric;
@@ -73,6 +74,8 @@ export function SpotlightSpark({
   fmt: (v: number) => string;
   beforeValue: number | null;
   nowValue: number;
+  /** `nowValue` is the average of the hours since a folder was kept out, not a live reading. */
+  average: boolean;
 }) {
   const { t } = useT();
   const slots = useMemo(() => sparkSlots(impact, metric), [impact, metric]);
@@ -125,7 +128,7 @@ export function SpotlightSpark({
         )}
         <span className="flex items-center gap-1">
           <i className="size-1.5 rounded-full bg-series-1" />
-          {t("spotlight.impact.sparkNow", { value: now })}
+          {t(average ? "spotlight.impact.sparkAvg" : "spotlight.impact.sparkNow", { value: now })}
         </span>
       </div>
     </>

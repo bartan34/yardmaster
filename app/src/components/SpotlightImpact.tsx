@@ -159,7 +159,10 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           detail={
             impact
               ? line(
-                  [after ? null : t("spotlight.impact.now"), before ? t("spotlight.impact.was", { value: fmtShare(before.cpu_avg, cores) }) : null],
+                  [
+                    after ? t("spotlight.impact.average") : t("spotlight.impact.now"),
+                    before ? t("spotlight.impact.was", { value: fmtShare(before.cpu_avg, cores) }) : null,
+                  ],
                   cpuStatus,
                 )
               : collecting
@@ -172,6 +175,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
               fmt={(v) => fmtShare(v, cores)}
               beforeValue={before ? before.cpu_avg : null}
               nowValue={cpuValue}
+              average={after != null}
             />
           )}
         </StatCard>
@@ -182,7 +186,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
             impact
               ? line(
                   [
-                    memAfter ? null : t("spotlight.impact.now"),
+                    memAfter ? t("spotlight.impact.average") : t("spotlight.impact.now"),
                     before && before.mem_hours > 0 ? t("spotlight.impact.was", { value: fmtMb(before.rss_avg_mb) }) : null,
                   ],
                   memStatus,
@@ -197,6 +201,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
               fmt={(v) => fmtMb(v)}
               beforeValue={before && before.mem_hours > 0 ? before.rss_avg_mb : null}
               nowValue={memValue}
+              average={memAfter != null}
             />
           )}
         </StatCard>
