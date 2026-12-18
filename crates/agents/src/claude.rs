@@ -8,6 +8,18 @@
 //!   (same line format), their `.meta.json`, and `tool-results/`;
 //! - `assistant` lines repeat the same `message.usage` once per content block, so usage
 //!   is deduplicated by `(message.id, requestId)`, keeping the largest counts;
+//! - a resumed or forked session starts a new transcript that copies earlier history,
+//!   answers and usage included (same `message.id`, `requestId`, and timestamps; checked
+//!   2026-12-18 on a real machine, counts only). [`Vendor::sessions`] therefore shares
+//!   one set of counted keys across every transcript under `projects/`: transcripts are
+//!   settled oldest first (by their first timestamp, then id), and a later one skips
+//!   any answer an earlier one already counted, even when its copy carries larger
+//!   counts. Only tokens and usage slots are deduplicated; turns, models, and the
+//!   transcript itself stay each session's own. The usage ledger keeps the field-wise
+//!   maximum per slot ([`crate::ledger::Ledger::record`]), so a session it recorded
+//!   while the copies were still counted keeps those larger numbers (history is not
+//!   rewritten), and once the oldest transcript is deleted its copies count on disk
+//!   again beside the ledger's record of the original;
 //! - titles come from `custom-title` (set by the user) and `ai-title` lines, last wins.
 //!
 //! Outside `projects/`, Claude Code keeps more per-session data keyed by the session id:
@@ -18,7 +30,7 @@
 //! `projects/<dir>/memory/` and other per-project files are not sessions and are never
 //! reported here.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -69,6 +81,9 @@ impl Vendor for ClaudeCode {
             path: projects.clone(),
             source,
         })?;
+        // Every transcript is read before any is settled, so the answers a resumed or
+        // forked transcript copied stay with the session that first counted them.
+        let mut unsettled = Vec::new();
         for dir in dirs {
             let files = match files_with_ext(&dir, "jsonl") {
                 Ok(files) => files,
@@ -79,17 +94,20 @@ impl Vendor for ClaudeCode {
                 }
             };
             for file in files {
-                match read_session(&file) {
-                    Ok(mut session) => {
-                        attach_session_data(&self.root, &mut session);
-                        scan.sessions.push(session);
-                    }
+                match read_unsettled(&file) {
+                    Ok(read) => unsettled.push(read),
                     Err(err) => scan.notes.push(format!(
                         "Claude Code: cannot read {}: {err}",
                         file.display()
                     )),
                 }
             }
+        }
+        let mut counted = HashSet::new();
+        for (mut session, acc) in settle_order(unsettled) {
+            acc.finish(&mut session, &mut counted);
+            attach_session_data(&self.root, &mut session);
+            scan.sessions.push(session);
         }
         note_skipped(&mut scan, "Claude Code");
         scan.sort_newest_first();
@@ -139,12 +157,38 @@ pub(crate) fn note_skipped(scan: &mut Scan, vendor: &str) {
     }
 }
 
-/// Read one transcript plus its sidecar directory.
+/// Read one transcript plus its sidecar directory, on its own: answers it shares with
+/// other transcripts (a resumed or forked session) are counted here too. A scan of the
+/// whole folder ([`Vendor::sessions`]) counts each answer once.
 ///
 /// # Errors
 ///
 /// The transcript itself cannot be opened or read.
 pub fn read_session(transcript: &Path) -> std::io::Result<Session> {
+    let (mut session, acc) = read_unsettled(transcript)?;
+    acc.finish(&mut session, &mut HashSet::new());
+    Ok(session)
+}
+
+/// The order transcripts are settled in: by first timestamp (none last), then id, then
+/// path, so the oldest session keeps an answer a later one copied, on every run.
+fn settle_order(mut read: Vec<(Session, Accumulator)>) -> Vec<(Session, Accumulator)> {
+    read.sort_by_cached_key(|(session, acc)| {
+        (
+            acc.started_at
+                .as_deref()
+                .and_then(rfc3339_ms)
+                .unwrap_or(u64::MAX),
+            session.id.clone(),
+            session.paths.first().cloned(),
+        )
+    });
+    read
+}
+
+/// Read one transcript plus its sidecar directory, leaving its usage to be settled by
+/// [`Accumulator::finish`].
+fn read_unsettled(transcript: &Path) -> std::io::Result<(Session, Accumulator)> {
     let id = transcript
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -171,8 +215,7 @@ pub fn read_session(transcript: &Path) -> std::io::Result<Session> {
         }
         session.paths.push(sidecar);
     }
-    acc.finish(&mut session);
-    Ok(session)
+    Ok((session, acc))
 }
 
 /// State gathered while reading a transcript and its subagents.
@@ -282,7 +325,11 @@ impl Accumulator {
         }
     }
 
-    fn finish(self, session: &mut Session) {
+    /// Fill `session` in. `counted` holds the `(message.id, requestId)` keys sessions
+    /// settled earlier already counted: those answers are left out of this session's
+    /// tokens and slots (a resumed or forked transcript copies them), and this
+    /// session's keys are added.
+    fn finish(self, session: &mut Session, counted: &mut HashSet<String>) {
         session.started_at = self.started_at;
         session.last_activity_at = self.last_activity_at;
         session.cwd = self.cwd.map(PathBuf::from);
@@ -296,7 +343,11 @@ impl Accumulator {
         let fallback_ms = session.modified_ms.unwrap_or(0);
         let mut tokens = TokenTotals::default();
         let mut slots = SlotSink::default();
-        for answer in self.unkeyed.iter().chain(self.usage.values()) {
+        let keyed = self
+            .usage
+            .into_iter()
+            .filter_map(|(key, answer)| counted.insert(key).then_some(answer));
+        for answer in self.unkeyed.into_iter().chain(keyed) {
             tokens.add(&answer.tokens);
             slots.add(
                 answer.at_ms.unwrap_or(fallback_ms),
@@ -484,7 +535,7 @@ mod tests {
         assert!(acc.line(line(1).as_bytes(), true));
         assert!(acc.line(line(7).as_bytes(), true));
         let mut s = Session::new(Agent::ClaudeCode, "s".into(), PathBuf::from("s"));
-        acc.finish(&mut s);
+        acc.finish(&mut s, &mut HashSet::new());
         assert_eq!(s.tokens.input, 10);
         assert_eq!(s.tokens.output, 7);
         assert_eq!(s.tokens.cache_read, 100);
@@ -502,7 +553,7 @@ mod tests {
             assert!(acc.line(l.as_bytes(), true));
         }
         let mut s = Session::new(Agent::ClaudeCode, "s".into(), PathBuf::from("s"));
-        acc.finish(&mut s);
+        acc.finish(&mut s, &mut HashSet::new());
         assert_eq!(s.title.as_deref(), Some("mine"));
     }
 
@@ -514,8 +565,89 @@ mod tests {
         let sub = r#"{"type":"user","cwd":"/b","message":{"role":"user","content":"task"}}"#;
         assert!(acc.line(sub.as_bytes(), false));
         let mut s = Session::new(Agent::ClaudeCode, "s".into(), PathBuf::from("s"));
-        acc.finish(&mut s);
+        acc.finish(&mut s, &mut HashSet::new());
         assert_eq!(s.turns, 1);
         assert_eq!(s.cwd, Some(PathBuf::from("/a")));
+    }
+
+    fn answer(at: &str, id: &str, request: &str, input: u64, output: u64) -> String {
+        format!(
+            r#"{{"type":"assistant","timestamp":"{at}","requestId":"{request}","message":{{"id":"{id}","model":"claude-x","usage":{{"input_tokens":{input},"output_tokens":{output}}}}}}}"#
+        )
+    }
+
+    fn prompt(at: &str) -> String {
+        format!(
+            r#"{{"type":"user","timestamp":"{at}","message":{{"role":"user","content":"hi"}}}}"#
+        )
+    }
+
+    /// A resumed or forked transcript copies earlier answers with their ids and
+    /// timestamps; a scan counts each answer once, in the session that came first,
+    /// whatever order the files are listed in.
+    #[test]
+    fn answers_copied_into_a_later_transcript_count_once() {
+        let root = std::env::temp_dir().join(format!("ym-claude-fork-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // The later session's folder sorts first, so listing order cannot decide.
+        let (fork_dir, orig_dir) = (root.join("projects/a"), root.join("projects/b"));
+        std::fs::create_dir_all(&fork_dir).unwrap();
+        std::fs::create_dir_all(&orig_dir).unwrap();
+        let original = [
+            prompt("2026-12-01T10:00:00Z"),
+            answer("2026-12-01T10:00:05Z", "m1", "r1", 100, 10),
+            prompt("2026-12-01T10:01:00Z"),
+            answer("2026-12-01T10:01:05Z", "m2", "r2", 200, 20),
+        ];
+        std::fs::write(orig_dir.join("orig.jsonl"), original.join("\n")).unwrap();
+        let fork = [
+            prompt("2026-12-02T09:00:00Z"),
+            // Copied history: same ids and timestamps, here even larger counts.
+            answer("2026-12-01T10:00:05Z", "m1", "r1", 100, 99),
+            answer("2026-12-01T10:01:05Z", "m2", "r2", 200, 20),
+            prompt("2026-12-02T09:01:00Z"),
+            answer("2026-12-02T09:01:05Z", "m3", "r3", 300, 30),
+        ];
+        std::fs::write(fork_dir.join("fork.jsonl"), fork.join("\n")).unwrap();
+
+        let scan = ClaudeCode::at(&root).sessions().unwrap();
+        let alone = read_session(&fork_dir.join("fork.jsonl")).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+
+        let by_id = |id: &str| scan.sessions.iter().find(|s| s.id == id).unwrap();
+        let (orig, fork) = (by_id("orig"), by_id("fork"));
+        assert_eq!((orig.tokens.input, orig.tokens.output), (300, 30));
+        assert_eq!((fork.tokens.input, fork.tokens.output), (300, 30));
+        let slots: u64 = fork.usage.iter().map(|u| u.tokens.total()).sum();
+        assert_eq!(slots, 330, "only the fork's own answer lands in its slots");
+        // Everything else stays the fork's own.
+        assert_eq!(fork.turns, 2);
+        assert_eq!(fork.models, vec!["claude-x".to_owned()]);
+        // Read on its own, the fork counts everything it holds.
+        assert_eq!(alone.tokens.input, 600);
+    }
+
+    #[test]
+    fn transcripts_settle_oldest_first_and_without_a_timestamp_last() {
+        let read = |id: &str, at: Option<&str>| {
+            let acc = Accumulator {
+                started_at: at.map(str::to_owned),
+                ..Accumulator::default()
+            };
+            (
+                Session::new(Agent::ClaudeCode, id.into(), PathBuf::from(id)),
+                acc,
+            )
+        };
+        let order: Vec<String> = settle_order(vec![
+            read("none", None),
+            read("late", Some("2026-12-02T00:00:00Z")),
+            read("b", Some("2026-12-01T00:00:00Z")),
+            read("a", Some("2026-12-01T00:00:00.000Z")),
+        ])
+        .into_iter()
+        .map(|(s, _)| s.id)
+        .collect();
+        assert_eq!(order, ["a", "b", "late", "none"]);
     }
 }
