@@ -60,7 +60,17 @@ pub struct CursorUsage {
     pub through_ms: u64,
     /// Tokens per 15-minute slot and model, oldest first.
     pub slots: Vec<UsageSlot>,
+    /// Which rules the slots were made under (currently 1: model names with spaces and
+    /// brackets kept); 0 in records written before the field existed.
+    #[serde(default)]
+    pub format: u32,
 }
+
+/// The current record format. 1: model names with spaces and brackets are kept (format
+/// 0 stored such slots with no model). A record below it is fetched again over the
+/// whole first span once, so the slots Cursor's dashboard still reports get their
+/// model names back; older slots keep theirs empty.
+const FORMAT: u32 = 1;
 
 /// Where the record is kept: `usage/cursor.json` under Yardmaster's data directory.
 #[must_use]
@@ -169,7 +179,7 @@ pub(crate) fn refresh(
     now_ms: u64,
 ) -> Result<(), FetchError> {
     let mut usage = load(data_dir).unwrap_or_default();
-    let from = if usage.through_ms == 0 || usage.through_ms > now_ms {
+    let from = if usage.through_ms == 0 || usage.through_ms > now_ms || usage.format < FORMAT {
         now_ms.saturating_sub(FIRST_SPAN_MS)
     } else {
         usage
@@ -192,6 +202,7 @@ pub(crate) fn refresh(
             .then_with(|| a.model.cmp(&b.model))
     });
     usage.through_ms = now_ms;
+    usage.format = FORMAT;
     save(data_dir, &usage)
         .map_err(|e| FetchError::Failed(format!("could not store Cursor's tokens ({e})")))
 }
@@ -387,12 +398,27 @@ fn number(v: &Value) -> Option<u64> {
     }
 }
 
-/// A model name worth keeping: short, printable, no spaces.
+/// The longest model name kept, in bytes.
+const MODEL_MAX: usize = 120;
+
+/// A model name worth keeping: at most [`MODEL_MAX`] bytes of ASCII letters, digits,
+/// `.-_:/+`, single inner spaces, and brackets, as Cursor names its routed models
+/// (`claude-…-thinking-high (Auto Intelligence)`). Control characters, markup, and
+/// anything path-like (a leading `/` or `.`, a `..`) are refused.
 fn model_ok(m: &str) -> bool {
     !m.is_empty()
-        && m.len() <= 80
-        && m.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':' | b'/'))
+        && m.len() <= MODEL_MAX
+        && m.trim() == m
+        && !m.contains("  ")
+        && !m.starts_with(['/', '.'])
+        && !m.contains("..")
+        && m.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b'.' | b'-' | b'_' | b':' | b'/' | b'+' | b' ' | b'(' | b')' | b'[' | b']'
+                )
+        })
 }
 
 #[cfg(test)]
@@ -403,6 +429,8 @@ mod tests {
 
     /// 2026-12-05T12:00:00Z.
     const NOW: u64 = 1_796_472_000_000;
+    /// How Cursor names a model its Auto mode picked.
+    const ROUTED: &str = "claude-haiku-5-5-thinking-high (Auto Intelligence)";
 
     /// A POST as sent: URL, headers, body.
     type Sent = (String, Vec<(&'static str, String)>, String);
@@ -555,6 +583,7 @@ mod tests {
             &CursorUsage {
                 through_ms: NOW - 60 * 60 * 1000,
                 slots: vec![slot(old_slot, 40), slot(recent, 5)],
+                format: FORMAT,
             },
         )
         .unwrap();
@@ -668,6 +697,7 @@ mod tests {
                     },
                 },
             ],
+            format: FORMAT,
         };
         save(&dir, &bad).unwrap();
         assert!(load(&dir).unwrap().slots.is_empty());
@@ -680,6 +710,87 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn routed_model_names_are_kept_and_path_like_ones_refused() {
+        for good in [
+            ROUTED,
+            "gpt-5.1-codex",
+            "openrouter/some-model:free",
+            "composer-1 [fast]",
+        ] {
+            assert!(model_ok(good), "{good}");
+        }
+        let long = "m".repeat(MODEL_MAX + 1);
+        for bad in [
+            "",
+            " padded",
+            "two  spaces",
+            "<script>",
+            "line\nbreak",
+            "tab\there",
+            "/etc/passwd",
+            "../up",
+            "a/../b",
+            ".hidden",
+            "C:\\path",
+            "naïve",
+            long.as_str(),
+        ] {
+            assert!(!model_ok(bad), "{bad:?}");
+        }
+        let page = page(1, &[row(NOW - 60_000, ROUTED, 5, 1)]);
+        let parsed = parse_page(page.as_bytes()).unwrap();
+        assert_eq!(parsed.events[0].model.as_deref(), Some(ROUTED));
+    }
+
+    /// A record from before the format field kept routed models' slots with no name;
+    /// the next fetch reads the whole first span again and replaces them.
+    #[test]
+    fn an_old_record_is_fetched_again_over_the_first_span_once() {
+        let dir = temp("format");
+        let recent = NOW - 3 * 60 * 60 * 1000;
+        let recent = recent - recent % USAGE_SLOT_MS;
+        let unnamed = UsageSlot {
+            start_ms: recent,
+            model: None,
+            tokens: TokenTotals {
+                input: 9,
+                ..TokenTotals::default()
+            },
+        };
+        // Written as format 0 did: no `format` key at all.
+        let old = serde_json::json!({ "through_ms": NOW - 60 * 60 * 1000, "slots": [unnamed] });
+        let path = cursor_usage_path(&dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, old.to_string()).unwrap();
+        assert_eq!(load(&dir).unwrap().format, 0);
+
+        let http = FakeHttp::default();
+        http.posts
+            .borrow_mut()
+            .push(ok(page(1, &[row(recent + 1000, ROUTED, 9, 0)])));
+        refresh(&http, "c", &dir, NOW).unwrap();
+        let from = NOW - FIRST_SPAN_MS;
+        let from = from - from % USAGE_SLOT_MS;
+        assert!(http.seen.borrow()[0]
+            .2
+            .contains(&format!(r#""startDate":"{from}""#)));
+        let stored = load(&dir).unwrap();
+        assert_eq!(stored.format, FORMAT);
+        assert_eq!(stored.slots.len(), 1);
+        assert_eq!(stored.slots[0].model.as_deref(), Some(ROUTED));
+
+        // The next fetch is incremental again.
+        http.posts.borrow_mut().push(ok(page(0, &[])));
+        refresh(&http, "c", &dir, NOW + 60_000).unwrap();
+        let from = NOW - OVERLAP_MS;
+        let from = from - from % USAGE_SLOT_MS;
+        assert!(http.seen.borrow()[1]
+            .2
+            .contains(&format!(r#""startDate":"{from}""#)));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
