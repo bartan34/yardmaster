@@ -135,6 +135,7 @@ export function UsagePrices({
   const [compare, setCompare] = useState(true);
   const [view, setView] = useState<PriceView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [consent, setConsent] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -158,9 +159,10 @@ export function UsagePrices({
 
   const update = () => {
     setUpdating(true);
+    setDownloadError(null);
     refreshPrices()
       .then(setStatus)
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setDownloadError(String(e)))
       .finally(() => setUpdating(false));
   };
   const working = updating || (status?.refreshing ?? false);
@@ -215,7 +217,9 @@ export function UsagePrices({
       <p className="px-5 pb-0.5 text-fine text-ink-3">{t("usage.prices.off.rates")}</p>
     ) : null;
 
-  const problem = error ?? statusError;
+  const problem = error ?? downloadError ?? statusError;
+  // Retry what failed: the download again when that is the problem, else the view.
+  const retryProblem = !error && downloadError ? update : () => setRetry((n) => n + 1);
   let body: ReactNode;
   if (!status) body = problem ? null : <SkeletonRows count={5} />;
   else if (!enabled) body = <OffPage onTurnOn={() => setConsent(true)} />;
@@ -243,7 +247,7 @@ export function UsagePrices({
         {problem && enabled && (
           <div className="mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
             <span className="mr-auto [text-wrap:pretty]">{problem}</span>
-            <Button size="sm" onClick={() => setRetry((n) => n + 1)}>
+            <Button size="sm" onClick={retryProblem} disabled={working}>
               {t("common.retry")}
             </Button>
           </div>

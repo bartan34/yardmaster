@@ -79,7 +79,8 @@ export function fmtUsd(amount: number, lang: string): string {
   const format = (n: number, digits: number) =>
     new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
   if (amount > 0 && amount < 0.01) return `< ${format(0.01, 2)}`;
-  return format(amount, Math.abs(amount) >= 10 ? 0 : 2);
+  // Decide on cents after rounding to them, so $9.996 reads $10, not $10.00.
+  return format(amount, Math.abs(Math.round(amount * 100) / 100) >= 10 ? 0 : 2);
 }
 
 /** US dollars on a chart axis: $0, $2.5, $40, $1.2K. */
