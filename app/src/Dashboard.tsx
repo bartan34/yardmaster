@@ -118,6 +118,15 @@ export function Dashboard() {
     return () => window.removeEventListener("keydown", onKey);
   }, [tab]);
 
+  // The hour strip and "today" move with the clock even when no session changes.
+  const [hourTick, setHourTick] = useState(0);
+  useEffect(() => {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0, 1).getTime();
+    const timer = setTimeout(() => setHourTick((n) => n + 1), Math.max(1000, next - now.getTime()));
+    return () => clearTimeout(timer);
+  }, [hourTick]);
+
   useEffect(() => {
     if (!sessions.data) return;
     let cancelled = false;
@@ -131,7 +140,7 @@ export function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, [sessions.data]);
+  }, [sessions.data, hourTick]);
 
   const openSettings = useCallback(() => setTab("settings"), []);
   const shownPorts = ports.rows.filter(isShown).length;

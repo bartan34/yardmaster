@@ -1,5 +1,6 @@
 import { useT } from "../i18n";
 import { patchSettings } from "../lib/ipc";
+import { withoutWindows, type ShownLimits } from "../lib/limits";
 import type { AppSettings, UsageLimits } from "../types";
 import { Icon } from "./icons";
 import { limitKey } from "./LimitsOrder";
@@ -13,10 +14,10 @@ const windowId = (l: UsageLimits, key: string) => `${limitKey(l)}/${key}`;
  * order and left out the globally hidden ones; this drops the ones hidden on Now only,
  * and the windows hidden on Now only.
  */
-export function nowLimits(limits: UsageLimits[] | null, settings: AppSettings): UsageLimits[] {
+export function nowLimits(limits: UsageLimits[] | null, settings: AppSettings): ShownLimits[] {
   return (limits ?? [])
     .filter((l) => !settings.limits_hidden.includes(limitKey(l)) && !settings.now_limits_hidden.includes(limitKey(l)))
-    .map((l) => ({ ...l, windows: l.windows.filter((w) => !settings.now_windows_hidden.includes(windowId(l, w.key))) }));
+    .map((l) => withoutWindows(l, (key) => settings.now_windows_hidden.includes(windowId(l, key))));
 }
 
 /** The "Usage & limits" tile's gear: which tools and windows show on Now, and a way to Usage to order them. */

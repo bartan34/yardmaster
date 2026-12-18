@@ -121,6 +121,8 @@
   "usage.summary": "bugün {{tokens}} · {{limits}}",
   "usage.summaryTokens": "bugün {{tokens}}",
   "usage.off": "Ayarlar → Limitler'de kapalı",
+  "usage.windowsHidden_one": "Penceresi burada gizli (dişli menüsü)",
+  "usage.windowsHidden_other": "{{count}} pencerenin hepsi burada gizli (dişli menüsü)",
   "usage.closestOnly": "Yalnızca en yakın pencere",
   "usage.showAll_one": "{{count}} pencereyi göster",
   "usage.showAll_other": "{{count}} pencerenin tümünü göster",

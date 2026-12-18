@@ -12,3 +12,15 @@ export function closestWindow(l: UsageLimits): UsageMeter | undefined {
   }
   return l.windows[0];
 }
+
+/** A tool's limits as one surface shows them: its windows minus the ones hidden there. */
+export type ShownLimits = UsageLimits & {
+  /** Windows the surface hides; with none left, the row says so instead of "no limit read". */
+  hiddenWindows: number;
+};
+
+/** `l` with the windows `hidden(key)` names left out, counting them. */
+export function withoutWindows(l: UsageLimits, hidden: (key: string) => boolean): ShownLimits {
+  const windows = l.windows.filter((w) => !hidden(w.key));
+  return { ...l, windows, hiddenWindows: l.windows.length - windows.length };
+}
