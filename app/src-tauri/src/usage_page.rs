@@ -52,19 +52,6 @@ impl Range {
             Self::All => Span::All,
         }
     }
-
-    /// The days the price view covers for this range (it counts whole days; 24 h is
-    /// today, 0 is everything).
-    #[must_use]
-    pub fn price_days(self) -> u32 {
-        match self {
-            Self::Hours24 => 1,
-            Self::Days7 => 7,
-            Self::Days30 => 30,
-            Self::Days90 => 90,
-            Self::All => 0,
-        }
-    }
 }
 
 /// What the page asks for.
@@ -105,8 +92,6 @@ pub struct UsagePage {
     pub limits: Vec<Limits>,
     /// `Not counted: 12 Cursor sessions (…)`.
     pub untracked: Vec<String>,
-    /// The days the Prices sheet should cover for this range.
-    pub price_days: u32,
 }
 
 /// The KPI row, raw numbers only.
@@ -521,7 +506,6 @@ pub fn page(
             .collect(),
         limits,
         untracked: detail.untracked.iter().map(untracked_line).collect(),
-        price_days: request.range.price_days(),
     }
 }
 
@@ -592,7 +576,7 @@ mod tests {
         assert_eq!(r.count, Count::NoCacheReads);
         assert_eq!(r.hidden, [Agent::Codex]);
         let r: UsagePageRequest = serde_json::from_str(r#"{"range":"all"}"#).unwrap();
-        assert_eq!((r.count, r.range.price_days()), (Count::All, 0));
+        assert_eq!((r.count, r.range), (Count::All, Range::All));
     }
 
     #[test]
@@ -690,6 +674,5 @@ mod tests {
         assert_eq!(p.agents[0].series.len(), 24);
         assert_eq!(p.kpis.previous, None);
         assert_eq!(p.kpis.busiest, None);
-        assert_eq!(p.price_days, 1);
     }
 }

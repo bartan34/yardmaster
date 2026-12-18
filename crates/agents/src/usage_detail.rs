@@ -91,6 +91,9 @@ pub enum Span {
     Hours24,
     /// Local calendar days, today included, by day (at least 1).
     Days(u32),
+    /// The same days by local hour, from the first day's midnight up to the current
+    /// hour (the Prices page's 7 d in hours).
+    DayHours(u32),
     /// Everything on disk: by day when it spans at most 92 days, else by month.
     All,
 }
@@ -221,14 +224,22 @@ pub struct UsageDetail {
 }
 
 /// How bucket starts and indices are found.
-enum Layout {
+pub(crate) enum Layout {
     Hours { first_ms: u64 },
     Days { first: NaiveDate },
     Months { first: i32 },
 }
 
 impl Layout {
-    fn index<Tz: TimeZone>(&self, tz: &Tz, ms: u64, len: usize) -> Option<usize> {
+    pub(crate) fn step(&self) -> Step {
+        match self {
+            Self::Hours { .. } => Step::Hour,
+            Self::Days { .. } => Step::Day,
+            Self::Months { .. } => Step::Month,
+        }
+    }
+
+    pub(crate) fn index<Tz: TimeZone>(&self, tz: &Tz, ms: u64, len: usize) -> Option<usize> {
         let i = match self {
             Self::Hours { first_ms } => {
                 usize::try_from(ms.checked_sub(*first_ms)? / HOUR_MS).ok()?
@@ -244,7 +255,7 @@ impl Layout {
         (i < len).then_some(i)
     }
 
-    fn start_ms<Tz: TimeZone>(&self, tz: &Tz, i: usize) -> u64 {
+    pub(crate) fn start_ms<Tz: TimeZone>(&self, tz: &Tz, i: usize) -> u64 {
         match self {
             Self::Hours { first_ms } => first_ms + i as u64 * HOUR_MS,
             Self::Days { first } => first
@@ -276,9 +287,34 @@ fn offset_ms<Tz: TimeZone>(tz: &Tz, ms: u64) -> i64 {
         })
 }
 
+/// Start of the local hour holding `now_ms`.
+fn hour_start<Tz: TimeZone>(tz: &Tz, now_ms: u64) -> u64 {
+    let into = i64::try_from(now_ms)
+        .unwrap_or(i64::MAX)
+        .saturating_add(offset_ms(tz, now_ms))
+        .rem_euclid(3_600_000)
+        .unsigned_abs();
+    now_ms.saturating_sub(into)
+}
+
+/// The first of `n` local days ending `today`, and where the `n` days before it start
+/// and end.
+fn days_back<Tz: TimeZone>(tz: &Tz, today: NaiveDate, n: u32) -> (NaiveDate, Option<(u64, u64)>) {
+    let n = n.max(1);
+    let first = today
+        .checked_sub_days(Days::new(u64::from(n - 1)))
+        .unwrap_or(today);
+    let before = first.checked_sub_days(Days::new(u64::from(n)));
+    let start = day_start_ms(tz, &first.to_string()).unwrap_or_default();
+    let previous = before
+        .and_then(|b| day_start_ms(tz, &b.to_string()))
+        .map(|b| (b, start));
+    (first, previous)
+}
+
 /// The buckets for `span`, as a layout, a count, and where the period before starts
-/// (none for [`Span::All`]). `earliest` is the oldest slot on disk.
-fn layout<Tz: TimeZone>(
+/// and ends (none for [`Span::All`]). `earliest` is the oldest slot on disk.
+pub(crate) fn layout<Tz: TimeZone>(
     span: Span,
     now_ms: u64,
     earliest: Option<u64>,
@@ -287,27 +323,21 @@ fn layout<Tz: TimeZone>(
     let today = local_date(tz, now_ms).unwrap_or_default();
     match span {
         Span::Hours24 => {
-            let into = i64::try_from(now_ms)
-                .unwrap_or(i64::MAX)
-                .saturating_add(offset_ms(tz, now_ms))
-                .rem_euclid(3_600_000)
-                .unsigned_abs();
-            let current = now_ms.saturating_sub(into);
+            let current = hour_start(tz, now_ms);
             let first_ms = current.saturating_sub(23 * HOUR_MS);
             let previous = (first_ms.saturating_sub(24 * HOUR_MS), first_ms);
             (Layout::Hours { first_ms }, 24, Some(previous))
         }
         Span::Days(n) => {
-            let n = n.max(1);
-            let first = today
-                .checked_sub_days(Days::new(u64::from(n - 1)))
-                .unwrap_or(today);
-            let before = first.checked_sub_days(Days::new(u64::from(n)));
-            let start = day_start_ms(tz, &first.to_string()).unwrap_or_default();
-            let previous = before
-                .and_then(|b| day_start_ms(tz, &b.to_string()))
-                .map(|b| (b, start));
-            (Layout::Days { first }, n as usize, previous)
+            let (first, previous) = days_back(tz, today, n);
+            (Layout::Days { first }, n.max(1) as usize, previous)
+        }
+        Span::DayHours(n) => {
+            let (first, previous) = days_back(tz, today, n);
+            let first_ms = day_start_ms(tz, &first.to_string()).unwrap_or_default();
+            let hours = hour_start(tz, now_ms).saturating_sub(first_ms) / HOUR_MS;
+            let len = usize::try_from(hours).unwrap_or(0).saturating_add(1);
+            (Layout::Hours { first_ms }, len, previous)
         }
         Span::All => {
             let first = earliest.and_then(|ms| local_date(tz, ms)).unwrap_or(today);
@@ -428,11 +458,7 @@ pub fn detail_in<Tz: TimeZone>(
         .flat_map(|s| s.usage.iter().map(|u| u.start_ms))
         .min();
     let (layout, n, previous_span) = layout(options.span, now_ms, earliest, tz);
-    let step = match layout {
-        Layout::Hours { .. } => Step::Hour,
-        Layout::Days { .. } => Step::Day,
-        Layout::Months { .. } => Step::Month,
-    };
+    let step = layout.step();
     let period_start = layout.start_ms(tz, 0);
 
     let mut buckets: Vec<Group> = (0..n).map(|_| Group::default()).collect();
@@ -768,6 +794,34 @@ mod tests {
         assert_eq!(d.projects.len(), 1);
         assert_eq!(d.models[0].key, "opus");
         assert_eq!(d.models[0].series[6], 10);
+    }
+
+    #[test]
+    fn day_hours_cover_whole_local_days_by_hour() {
+        let now = OCT_3 + 12 * HOUR_MS + 30 * 60_000;
+        let s = [session(
+            Agent::Codex,
+            "c",
+            "/w",
+            &[
+                (OCT_3 - 6 * DAY, "gpt", t(4, 0, 0)),
+                (OCT_3 - 7 * DAY, "gpt", t(9, 0, 0)),
+            ],
+        )];
+        let d = detail_in(
+            &s,
+            &options(Span::DayHours(7), Count::All, &[]),
+            now,
+            &utc(),
+        );
+        assert_eq!(d.step, Step::Hour);
+        assert_eq!(d.buckets.len(), 6 * 24 + 13);
+        assert_eq!(d.buckets[0].counted, 4);
+        assert_eq!(
+            d.previous,
+            Some(9),
+            "the seven days before, as with Days(7)"
+        );
     }
 
     #[test]

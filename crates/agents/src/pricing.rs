@@ -96,18 +96,41 @@ const BEDROCK_VENDORS: &[&str] = &[
 const REGIONS: &[&str] = &[
     "us-gov.", "us.", "eu.", "apac.", "au.", "jp.", "ca.", "global.",
 ];
-/// Recorded names that are not a billable model: synthetic messages, and bare family
-/// names that do not say which generation answered.
-const UNPRICEABLE: &[&str] = &[
-    "<synthetic>",
-    "synthetic",
-    "opus",
-    "sonnet",
-    "haiku",
-    "fable",
-    "auto",
-    "default",
-];
+/// Recorded names that are not a model at all: messages an agent wrote itself.
+const SYNTHETIC: &[&str] = &["<synthetic>", "synthetic"];
+/// Bare family or router names that do not say which model answered.
+const ALIASES: &[&str] = &["opus", "sonnet", "haiku", "fable", "auto", "default"];
+
+/// Why a recorded model has no estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Unpriced {
+    /// The agent recorded no model name.
+    NoModel,
+    /// Not a model: a message the agent wrote itself (`<synthetic>`).
+    NotAModel,
+    /// A family or router name (`sonnet`, `auto`) that does not say which model
+    /// answered.
+    Alias,
+    /// A model the price table does not name.
+    NotListed,
+}
+
+/// Why `model` would not price, assuming [`PriceBook::resolve`] found nothing.
+#[must_use]
+pub fn unpriced_reason(model: &str) -> Unpriced {
+    let name = normalize(model);
+    let bare = after_slash(&name);
+    if bare.is_empty() {
+        Unpriced::NoModel
+    } else if SYNTHETIC.contains(&bare) {
+        Unpriced::NotAModel
+    } else if ALIASES.contains(&bare) {
+        Unpriced::Alias
+    } else {
+        Unpriced::NotListed
+    }
+}
 /// Suffixes that name an effort or mode, not another model (`gemini-4-neon-high`,
 /// `claude-4.5-sonnet-thinking`); tried only after the full name found nothing.
 const EFFORT_SUFFIXES: &[&str] = &[
@@ -447,7 +470,7 @@ impl<'a> PriceBook<'a> {
     pub fn resolve(&self, model: &str) -> Option<Match<'a>> {
         let name = normalize(model);
         let bare = after_slash(&name);
-        if bare.is_empty() || UNPRICEABLE.contains(&bare) {
+        if bare.is_empty() || SYNTHETIC.contains(&bare) || ALIASES.contains(&bare) {
             return None;
         }
         candidates(&name).iter().find_map(|c| self.find(c))
@@ -1088,6 +1111,20 @@ mod tests {
         assert!(
             !json.contains("batches") && !json.contains("priority"),
             "{json}"
+        );
+    }
+
+    #[test]
+    fn unpriced_names_carry_a_reason() {
+        assert_eq!(unpriced_reason(""), Unpriced::NoModel);
+        assert_eq!(unpriced_reason("  "), Unpriced::NoModel);
+        assert_eq!(unpriced_reason("<synthetic>"), Unpriced::NotAModel);
+        assert_eq!(unpriced_reason("Sonnet"), Unpriced::Alias);
+        assert_eq!(unpriced_reason("cursor/auto"), Unpriced::Alias);
+        assert_eq!(unpriced_reason("glm-9-air"), Unpriced::NotListed);
+        assert_eq!(
+            serde_json::to_string(&Unpriced::NotAModel).unwrap(),
+            "\"not-a-model\""
         );
     }
 
