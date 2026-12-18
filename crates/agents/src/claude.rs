@@ -170,8 +170,12 @@ pub fn read_session(transcript: &Path) -> std::io::Result<Session> {
     Ok(session)
 }
 
-/// The order transcripts are settled in: by first timestamp (none last), then id, then
-/// path, so the oldest session keeps an answer a later one copied, on every run.
+/// The order transcripts are settled in: by first timestamp (none last), then by when
+/// the transcript file was created (unknown last), then id, then path, so the oldest
+/// session keeps an answer a later one copied, on every run. The creation time breaks
+/// the tie when a fork copied the original's first line with its timestamp: the copy is
+/// always the newer file, and its `sessionId` is rewritten, so nothing inside the lines
+/// tells the two apart.
 fn settle_order(mut read: Vec<(Session, Accumulator)>) -> Vec<(Session, Accumulator)> {
     read.sort_by_cached_key(|(session, acc)| {
         (
@@ -179,11 +183,25 @@ fn settle_order(mut read: Vec<(Session, Accumulator)>) -> Vec<(Session, Accumula
                 .as_deref()
                 .and_then(rfc3339_ms)
                 .unwrap_or(u64::MAX),
+            session
+                .paths
+                .first()
+                .map_or(u128::MAX, |path| created_ns(path)),
             session.id.clone(),
             session.paths.first().cloned(),
         )
     });
     read
+}
+
+/// When `path` was created, in nanoseconds since the epoch; `u128::MAX` where the file
+/// system or platform does not keep a creation time.
+fn created_ns(path: &Path) -> u128 {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.created())
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(u128::MAX, |since| since.as_nanos())
 }
 
 /// Read one transcript plus its sidecar directory, leaving its usage to be settled by
@@ -649,5 +667,39 @@ mod tests {
         .map(|(s, _)| s.id)
         .collect();
         assert_eq!(order, ["a", "b", "late", "none"]);
+    }
+
+    #[test]
+    fn a_fork_with_the_same_first_timestamp_settles_after_the_older_file() {
+        let dir = std::env::temp_dir().join(format!("ym-claude-settle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The original's id sorts last, so only the creation time can put it first.
+        let original = dir.join("zz-original.jsonl");
+        let fork = dir.join("aa-fork.jsonl");
+        std::fs::write(&original, "").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::write(&fork, "").unwrap();
+        if created_ns(&original) == u128::MAX || created_ns(&fork) == u128::MAX {
+            // No creation time on this file system: the id decides, as before.
+            std::fs::remove_dir_all(&dir).unwrap();
+            return;
+        }
+        let read = |id: &str, path: &Path| {
+            let acc = Accumulator {
+                started_at: Some("2026-12-01T00:00:00Z".to_owned()),
+                ..Accumulator::default()
+            };
+            (
+                Session::new(Agent::ClaudeCode, id.into(), path.to_path_buf()),
+                acc,
+            )
+        };
+        let order: Vec<String> =
+            settle_order(vec![read("aa-fork", &fork), read("zz-original", &original)])
+                .into_iter()
+                .map(|(s, _)| s.id)
+                .collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(order, ["zz-original", "aa-fork"]);
     }
 }
