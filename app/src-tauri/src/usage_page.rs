@@ -239,7 +239,11 @@ pub fn options(request: &UsagePageRequest) -> DetailOptions {
     DetailOptions {
         span: request.range.span(),
         count: request.count,
-        hidden: request.hidden.clone(),
+        hidden: request
+            .hidden
+            .iter()
+            .map(yardmaster_agents::usage::usage_agent)
+            .collect(),
     }
 }
 

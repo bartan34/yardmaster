@@ -291,7 +291,7 @@ impl PricePageRequest {
             } else {
                 Span::Days(days)
             },
-            hidden: self.hidden.clone(),
+            hidden: self.hidden.iter().map(usage_agent).collect(),
         }
     }
 }

@@ -18,7 +18,11 @@ export function usePriceStatus(): [PriceStatus | null, (next: PriceStatus) => vo
     let live = true;
     const load = () => {
       priceStatus()
-        .then((s) => live && setStatus(s))
+        .then((s) => {
+          if (!live) return;
+          setStatus(s);
+          setError(null);
+        })
         .catch((e: unknown) => live && setError(String(e)));
     };
     load();

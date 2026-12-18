@@ -528,7 +528,8 @@ fn is_date(text: &str) -> bool {
 }
 
 /// Bedrock's region and vendor prefixes and version suffix dropped:
-/// `us.anthropic.claude-x-v1:0` → `claude-x`.
+/// `us.anthropic.claude-x-v1:0` → `claude-x`. The `-vN:M` suffix goes only when a
+/// prefix did, so a plain name such as `deepseek-v3` keeps its version.
 fn strip_bedrock(name: &str) -> String {
     let mut rest = name;
     for region in REGIONS {
@@ -542,6 +543,9 @@ fn strip_bedrock(name: &str) -> String {
             rest = r;
             break;
         }
+    }
+    if rest.len() == name.len() {
+        return rest.to_owned();
     }
     let rest = match rest.rfind("-v") {
         Some(at)
@@ -1204,6 +1208,10 @@ mod tests {
         assert_eq!(claude_canonical("claude-opus-4-1"), "claude-opus-4-1");
         assert_eq!(strip_bedrock("eu.anthropic.claude-x-v2:0"), "claude-x");
         assert_eq!(strip_bedrock("claude-vintage"), "claude-vintage");
+        // A version suffix goes only with a Bedrock prefix: no bare `deepseek` alias.
+        assert_eq!(strip_bedrock("deepseek-v3"), "deepseek-v3");
+        assert_eq!(strip_bedrock("deepseek.deepseek-v3-v1:0"), "deepseek-v3");
+        assert!(!alias_names("deepseek-v3").contains(&"deepseek".to_owned()));
     }
 
     #[test]
