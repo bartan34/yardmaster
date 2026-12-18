@@ -220,4 +220,25 @@ mod tests {
         assert_eq!(empty.current, Some(5));
         assert!((share(0, 0)).abs() < f64::EPSILON);
     }
+
+    #[test]
+    fn the_gemini_app_counts_as_gemini_in_each_hour() {
+        let now = OCT_3 + 14 * HOUR;
+        let sessions = [
+            session(Agent::Antigravity, "app", &[(OCT_3 + 9 * HOUR, 99)]),
+            session(Agent::GeminiCli, "cli", &[(OCT_3 + 9 * HOUR, 49)]),
+        ];
+        let u = now_usage(&detail_utc(&sessions, &options(), now));
+        // One Gemini entry per hour, keyed like its limits row: the tooltip's label and
+        // colour lookups by that key find the Gemini row.
+        assert_eq!(
+            u.hours[9].agents,
+            vec![AgentCount {
+                agent: Agent::GeminiCli,
+                counted: 150
+            }]
+        );
+        assert_eq!(u.agents.len(), 1);
+        assert_eq!(u.agents[0].key, limits_key(&u.hours[9].agents[0].agent));
+    }
 }

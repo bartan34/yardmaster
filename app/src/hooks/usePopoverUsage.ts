@@ -42,10 +42,11 @@ function startScan(): Promise<void> {
 export function prefetchPopoverUsage(): void {
   if (scanning || scannedAt) return;
   void scan(false)
-    .then(() => Promise.all([getUsage(week), getNowUsage()]))
+    .then(() => Promise.allSettled([getUsage(week), getNowUsage()]))
     .then(([usage, today]) => {
-      cachedWeek ??= usage;
-      cachedToday ??= today;
+      // Each warms its own cache: one failing leaves the other.
+      if (usage.status === "fulfilled") cachedWeek ??= usage.value;
+      if (today.status === "fulfilled") cachedToday ??= today.value;
     })
     .catch(() => undefined);
 }
