@@ -508,7 +508,15 @@ fn run_runtimes(plan: &OwnerPlan, chosen: &[String]) -> OwnerOutcome {
     }
     let mut outputs = Vec::new();
     let mut error = None;
-    for item in &picked {
+    for (n, item) in picked.iter().enumerate() {
+        // Each delete can take minutes: before the next one, check again that no
+        // simulator started on that runtime meanwhile.
+        if n > 0 {
+            if let Some(why) = blocked_now(&plan.invocation, &item.id) {
+                error = Some(format!("{} was not deleted: {why}", item.label));
+                break;
+            }
+        }
         let mut one = plan.invocation.clone();
         one.args.push(item.id.clone());
         match one.run_for(RUN_TIMEOUT) {
@@ -543,9 +551,10 @@ fn run_runtimes(plan: &OwnerPlan, chosen: &[String]) -> OwnerOutcome {
             Some(_) => left.push(item),
         }
     }
+    // Only runtimes that are gone: a pending one may still hold its image, and its
+    // path is not always known.
     let freed = gone
         .iter()
-        .chain(&pending)
         .filter(|i| i.path.as_deref().is_none_or(|p| !p.exists()))
         .map(|i| i.bytes)
         .sum();
@@ -562,6 +571,18 @@ fn run_runtimes(plan: &OwnerPlan, chosen: &[String]) -> OwnerOutcome {
         pending: pending.iter().map(|i| i.label.clone()).collect(),
         freed,
         output,
+    }
+}
+
+/// Why a runtime may not be deleted right now, from a new listing: it went, or it is
+/// blocked (a simulator started on it, say).
+fn blocked_now(simctl: &Invocation, id: &str) -> Option<String> {
+    match runtimes(simctl) {
+        Ok(now) => now.into_iter().find(|r| r.item.id == id).map_or_else(
+            || Some("it is no longer listed".to_owned()),
+            |r| r.item.blocked,
+        ),
+        Err(e) => Some(e),
     }
 }
 
@@ -628,7 +649,9 @@ fn parse_devices(json: &str) -> Result<DevicesByRuntime, String> {
         let entry = out.entry(runtime.clone()).or_default();
         for device in devices.as_array().into_iter().flatten() {
             entry.0 += 1;
-            if device.get("state").and_then(Value::as_str) == Some("Booted") {
+            // Anything but shut down (booted, booting, shutting down) runs on it.
+            let state = device.get("state").and_then(Value::as_str).unwrap_or("");
+            if state != "Shutdown" {
                 let name = device
                     .get("name")
                     .and_then(Value::as_str)
@@ -1450,7 +1473,7 @@ esac"#,
             format!(r#"cp "{h}/list-deleting.json" "{h}/runtimes.json""#)
         } else {
             format!(
-                r#"rm -f "{h}/images/$4.dmg"; if [ -e "{h}/images/{R1}.dmg" ] && [ -e "{h}/images/{R2}.dmg" ]; then :; elif [ -e "{h}/images/{R1}.dmg" ]; then cp "{h}/list-r1.json" "{h}/runtimes.json"; elif [ -e "{h}/images/{R2}.dmg" ]; then cp "{h}/list-r2.json" "{h}/runtimes.json"; else cp "{h}/list-none.json" "{h}/runtimes.json"; fi"#
+                r#"rm -f "{h}/images/$4.dmg"; if [ -e "{h}/images/{R1}.dmg" ] && [ -e "{h}/images/{R2}.dmg" ]; then :; elif [ -e "{h}/images/{R1}.dmg" ]; then cp "{h}/list-r1.json" "{h}/runtimes.json"; elif [ -e "{h}/images/{R2}.dmg" ]; then cp "{h}/list-r2.json" "{h}/runtimes.json"; else cp "{h}/list-none.json" "{h}/runtimes.json"; fi; [ -f "{h}/after-delete" ] && cp "{h}/after-delete" "{h}/devices.json"; true"#
             )
         };
         let xcrun = home.join("xcrun");
@@ -1470,6 +1493,7 @@ esac"#,
     }
 
     const IDLE_DEVICES: &str = r#"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"AAAAAAAA-1111-2222-3333-444444444444","name":"iPhone 17","state":"Shutdown","isAvailable":true}],"com.apple.CoreSimulator.SimRuntime.iOS-18-4":[]}}"#;
+    const BOOTING_ON_26: &str = r#"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"AAAAAAAA-1111-2222-3333-444444444444","name":"iPhone 17","state":"Booting","isAvailable":true}]}}"#;
     const BOOTED_ON_26: &str = r#"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"AAAAAAAA-1111-2222-3333-444444444444","name":"iPhone 17","state":"Booted","isAvailable":true}]}}"#;
 
     fn runtime_plan(home: &Path, xcrun: &Path) -> OwnerPlan {
@@ -1599,6 +1623,38 @@ esac"#,
             2_000,
         );
         assert_eq!(out.status, OwnerStatus::Refused);
+        assert!(out.reason.unwrap_or_default().contains("Shut it down"));
+
+        // A simulator that is still booting counts too.
+        std::fs::write(home.path().join("devices.json"), BOOTING_ON_26).unwrap();
+        let plan = runtime_plan(home.path(), &xcrun);
+        let r26 = plan.items().iter().find(|i| i.id == R1).unwrap();
+        assert!(r26.blocked.is_some());
+        assert!(home
+            .path()
+            .join("images")
+            .join(format!("{R1}.dmg"))
+            .exists());
+    }
+
+    #[test]
+    fn a_simulator_booted_between_deletes_stops_the_next_one() {
+        let home = Temp::new("r8");
+        let xcrun = fake_runtimes(home.path(), IDLE_DEVICES, false);
+        let plan = runtime_plan(home.path(), &xcrun);
+        // iOS 18.4 goes first (preview order); meanwhile a simulator boots on 26.5.
+        std::fs::write(home.path().join("after-delete"), BOOTED_ON_26).unwrap();
+        let out = run_with(
+            &plan,
+            &[R1.to_owned(), R2.to_owned()],
+            Some(xcrun.as_path()),
+            home.path(),
+            &idle(),
+            2_000,
+        );
+        assert_eq!(out.status, OwnerStatus::Partial, "{out:?}");
+        assert_eq!(out.removed, 1);
+        assert_eq!(out.remaining, ["iOS 26.5 (23F77)"]);
         assert!(out.reason.unwrap_or_default().contains("Shut it down"));
         assert!(home
             .path()
