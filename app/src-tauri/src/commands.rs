@@ -654,6 +654,23 @@ pub async fn get_usage(app: AppHandle, request: UsageRequest) -> Result<UsagePay
     .await
 }
 
+/// Today's tokens by local hour, in total and per agent, with yesterday's total, for the
+/// Now tab's "Usage & limits"; same sessions, ledger, and counting as [`get_usage_page`].
+///
+/// # Errors
+///
+/// Returns a message when the blocking task fails to run.
+#[tauri::command]
+pub async fn get_now_usage(app: AppHandle) -> Result<crate::now_usage::NowUsage, String> {
+    blocking(move || {
+        let sessions = usage_view::recorded(&app.state::<SessionCache>().get(), now_ms());
+        let detail =
+            yardmaster_agents::usage_detail::detail(&sessions, &crate::now_usage::options());
+        Ok(crate::now_usage::now_usage(&detail))
+    })
+    .await
+}
+
 /// What each agent loads from disk (MCP servers, skills, rules, hooks, permissions),
 /// read fresh from their files. Named apart from `get_config`, which is the app's own
 /// settings.

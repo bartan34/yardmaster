@@ -26,6 +26,7 @@ pub mod hygiene_view;
 pub mod lifecycle;
 pub mod mcp_view;
 pub mod menubar;
+pub mod now_usage;
 pub mod openers;
 pub mod poller;
 pub mod popover_disk;
@@ -192,6 +193,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::search_sessions,
         commands::get_usage,
         commands::get_usage_page,
+        commands::get_now_usage,
         pricing_view::price_status,
         pricing_view::set_prices_enabled,
         pricing_view::refresh_prices,

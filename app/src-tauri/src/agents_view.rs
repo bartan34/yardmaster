@@ -45,6 +45,42 @@ pub struct AgentsPayload {
     /// Sessions that ended today while Yardmaster watched, newest first (filled in by
     /// the poller, which sees them go).
     pub ended: Vec<EndedRow>,
+    /// Live sessions per usage agent (the Gemini app under Gemini CLI), keyed like
+    /// limits rows, for the Now tab's "Usage & limits"; agents with none left out.
+    pub per_agent: Vec<AgentRunning>,
+}
+
+/// How many sessions of one agent are live.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AgentRunning {
+    /// The id limits rows carry (`usage_view::limits_key` of the usage agent).
+    pub key: String,
+    /// Live sessions.
+    pub running: usize,
+    /// Of those, blocked on the user.
+    pub waiting: usize,
+}
+
+/// Live sessions counted per usage agent, in the order agents first appear in `rows`.
+#[must_use]
+pub fn per_agent(rows: &[AgentRow]) -> Vec<AgentRunning> {
+    let mut out: Vec<AgentRunning> = Vec::new();
+    for r in rows {
+        let key =
+            crate::usage_view::limits_key(&yardmaster_agents::usage::usage_agent(&r.live.agent));
+        let waiting = usize::from(r.live.status == LiveStatus::Waiting);
+        if let Some(a) = out.iter_mut().find(|a| a.key == key) {
+            a.running += 1;
+            a.waiting += waiting;
+        } else {
+            out.push(AgentRunning {
+                key,
+                running: 1,
+                waiting,
+            });
+        }
+    }
+    out
 }
 
 /// Most sessions kept in [`AgentsPayload::ended`].
@@ -215,11 +251,12 @@ pub fn payload(scan: &LiveScan, home: Option<&Path>) -> AgentsPayload {
         taken_at_ms: scan.taken_at_ms,
         summary: summary(rows.len(), waiting),
         waiting,
-        rows,
         leftover_summary: leftover_summary(&scan.leftovers),
         sweepable,
         leftovers,
         ended: Vec::new(),
+        per_agent: per_agent(&rows),
+        rows,
     }
 }
 
@@ -695,6 +732,41 @@ mod tests {
         let merged = merge_ended(&[], many, now);
         assert_eq!(merged.len(), ENDED_KEPT);
         assert_eq!(merged[0].key, "0");
+    }
+
+    #[test]
+    fn running_sessions_are_counted_per_usage_agent() {
+        let mut gemini_app = live(30, LiveStatus::Waiting, "cli");
+        gemini_app.agent = Agent::Antigravity;
+        let mut gemini_cli = live(40, LiveStatus::Working, "cli");
+        gemini_cli.agent = Agent::GeminiCli;
+        let rows: Vec<AgentRow> = [
+            live(10, LiveStatus::Idle, "cli"),
+            gemini_app,
+            live(20, LiveStatus::Waiting, "cli"),
+            gemini_cli,
+        ]
+        .iter()
+        .map(|s| row(s, 0, None))
+        .collect();
+        assert_eq!(
+            per_agent(&rows),
+            vec![
+                AgentRunning {
+                    key: "claude-code".into(),
+                    running: 2,
+                    waiting: 1
+                },
+                AgentRunning {
+                    key: "gemini-cli".into(),
+                    running: 2,
+                    waiting: 1
+                },
+            ]
+        );
+        assert!(per_agent(&[]).is_empty());
+        let p = scan_payload(vec![live(10, LiveStatus::Idle, "cli")], Vec::new());
+        assert_eq!(p.per_agent.len(), 1);
     }
 
     fn scan_payload(sessions: Vec<LiveSession>, leftovers: Vec<Leftover>) -> AgentsPayload {
