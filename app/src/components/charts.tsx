@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 /*
   Small hand-made SVG chart primitives for the Usage page (docs/design.md § Data):
   a bar strip (sparkline), a thin limit meter with a pace tick, a tooltip that flips at
-  the plot's edges, and the maths behind the running-total curves. No chart library.
+  the plot's edges, the maths behind the running-total curves, and, for the Prices
+  page, stacked columns with comparison ticks and smoothed curves with an optional
+  band between two of them. No chart library.
 */
 
 /** Width of `ref`'s element, kept current with a ResizeObserver; 0 until measured. */
@@ -204,6 +206,8 @@ export interface TipRow {
   color: string;
   label: string;
   value: string;
+  /** A square mark instead of a dot (token kinds, which are not series of their own). */
+  square?: boolean;
 }
 
 /**
@@ -217,6 +221,8 @@ export function ChartTip({
   title,
   rows,
   total,
+  notes,
+  empty,
   plot,
 }: {
   x: number;
@@ -225,6 +231,10 @@ export function ChartTip({
   rows: readonly TipRow[];
   /** A total line under the rows: `[label, value]`. */
   total?: [string, string] | null | undefined;
+  /** Quiet lines under the total, without a mark: `[label, value]`. */
+  notes?: readonly (readonly [string, string])[] | undefined;
+  /** Said instead of the rows when there are none. */
+  empty?: string | undefined;
   plot: RefObject<HTMLElement | null>;
 }) {
   const tip = useRef<HTMLDivElement>(null);
@@ -257,13 +267,313 @@ export function ChartTip({
       }}
     >
       <p className="mb-1 text-ink-3">{title}</p>
+      {rows.length === 0 && empty && <p className="text-ink-3">{empty}</p>}
       {rows.map((r) => (
-        <TipLine key={r.key} label={r.label} value={r.value} mark={<span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} />} />
+        <TipLine
+          key={r.key}
+          label={r.label}
+          value={r.value}
+          mark={<span aria-hidden className={`h-2 w-2 shrink-0 ${r.square ? "rounded-[2px]" : "rounded-full"}`} style={{ background: r.color }} />}
+        />
       ))}
       {total && (
         <div className="mt-1 border-t border-line pt-1">
           <TipLine label={total[0]} value={total[1]} quiet />
         </div>
+      )}
+      {notes && notes.length > 0 && (
+        <div className={total ? "" : "mt-1 border-t border-line pt-1"}>
+          {notes.map(([label, value]) => (
+            <TipLine key={label} label={label} value={value} quiet />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One coloured part of a stacked column. */
+export interface StackPart {
+  key: string;
+  color: string;
+  value: number;
+}
+
+/** What a chart's tooltip shows for one bucket. */
+export interface TipContent {
+  title: string;
+  rows: readonly TipRow[];
+  total?: [string, string] | null;
+  notes?: readonly (readonly [string, string])[];
+  empty?: string;
+}
+
+/** Room for the value axis on the left of the column and curve charts. */
+const AXIS_LEFT = 46;
+const PLOT_TOP = 6;
+
+function AxisTicks({ ticks, y, width, label }: { ticks: readonly number[]; y: (v: number) => number; width: number; label: (v: number) => string }) {
+  return (
+    <>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line
+            x1={AXIS_LEFT}
+            x2={width}
+            y1={y(t) + 0.5}
+            y2={y(t) + 0.5}
+            style={{ stroke: "var(--line)", strokeDasharray: t === 0 ? undefined : "2 3" }}
+          />
+          <text x={AXIS_LEFT - 8} y={y(t) + 3.5} textAnchor="end" className="fill-ink-3 font-mono text-badge">
+            {label(t)}
+          </text>
+        </g>
+      ))}
+    </>
+  );
+}
+
+function XLabels({ labels, top }: { labels: readonly string[]; top: number }) {
+  const n = labels.length;
+  return (
+    <div className="flex justify-between font-mono text-badge text-ink-3" style={{ paddingLeft: AXIS_LEFT, marginTop: top }}>
+      <span>{labels[0] ?? ""}</span>
+      <span>{n > 2 ? (labels[Math.floor((n - 1) / 2)] ?? "") : ""}</span>
+      <span>{n > 1 ? (labels[n - 1] ?? "") : ""}</span>
+    </div>
+  );
+}
+
+/**
+ * Stacked columns on a value axis: one column per bucket, its parts bottom-up, the
+ * current bucket at full strength and the rest a step back; hovering one dims the
+ * others and opens the tooltip `tip` describes. `ticks` draws a short 1.5 px ink line
+ * per bucket (a comparison value); `marks` puts a hollow dot under a column (for
+ * example, tokens without a price in it).
+ */
+export function StackedColumns({
+  stacks,
+  ticks = null,
+  marks = null,
+  current,
+  height,
+  axisLabel,
+  labels,
+  emptyText,
+  aria,
+  tip,
+}: {
+  stacks: readonly (readonly StackPart[])[];
+  ticks?: readonly (number | null)[] | null;
+  marks?: readonly boolean[] | null;
+  current: number;
+  height: number;
+  axisLabel: (v: number) => string;
+  /** Short label per bucket; the first, middle, and last are drawn under the plot. */
+  labels: readonly string[];
+  emptyText: string;
+  aria: string;
+  tip: (index: number) => TipContent;
+}) {
+  const plot = useRef<HTMLDivElement>(null);
+  const width = useWidth(plot);
+  const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
+  const n = stacks.length;
+  const W = Math.max(280, width);
+  const sums = stacks.map((parts) => parts.reduce((s, p) => s + Math.max(0, p.value), 0));
+  const peak = Math.max(0, ...sums);
+  const scale = niceScale(Math.max(peak, ...(ticks ?? []).map((v) => v ?? 0)), 3);
+  const slot = (W - AXIS_LEFT) / Math.max(1, n);
+  const bw = Math.max(1, slot - (slot > 8 ? 2.5 : slot > 4 ? 1.5 : 0.6));
+  const y = (v: number) => PLOT_TOP + (height - PLOT_TOP) - (v / scale.max) * (height - PLOT_TOP);
+  const rest = (i: number) => (hover ? (i === hover.i ? 1 : 0.3) : i === current ? 1 : 0.85);
+  const move = (clientX: number, clientY: number) => {
+    const r = plot.current?.getBoundingClientRect();
+    if (!r || n === 0) return;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((clientX - r.left - AXIS_LEFT) / (W - AXIS_LEFT)) * n)));
+    setHover({ i, x: clientX - r.left, y: clientY - r.top });
+  };
+  const content = hover ? tip(hover.i) : null;
+  const anyMark = marks?.some(Boolean) ?? false;
+  return (
+    <div ref={plot} className="relative" onPointerMove={(e) => move(e.clientX, e.clientY)} onPointerLeave={() => setHover(null)}>
+      {width > 0 && (
+        <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={aria} className="block overflow-visible">
+          <AxisTicks ticks={scale.ticks} y={y} width={W} label={(v) => axisLabel(v)} />
+          {peak === 0 && (
+            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-ink-3 text-meta">
+              {emptyText}
+            </text>
+          )}
+          {stacks.map((parts, i) => {
+            const x0 = AXIS_LEFT + i * slot + (slot - bw) / 2;
+            let base = 0;
+            return (
+              <g key={i} style={{ opacity: rest(i), transition: "opacity 120ms" }}>
+                {parts.map((p) => {
+                  if (p.value <= 0) return null;
+                  const y1 = y(base + p.value);
+                  const y0 = y(base);
+                  base += p.value;
+                  return <rect key={p.key} x={x0} y={y1} width={bw} height={Math.max(0.8, y0 - y1 - 0.6)} style={{ fill: p.color }} />;
+                })}
+                {marks?.[i] && <circle cx={x0 + bw / 2} cy={height + 5} r={1.6} strokeWidth={1} style={{ fill: "none", stroke: "var(--ink-3)" }} />}
+              </g>
+            );
+          })}
+          {ticks?.map((v, i) => {
+            if (v === null || v <= 0) return null;
+            const x0 = AXIS_LEFT + i * slot + (slot - bw) / 2;
+            return (
+              <line
+                key={i}
+                x1={x0}
+                x2={x0 + bw}
+                y1={y(v) + 0.5}
+                y2={y(v) + 0.5}
+                strokeWidth={1.5}
+                pointerEvents="none"
+                style={{ stroke: "var(--ink)", opacity: 0.55 }}
+              />
+            );
+          })}
+        </svg>
+      )}
+      <XLabels labels={labels} top={anyMark ? 10 : 6} />
+      {hover && content && (
+        <ChartTip
+          plot={plot}
+          x={hover.x}
+          y={hover.y}
+          title={content.title}
+          rows={content.rows}
+          total={content.total}
+          notes={content.notes}
+          empty={content.empty}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One curve of `Curves`. */
+export interface CurveSeries {
+  key: string;
+  label: string;
+  values: readonly number[];
+  color: string;
+  /** Stroke width; 1.5 when omitted. */
+  width?: number;
+  /** An SVG dash pattern: "4 4". */
+  dash?: string;
+  /** A 5 % wash of the colour under the curve. */
+  area?: boolean;
+}
+
+/**
+ * Smoothed curves (monotone) on a value axis, the first series ending in a dot; `band`
+ * fills between the first two in that colour at 22 %. A crosshair snaps to a bucket
+ * and the tooltip lists every curve there, plus the lines `notes` adds.
+ */
+export function Curves({
+  series,
+  band = null,
+  height,
+  axisLabel,
+  valueLabel,
+  labels,
+  titles,
+  emptyText,
+  aria,
+  notes,
+}: {
+  series: readonly CurveSeries[];
+  band?: string | null;
+  height: number;
+  axisLabel: (v: number) => string;
+  valueLabel: (v: number) => string;
+  labels: readonly string[];
+  /** Tooltip title per bucket. */
+  titles: readonly string[];
+  emptyText: string;
+  aria: string;
+  notes?: (index: number) => readonly (readonly [string, string])[];
+}) {
+  const plot = useRef<HTMLDivElement>(null);
+  const width = useWidth(plot);
+  const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
+  const n = labels.length;
+  const W = Math.max(260, width);
+  const peak = Math.max(0, ...series.flatMap((s) => s.values));
+  const scale = niceScale(peak, 3);
+  const x = (i: number) => AXIS_LEFT + (n < 2 ? 0 : (i * (W - AXIS_LEFT - 2)) / (n - 1));
+  const y = (v: number) => PLOT_TOP + (height - PLOT_TOP) - (v / scale.max) * (height - PLOT_TOP);
+  const paths = series.map((s) => monotonePath(s.values.map((v, i) => ({ x: x(i), y: y(v) }))));
+  const move = (clientX: number, clientY: number) => {
+    const r = plot.current?.getBoundingClientRect();
+    if (!r || n === 0) return;
+    const lx = Math.min(W, Math.max(AXIS_LEFT, clientX - r.left));
+    const i = Math.min(n - 1, Math.max(0, Math.round(((lx - AXIS_LEFT) / (W - AXIS_LEFT - 2)) * (n - 1))));
+    setHover({ i, x: clientX - r.left, y: clientY - r.top });
+  };
+  const first = series[0];
+  const second = series[1];
+  const lower =
+    band && second && peak > 0
+      ? [...second.values]
+          .map((v, i) => ({ x: x(i), y: y(v) }))
+          .reverse()
+          .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+          .join(" L")
+      : null;
+  const at = hover?.i ?? 0;
+  return (
+    <div ref={plot} className="relative" onPointerMove={(e) => move(e.clientX, e.clientY)} onPointerLeave={() => setHover(null)}>
+      {width > 0 && (
+        <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={aria} className="block overflow-visible">
+          <AxisTicks ticks={scale.ticks} y={y} width={W} label={(v) => axisLabel(v)} />
+          {peak === 0 && (
+            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-ink-3 text-meta">
+              {emptyText}
+            </text>
+          )}
+          {lower && paths[0] && <path d={`${paths[0]} L${lower} Z`} style={{ fill: band ?? undefined, fillOpacity: 0.22, stroke: "none" }} />}
+          {series.map((s, j) => (
+            <g key={s.key}>
+              {s.area && peak > 0 && (
+                <path d={`${paths[j] ?? ""} L${x(n - 1)},${height} L${x(0)},${height} Z`} style={{ fill: s.color, fillOpacity: 0.05 }} />
+              )}
+              <path
+                d={paths[j] ?? ""}
+                fill="none"
+                strokeWidth={s.width ?? 1.5}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                style={{ stroke: s.color, strokeDasharray: s.dash }}
+              />
+            </g>
+          ))}
+          {first && peak > 0 && n > 0 && <circle cx={x(n - 1)} cy={y(first.values[n - 1] ?? 0)} r={2.5} style={{ fill: first.color }} />}
+          {hover && (
+            <g>
+              <line x1={x(at)} x2={x(at)} y1={PLOT_TOP} y2={height} strokeWidth={1} style={{ stroke: "var(--ink-3)" }} />
+              {series.map((s) => (
+                <circle key={s.key} cx={x(at)} cy={y(s.values[at] ?? 0)} r={3} strokeWidth={1.75} style={{ fill: "var(--surface)", stroke: s.color }} />
+              ))}
+            </g>
+          )}
+        </svg>
+      )}
+      <XLabels labels={labels} top={6} />
+      {hover && (
+        <ChartTip
+          plot={plot}
+          x={hover.x}
+          y={hover.y}
+          title={titles[at] ?? ""}
+          rows={series.map((s) => ({ key: s.key, color: s.color, label: s.label, value: valueLabel(s.values[at] ?? 0) }))}
+          notes={notes?.(at)}
+        />
       )}
     </div>
   );

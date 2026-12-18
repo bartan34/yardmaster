@@ -81,6 +81,7 @@ import type {
   UsagePage,
   UsagePageRequest,
   UsagePayload,
+  PricePageRequest,
   PriceStatus,
   PriceView,
   RelayStatus,
@@ -218,8 +219,8 @@ const tauriBackend = {
   setPricesEnabled: (enabled: boolean): Promise<PriceStatus> => invoke<PriceStatus>("set_prices_enabled", { enabled }),
   /** "Update prices": download the rate table now (nothing while prices are off). */
   refreshPrices: (): Promise<PriceStatus> => invoke<PriceStatus>("refresh_prices"),
-  /** Estimated cost of a Usage period and agent, computed now and never stored. */
-  getPriceView: (request: UsageRequest): Promise<PriceView> => invoke<PriceView>("get_price_view", { request }),
+  /** The Prices page: estimated cost over 7, 30, or 90 days, computed now and never stored. */
+  getPriceView: (request: PricePageRequest): Promise<PriceView> => invoke<PriceView>("get_price_view", { request }),
   /** A price download started or ended, or prices were turned on or off. */
   onPricesChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.pricesChanged, () => handler()),
   /** The statusLine relay line for Claude Code's limits and whether a reading arrived. */

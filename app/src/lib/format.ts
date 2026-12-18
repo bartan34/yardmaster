@@ -71,6 +71,27 @@ export function hourName(hour: number, lang: string): string {
   return new Date(2024, 0, 1, hour).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
+/**
+ * US dollars for an estimate: whole dollars from $10, cents below, "< $0.01" for a
+ * sliver above zero (never rounded down to $0).
+ */
+export function fmtUsd(amount: number, lang: string): string {
+  const format = (n: number, digits: number) =>
+    new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  if (amount > 0 && amount < 0.01) return `< ${format(0.01, 2)}`;
+  return format(amount, Math.abs(amount) >= 10 ? 0 : 2);
+}
+
+/** US dollars on a chart axis: $0, $2.5, $40, $1.2K. */
+export function fmtUsdAxis(amount: number, lang: string): string {
+  return new Intl.NumberFormat(lang, { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(amount);
+}
+
+/** A change as an arrow and a whole percentage: ▲ 12 %, ▼ 4 %. */
+export function fmtChange(change: number, lang: string): string {
+  return `${change >= 0 ? "▲" : "▼"} ${fmtWholePct(Math.abs(change), lang)}`;
+}
+
 /** A whole percentage from a 0–1 share: 12 %. */
 export function fmtWholePct(share: number, lang: string): string {
   return new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 }).format(share);

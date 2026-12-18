@@ -1134,8 +1134,6 @@ export interface UsagePage {
   models: UsagePageGroup[];
   limits: UsageLimits[];
   untracked: string[];
-  /** Days the Prices sheet covers for this range (0 is everything). */
-  price_days: number;
 }
 
 /* --- prices (yardmaster-agents::pricing, app `pricing_view.rs`) ---------------------- */
@@ -1165,71 +1163,130 @@ export interface PriceSplit {
   cache_write_usd: number;
 }
 
-/** Mirrors `pricing_view::RatesPerMillion`: US dollars per million tokens, after fallbacks. */
-export interface RatesPerMillion {
-  input: number;
-  output: number;
-  cache_read: number;
-  cache_write: number;
+/** Mirrors `pricing_view::PriceRange`: the Prices page's period. */
+export type PriceRange = "7d" | "30d" | "90d";
+
+/** Mirrors `pricing_view::PricePageRequest` (command `get_price_view`). */
+export interface PricePageRequest {
+  range: PriceRange;
+  /** By hour instead of by day; only for 7 days. */
+  hourly: boolean;
+  /** Agents left out of every number except their own row. */
+  hidden: KnownAgentId[];
 }
 
-/** Mirrors `pricing_view::PriceRow`: one agent or model. */
-export interface PriceRow {
+/** Mirrors `pricing::Unpriced`: why a model has no list price. */
+export type UnpricedReason = "no-model" | "not-a-model" | "alias" | "not-listed";
+
+/** Mirrors `pricing_view::PricePrevious`: the period of the same length before. */
+export interface PricePrevious {
+  from_ms: number;
+  /** This period's start, exclusive. */
+  to_ms: number;
+  total_usd: number;
+  cache_savings_usd: number;
+  /** This period against it as a ratio (0.12 = +12 %); null when it priced nothing. */
+  change: number | null;
+  /** Per bucket of the same step, oldest first. */
+  buckets: { cost_usd: number; cumulative_usd: number }[];
+}
+
+/** Mirrors `pricing_view::AgentUsd`. */
+export interface AgentUsd {
+  agent: Agent;
+  cost_usd: number;
+  cache_savings_usd: number;
+}
+
+/** Mirrors `pricing_view::PriceBucket`: one hour or day. */
+export interface PriceBucket {
+  start_ms: number;
+  current: boolean;
+  cost_usd: number;
+  split: PriceSplit;
+  cache_savings_usd: number;
+  /** At the uncached list price (estimate + savings). */
+  list_usd: number;
+  /** Running total up to and with this bucket. */
+  cumulative_usd: number;
+  /** The bucket at the same place in the period before; null without one. */
+  previous_usd: number | null;
+  unpriced_tokens: number;
+  /** Agents with an estimate, in vendor order. */
+  agents: AgentUsd[];
+  /** One amount per `PriceView.chart_models`, in that order. */
+  models: number[];
+  other_models_usd: number;
+}
+
+/** Mirrors `pricing_view::ChartModel`: a model the bars name. */
+export interface PriceChartModel {
   key: string;
-  /** The agent's label, or the model as recorded (empty: no model recorded). */
   label: string;
-  agent: Agent | null;
-  /** The agents that used a model, in vendor order. */
+  /** The agent with the most tokens on it: the colour's hue. */
+  lead: Agent | null;
+  /** 0–3: how far the colour is mixed into the surface. */
+  shade: number;
+}
+
+/** Mirrors `pricing_view::PriceAgent`. */
+export interface PriceAgent {
+  agent: Agent;
+  label: string;
+  hidden: boolean;
+  tokens: number;
+  unpriced_tokens: number;
+  /** Null when nothing it used has a list price (never $0 for that). */
+  cost_usd: number | null;
+  cache_savings_usd: number;
+  previous_usd: number | null;
+  change: number | null;
+  series: number[];
+  savings_series: number[];
+}
+
+/** Mirrors `pricing_view::UnpricedModel`. */
+export interface UnpricedModel {
+  key: string;
+  /** The recorded name; empty when none was recorded. */
+  model: string;
+  reason: UnpricedReason;
   agents: Agent[];
   tokens: number;
-  tokens_label: string;
-  /** Null when nothing in the row could be priced (never 0 for an unknown model). */
-  cost_usd: number | null;
-  /** Share of the period's estimate, 0–100. */
-  share: number;
-  cache_savings_usd: number;
-  unpriced_tokens: number;
-  /** Empty when none. */
-  unpriced_tokens_label: string;
-  rate_key: string | null;
-  rates: RatesPerMillion | null;
 }
 
-/** Mirrors `pricing_view::PriceBucket`: one day or month. */
-export interface PriceBucket {
-  /** `YYYY-MM-DD`, or `YYYY-MM` when monthly. */
-  date: string;
-  cost_usd: number;
-  /** Length relative to the largest bucket, 0–100. */
-  percent: number;
-  current: boolean;
-  unpriced_tokens: number;
-}
-
-/** Mirrors `pricing_view::PriceView`. Every amount is an estimate at API list price, in US dollars. */
+/** Mirrors `pricing_view::PriceView`. Every amount is an estimate at API list price, in
+ * US dollars; shares and changes are ratios. */
 export interface PriceView {
   enabled: boolean;
   /** A rate table is stored; without one nothing is priced. */
   has_rates: boolean;
-  from: string | null;
-  to: string;
+  status: PriceStatus;
+  range: PriceRange;
   days: number;
-  /** Buckets are months instead of days. */
-  monthly: boolean;
+  hourly: boolean;
+  step: "hour" | "day";
   total_usd: number;
-  /** Cache-read tokens × (input rate − cache-read rate), vs. uncached list price. */
+  /** Cache-read tokens × (input rate − cache-read rate), already in the estimate. */
   cache_savings_usd: number;
+  /** The same tokens at the uncached list price. */
+  list_usd: number;
+  /** Savings ÷ list price; null without priced tokens. */
+  savings_share: number | null;
   split: PriceSplit;
   priced_tokens: number;
-  priced_tokens_label: string;
   unpriced_tokens: number;
-  unpriced_tokens_label: string;
-  agents: PriceRow[];
-  models: PriceRow[];
+  /** Unpriced ÷ every token in the period. */
+  unpriced_share: number;
+  previous: PricePrevious | null;
   buckets: PriceBucket[];
-  fetched_ms: number | null;
-  entries: number;
-  source: string;
+  chart_models: PriceChartModel[];
+  /** Priced models beyond `chart_models`, drawn as one band. */
+  other_models: number;
+  /** Every agent with tokens on disk, hidden ones included, in vendor order. */
+  agents: PriceAgent[];
+  /** Models without a list price, most tokens first. */
+  unpriced: UnpricedModel[];
 }
 
 /** Mirrors `usage_view::UsagePayload`. Tokens only; prices are the separate `PriceView`. */

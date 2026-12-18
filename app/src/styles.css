@@ -63,6 +63,12 @@
   --series-2-c: 0.13;
   --series-1: oklch(var(--s1-l) var(--accent-c) var(--accent-h));
   --series-2: oklch(var(--s2-l) var(--series-2-c) var(--series-2-h));
+  /* Token kinds (output, cache writes, cache reads, input) as four steps of ink, so a
+     stack split by kind never borrows a vendor's or the accent's hue. */
+  --kind-1: color-mix(in oklab, var(--ink) 85%, transparent);
+  --kind-2: color-mix(in oklab, var(--ink) 55%, transparent);
+  --kind-3: color-mix(in oklab, var(--ink) 32%, transparent);
+  --kind-4: color-mix(in oklab, var(--ink) 16%, transparent);
   /* unfilled part of a ring, meter, or bar slot */
   --track: oklch(0% 0 0 / 0.08);
   /* Behind a modal sheet. */
