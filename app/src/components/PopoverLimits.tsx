@@ -1,6 +1,6 @@
 import { t, useT } from "../i18n";
 import { patchSettings } from "../lib/ipc";
-import { closestWindow } from "../lib/limits";
+import { closestWindow, withoutWindows, type ShownLimits } from "../lib/limits";
 import type { AppSettings, LimitWindows, UsageLimits, UsageMeter } from "../types";
 import { Icon } from "./icons";
 import { limitKey } from "./LimitsOrder";
@@ -23,10 +23,10 @@ const shortTitle = (l: UsageLimits) => l.title.split(" · ")[0] ?? l.title;
 const tightest = (l: UsageLimits): UsageMeter | undefined => closestWindow(l);
 
 /** Tools the popover's "Usage & limits" section draws: drops tools hidden globally (`limits_hidden`) or here (`popover_limits_hidden`) and windows hidden here (`popover_windows_hidden`). Keeps tools whose windows are all hidden (with an empty `windows`). */
-export function popoverLimits(limits: UsageLimits[] | null, settings: AppSettings): UsageLimits[] {
+export function popoverLimits(limits: UsageLimits[] | null, settings: AppSettings): ShownLimits[] {
   return (limits ?? [])
     .filter((l) => !settings.limits_hidden.includes(limitKey(l)) && !settings.popover_limits_hidden.includes(limitKey(l)))
-    .map((l) => ({ ...l, windows: l.windows.filter((w) => !settings.popover_windows_hidden.includes(windowId(l, w.key))) }));
+    .map((l) => withoutWindows(l, (key) => settings.popover_windows_hidden.includes(windowId(l, key))));
 }
 
 /** One-line summary for a collapsed section, e.g. "Claude Code 43% · Codex 12%": per shown tool with a reading, the short title (title.split(" · ")[0]) and its closest window's `percent` (past 100 when over). Empty string when nothing to show. */

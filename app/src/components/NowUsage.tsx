@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useT } from "../i18n";
 import { bucketLabel, fmtPct, fmtTok } from "../lib/format";
 import { refreshVendorLimits } from "../lib/ipc";
-import { closestWindow } from "../lib/limits";
+import { closestWindow, type ShownLimits } from "../lib/limits";
 import type { AgentsPayload, AppSettings, NowAgent, NowUsage, UsageLimits } from "../types";
 import { BarStrip, ChartTip, type TipRow } from "./charts";
 import { GeminiConnect } from "./LimitsPanel";
@@ -19,7 +19,7 @@ export interface UsageRow {
   key: string;
   name: string;
   plan: string | null;
-  limits: UsageLimits | null;
+  limits: ShownLimits | null;
   tokens: NowAgent | null;
   /** Live sessions of this agent. */
   running: number;
@@ -31,7 +31,7 @@ export interface UsageRow {
  * (OpenCode, say), unless hidden here or everywhere.
  */
 export function usageRows(
-  limits: UsageLimits[],
+  limits: ShownLimits[],
   today: NowUsage | null,
   agents: AgentsPayload | null,
   hidden: readonly string[],
@@ -156,6 +156,15 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
+/** Why a row has no meter: every window hidden on this surface, else no reading (`NoLimitLine`). */
+function NoReading({ row, compact = false }: { row: ShownLimits | null; compact?: boolean }) {
+  const { t } = useT();
+  if (row && row.windows.length === 0 && row.hiddenWindows > 0) {
+    return <span className="truncate text-fine text-ink-3">{t("now.usage.windowsHidden", { count: row.hiddenWindows })}</span>;
+  }
+  return <NoLimitLine row={row ?? undefined} compact={compact} />;
+}
+
 /** Whether Gemini's CLI still needs connecting while older windows show (the guide goes in the opened row). */
 const connectLater = (l: UsageLimits) => l.gemini_setup !== null && l.windows.length > 0;
 
@@ -198,7 +207,7 @@ function StackRow({ row, open, onToggle, pace }: { row: UsageRow; open: boolean;
         <div className="flex min-w-0 items-center gap-1.5">{head}</div>
       )}
       {!l || !closest ? (
-        <NoLimitLine row={l ?? undefined} compact />
+        <NoReading row={l} compact />
       ) : (
         <div className="flex flex-col gap-2.5">
           {(open ? l.windows : [closest]).map((w) => (
@@ -341,7 +350,7 @@ function AgentColumn({ row, peak, today }: { row: UsageRow; peak: number; today:
       )}
       <span aria-hidden className="h-2" />
       {!l || !closest ? (
-        <NoLimitLine row={l ?? undefined} />
+        <NoReading row={l} />
       ) : (
         <div className="flex flex-col gap-3">
           <LimitLine row={l} w={closest} />

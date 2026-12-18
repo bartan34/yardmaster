@@ -121,6 +121,8 @@
   "usage.summary": "{{tokens}} today · {{limits}}",
   "usage.summaryTokens": "{{tokens}} today",
   "usage.off": "Off in Settings → Limits",
+  "usage.windowsHidden_one": "Its window is hidden here (gear menu)",
+  "usage.windowsHidden_other": "All {{count}} windows are hidden here (gear menu)",
   "usage.closestOnly": "Closest window only",
   "usage.showAll_one": "Show {{count}} window",
   "usage.showAll_other": "Show all {{count}} windows",
