@@ -1,5 +1,6 @@
 import { t, useT } from "../i18n";
 import { patchSettings } from "../lib/ipc";
+import { closestWindow } from "../lib/limits";
 import type { AppSettings, LimitStyle, LimitWindows, UsageLimits, UsageMeter } from "../types";
 import { Icon } from "./icons";
 import { LimitGauge } from "./LimitGauge";
@@ -22,13 +23,11 @@ const windowId = (l: UsageLimits, key: string) => `${limitKey(l)}/${key}`;
 const shortTitle = (l: UsageLimits) => l.title.split(" · ")[0] ?? l.title;
 
 /**
- * The window a summary shows for a tool: the one nearest its limit (the highest fill; a
- * window that reset since its reading counts last), so one line per tool says the most.
+ * The window a summary shows for a tool: the one nearest its limit, as Rust ranks them
+ * (`closest`; a window that reset since its reading counts last), so one line per tool
+ * says the most. Shared with the Usage page's agent cards.
  */
-function tightest(l: UsageLimits): UsageMeter | undefined {
-  const rank = (w: UsageMeter) => (w.reset_since ? -1 : w.fill);
-  return l.windows.reduce<UsageMeter | undefined>((best, w) => (!best || rank(w) > rank(best) ? w : best), undefined);
-}
+const tightest = (l: UsageLimits): UsageMeter | undefined => closestWindow(l);
 
 /** Tools the popover's Now Limits section draws: drops tools hidden globally (`limits_hidden`) or here (`popover_limits_hidden`) and windows hidden here (`popover_windows_hidden`). Keeps tools whose windows are all hidden (with an empty `windows`). */
 export function popoverLimits(limits: UsageLimits[] | null, settings: AppSettings): UsageLimits[] {

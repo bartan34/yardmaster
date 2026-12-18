@@ -215,6 +215,8 @@
 /* Type ramp and weights as Tailwind utilities (text-port, font-title, …). Not inline
    so the generated CSS references the variables and the scale can change at runtime. */
 @theme {
+  /* The Usage page's big numerals (KPI row, agent cards): regular weight, tight tracking. */
+  --text-hero: calc(34px * var(--text-scale));
   --text-figure: calc(22px * var(--text-scale));
   --text-port: calc(15px * var(--text-scale));
   --text-title: calc(13px * var(--text-scale));
