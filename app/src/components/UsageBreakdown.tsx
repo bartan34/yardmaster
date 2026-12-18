@@ -123,6 +123,7 @@ export function UsageBreakdown({ page }: { page: UsagePage }) {
 
   const head = (key: SortKey, label: string, align: "left" | "right" = "right") => (
     <th
+      key={key}
       scope="col"
       aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}
       className={`whitespace-nowrap px-2 pb-1.5 font-normal ${align === "right" ? "text-right" : "text-left"} first:pl-0 last:pr-0`}
