@@ -300,8 +300,9 @@ const tauriBackend = {
   spaceSizeLabel: (bytes: number): Promise<string> => invoke<string>("space_size_label", { bytes }),
   /** Dry run of an owner's cleanup command for a target. */
   previewOwnerCommand: (target: string): Promise<OwnerPreview> => invoke<OwnerPreview>("preview_owner_command", { target }),
-  /** Run the previewed owner command (checked again first). */
-  runOwnerCommand: (planId: number): Promise<OwnerResult> => invoke<OwnerResult>("run_owner_command", { planId }),
+  /** Run the previewed owner command (checked again first); `chosen` names the ticked runtimes. */
+  runOwnerCommand: (planId: number, chosen?: string[]): Promise<OwnerResult> =>
+    invoke<OwnerResult>("run_owner_command", { planId, chosen: chosen ?? null }),
   /** Dev-data size history for the Growth chart. */
   spaceGrowth: (span: GrowthSpan): Promise<GrowthPayload> => invoke<GrowthPayload>("space_growth", { span }),
   /** Auto clean: last and next run, and the safe targets with their ticks. */

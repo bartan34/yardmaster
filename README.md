@@ -228,9 +228,10 @@ cannot change configuration, install skills, edit rules, or move or delete files
   re-check, SIGTERM, a wait, and a verify. SIGKILL needs a second, explicit step.
 - **Trash, not delete.** Cleanup only moves files to the system Trash, after a dry run,
   and records them so you can restore. Live sessions, running owner apps, and recent
-  writes are refused. The one exception is two owner commands in the app,
-  `xcrun simctl delete unavailable` and `pnpm store prune`: the app shows the command and
-  what it removes, and runs it only on a second click; what they remove skips the Trash.
+  writes are refused. The one exception is three owner commands in the app,
+  `xcrun simctl delete unavailable`, `xcrun simctl runtime delete` (the runtimes you
+  tick), and `pnpm store prune`: the app shows the command and what it removes, and runs
+  it only on a second click; what they remove skips the Trash.
 - **Vendor CLIs only.** Agent configuration changes through each agent's own `mcp add`
   command. The one vendor-file edit is Claude Code's `statusLine.command`, when you click
   "Set up": dry run, backup, and an exact undo.

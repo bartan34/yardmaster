@@ -13,7 +13,7 @@ product. This page lists them. Each one is a rule in the code, not a preference.
 
 - **No telemetry and no account.** Nothing phones home, and there is nothing to sign up for.
 - **No hard delete of anything you or a tool made.** Every removal is a move into the
-  system Trash that you can restore. The one exception is two cleanup commands of other
+  system Trash that you can restore. The one exception is three cleanup commands of other
   tools that you run from Reclaim after a preview (see
   [Trash and restore](#trash-and-restore)).
 - **No secret values in output.** The scanner reports a kind, a key name, a fingerprint,
@@ -138,8 +138,9 @@ which is how a restore knows where an item came from.
 
 ### The owner-command exception
 
-Two "clean up elsewhere" targets have a cleanup command from the tool that owns the data:
-`xcrun simctl delete unavailable` (simulators whose runtime is gone) and `pnpm store prune`
+Three "clean up elsewhere" targets have a cleanup command from the tool that owns the data:
+`xcrun simctl delete unavailable` (simulators whose runtime is gone),
+`xcrun simctl runtime delete` (the simulator runtimes you tick), and `pnpm store prune`
 (packages no project links to). These are the only removals that do not go to the Trash,
 because the owner's program does them, not Yardmaster. The rules:
 

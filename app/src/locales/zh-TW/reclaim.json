@@ -130,6 +130,8 @@
   "target.running": "",
   "target.delete": "",
   "target.runShort": "",
+  "target.tickToDelete": "",
+  "target.deleteTicked_other": "",
   "target.output": "",
   "agents.title": "",
   "agents.subtitle_other": "",

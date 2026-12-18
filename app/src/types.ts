@@ -2650,15 +2650,22 @@ export interface HandoffView {
   command: string | null;
   app: string | null;
   how: string;
-  /** Yardmaster can run `command` after a preview (simctl delete unavailable, pnpm store prune). */
+  /** Yardmaster can run `command` after a preview (simctl delete unavailable, simctl runtime delete, pnpm store prune). */
   runnable: boolean;
 }
 
 /** Mirrors `space_view::OwnerItemRow`: one thing an owner command removes. */
 export interface OwnerItemRow {
+  /** The owner's id (a runtime's UUID); sent back as a pick. */
+  id: string;
   label: string;
   path: string | null;
   size: string;
+  bytes: number;
+  /** One short phrase for its row ("3 simulators use it"). */
+  note: string | null;
+  /** Why it cannot be picked; null when it can. */
+  blocked: string | null;
 }
 
 /** Mirrors `space_view::OwnerPreview`: the dry run of an owner command. */
@@ -2671,6 +2678,8 @@ export interface OwnerPreview {
   total: string;
   note: string;
   ready: boolean;
+  /** The user ticks items (runtimes) before Run; otherwise the command takes the whole list. */
+  picks: boolean;
 }
 
 /** Mirrors `space_view::OwnerResult`: a finished owner command. */
