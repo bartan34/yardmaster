@@ -169,6 +169,10 @@ pub struct Limits {
     pub stale: Option<String>,
     /// Shortest window first; empty without a reading.
     pub windows: Vec<Meter>,
+    /// Window keys nearest their limit first (most used; a window that reset since
+    /// the reading last), hidden ones included: a one-line summary or an agent card
+    /// shows the first key still in `windows`.
+    pub closest: Vec<String>,
     /// Why there is no reading: `Keeps no limit data on disk`, or how to get one.
     pub missing: Option<String>,
     /// Where Claude Code's reading came from: `OAuth`, `CLI`, `Web`, `Status line`.
@@ -260,22 +264,33 @@ pub struct Meter {
     pub key: String,
     /// `5-hour`, `Weekly`.
     pub label: String,
+    /// A shorter name for a line of text: `5 h window`, `Weekly window`,
+    /// `Weekly · Fable` (a scoped window keeps its label).
+    pub short: String,
     /// `43% used`, or `57% left` when the settings show what is left.
     pub used: String,
-    /// Percent used, 0–100 (the level follows it).
-    pub percent: u8,
-    /// How full to draw the bar or ring: used, or left, as `used` reads.
+    /// Percent used, as reported: past 100 when a plan reads over its limit (the level
+    /// follows it; only `fill` stops at 100).
+    pub percent: u16,
+    /// How full to draw the bar or ring, 0–100: used, or left, as `used` reads.
     pub fill: u8,
     /// `Resets in 2h 13m` or `Resets 16:00` / `Resets Thu 22 Oct`, as the settings ask;
     /// once past, `Reset at 16:00` / `Reset Thu 22 Oct`.
     pub reset: String,
+    /// The reset as a clock time whatever the settings: `16:00` within a day,
+    /// `Mon 09:00` within a week, `22 Oct` beyond; none without a reset time or once
+    /// past.
+    pub reset_clock: Option<String>,
+    /// When the window resets, milliseconds since the Unix epoch.
+    pub resets_at_ms: Option<u64>,
     /// How use compares with an even spread over the window, when worth saying.
     pub pace: Option<Pace>,
     /// True when the window has reset since the snapshot; `used` is then 0 %.
     pub reset_since: bool,
     /// How close to the limit, for the colour of the ring or bar.
     pub level: Level,
-    /// `Near limit` or `At limit`, so the level never rests on colour alone.
+    /// `Near limit`, `At limit`, or `Over limit` (past 100 %), so the level never rests
+    /// on colour alone.
     pub level_label: Option<String>,
 }
 
@@ -308,9 +323,9 @@ pub enum Level {
 }
 
 impl Level {
-    /// The level of a used percentage (0–100).
+    /// The level of a used percentage (past 100 is still [`Self::Over`]).
     #[must_use]
-    pub fn of(percent: u8) -> Self {
+    pub fn of(percent: u16) -> Self {
         match percent {
             0..=74 => Self::Ok,
             75..=89 => Self::Near,
@@ -318,10 +333,12 @@ impl Level {
         }
     }
 
-    fn label(self) -> Option<String> {
+    /// The words for this level at `percent` used: past 100 reads "Over limit".
+    fn label(self, percent: u16) -> Option<String> {
         match self {
             Self::Ok => None,
             Self::Near => Some("Near limit".to_owned()),
+            Self::Over if percent > 100 => Some("Over limit".to_owned()),
             Self::Over => Some("At limit".to_owned()),
         }
     }
@@ -469,7 +486,7 @@ pub fn payload(
 }
 
 /// `Not counted: 12 Cursor sessions (Cursor keeps no token counts on disk)`.
-fn untracked_line(u: &yardmaster_agents::UntrackedAgent) -> String {
+pub(crate) fn untracked_line(u: &yardmaster_agents::UntrackedAgent) -> String {
     let noun = if u.sessions == 1 {
         "session"
     } else {
@@ -522,7 +539,7 @@ fn session_shares(report: &UsageReport, sessions: &[Session], total: u64) -> Vec
 /// Claude Code and Codex (with a reading, or with sessions), then every other agent
 /// that has sessions (Gemini CLI and Antigravity as one Gemini), each with its reading
 /// or a note; only `only` when given.
-fn all_limits(
+pub(crate) fn all_limits(
     sessions: &[Session],
     only: Option<&Agent>,
     stored: &[AgentLimits],
@@ -883,6 +900,7 @@ fn without_reading(agent: Agent) -> Limits {
         at_ms: None,
         stale: None,
         windows: Vec::new(),
+        closest: Vec::new(),
         missing: Some(missing.to_owned()),
         source: None,
         detail: None,
@@ -1153,7 +1171,13 @@ fn limits(agent: &Agent, r: &RateLimits, now_ms: u64, display: Display) -> Limit
         Agent::GeminiCli => "Gemini has not answered since.".to_owned(),
         _ => format!("{name} records this only while you use it."),
     };
+    let windows: Vec<Meter> = r
+        .windows
+        .iter()
+        .map(|w| meter(w, now_ms, display))
+        .collect();
     Limits {
+        closest: closest(&windows),
         agent: agent.clone(),
         title,
         as_of: format!("As of {}", local_format(r.at_ms, "%a %-d %b %H:%M")),
@@ -1169,66 +1193,109 @@ fn limits(agent: &Agent, r: &RateLimits, now_ms: u64, display: Display) -> Limit
         side: None,
         hidden_windows: Vec::new(),
         gemini_setup: None,
-        windows: r
-            .windows
-            .iter()
-            .map(|w| {
-                let reset_since = w.resets_at_ms.is_some_and(|at| at <= now_ms);
-                let reset = match w.resets_at_ms {
-                    Some(at) if reset_since && now_ms - at < DAY_MS => {
-                        format!("Reset at {}", local_format(at, "%H:%M"))
-                    }
-                    Some(at) if reset_since => format!("Reset {}", local_format(at, "%a %-d %b")),
-                    Some(at) if !display.clock => format!("Resets in {}", countdown(at - now_ms)),
-                    Some(at) if at - now_ms < DAY_MS => {
-                        format!("Resets {}", local_format(at, "%H:%M"))
-                    }
-                    Some(at) => format!("Resets {}", local_format(at, "%a %-d %b")),
-                    None => String::new(),
-                };
-                // A window that reset after the newest snapshot is unused: any use since
-                // would have written a newer snapshot.
-                let used = w.used_at(now_ms).clamp(0.0, 100.0);
-                // In 0..=100 after the clamp; rounding cannot leave the range.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let percent = used.round() as u8;
-                let level = Level::of(percent);
-                let mut label = capitalize(&window_label(w.window_minutes));
-                if let Some(scope) = &w.scope {
-                    label = format!("{label} · {scope}");
-                }
-                let (shown, fill) = if display.left {
-                    (
-                        format!("{} left", percent_text(100.0 - used)),
-                        100 - percent,
-                    )
-                } else {
-                    (format!("{} used", percent_text(used)), percent)
-                };
-                Meter {
-                    key: window_key(w),
-                    label,
-                    used: shown,
-                    percent,
-                    fill,
-                    reset,
-                    pace: if display.pace && !reset_since {
-                        pace(used, w.window_minutes, w.resets_at_ms, now_ms).map(|mut p| {
-                            if display.left {
-                                p.marker = 100 - p.marker;
-                            }
-                            p
-                        })
-                    } else {
-                        None
-                    },
-                    reset_since,
-                    level,
-                    level_label: level.label(),
-                }
-            })
-            .collect(),
+        windows,
     }
+}
+
+/// One window of a reading, worded as the settings ask.
+fn meter(w: &RateWindow, now_ms: u64, display: Display) -> Meter {
+    const DAY_MS: u64 = 24 * 3_600_000;
+    let reset_since = w.resets_at_ms.is_some_and(|at| at <= now_ms);
+    let reset = match w.resets_at_ms {
+        Some(at) if reset_since && now_ms - at < DAY_MS => {
+            format!("Reset at {}", local_format(at, "%H:%M"))
+        }
+        Some(at) if reset_since => format!("Reset {}", local_format(at, "%a %-d %b")),
+        Some(at) if !display.clock => format!("Resets in {}", countdown(at - now_ms)),
+        Some(at) if at - now_ms < DAY_MS => {
+            format!("Resets {}", local_format(at, "%H:%M"))
+        }
+        Some(at) => format!("Resets {}", local_format(at, "%a %-d %b")),
+        None => String::new(),
+    };
+    let reset_clock = w
+        .resets_at_ms
+        .filter(|_| !reset_since)
+        .map(|at| local_format(at, clock_pattern(at - now_ms)));
+    // A window that reset after the newest snapshot is unused: any use since would have
+    // written a newer snapshot. Past 100 stays past 100; only the bar stops there.
+    let raw = w.used_at(now_ms).clamp(0.0, 9_999.0);
+    let used = raw.min(100.0);
+    // In 0..=9999 after the clamp; rounding cannot leave the range.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let percent = raw.round() as u16;
+    // In 0..=100.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let bar = used.round() as u8;
+    let level = Level::of(percent);
+    let mut label = capitalize(&window_label(w.window_minutes));
+    if let Some(scope) = &w.scope {
+        label = format!("{label} · {scope}");
+    }
+    let (shown, fill) = if display.left {
+        (format!("{} left", percent_text(100.0 - used)), 100 - bar)
+    } else {
+        (format!("{} used", percent_text(raw)), bar)
+    };
+    Meter {
+        key: window_key(w),
+        label,
+        short: short_window(w),
+        used: shown,
+        percent,
+        fill,
+        reset,
+        reset_clock,
+        resets_at_ms: w.resets_at_ms,
+        pace: if display.pace && !reset_since {
+            pace(used, w.window_minutes, w.resets_at_ms, now_ms).map(|mut p| {
+                if display.left {
+                    p.marker = 100 - p.marker;
+                }
+                p
+            })
+        } else {
+            None
+        },
+        reset_since,
+        level,
+        level_label: level.label(percent),
+    }
+}
+
+/// `strftime` for a reset `ahead_ms` away: the time within a day, weekday and time
+/// within a week, the date beyond.
+fn clock_pattern(ahead_ms: u64) -> &'static str {
+    const DAY_MS: u64 = 24 * 3_600_000;
+    if ahead_ms < DAY_MS {
+        "%H:%M"
+    } else if ahead_ms < 6 * DAY_MS {
+        "%a %H:%M"
+    } else {
+        "%-d %b"
+    }
+}
+
+/// A window's name for one line of text: `5 h window`, `Weekly window`, or a scoped
+/// window's own label (`Weekly · Fable`).
+fn short_window(w: &RateWindow) -> String {
+    let label = capitalize(&window_label(w.window_minutes));
+    if let Some(scope) = &w.scope {
+        return format!("{label} · {scope}");
+    }
+    match w.window_minutes {
+        Some(m) if m > 0 && m < 24 * 60 && m % 60 == 0 => format!("{} h window", m / 60),
+        _ => format!("{label} window"),
+    }
+}
+
+/// Window keys nearest their limit first: most used, a window that reset since the
+/// reading last; ties keep the windows' order.
+fn closest(windows: &[Meter]) -> Vec<String> {
+    let mut ranked: Vec<&Meter> = windows.iter().collect();
+    let rank = |m: &Meter| u32::from(!m.reset_since) * (u32::from(m.percent) + 1);
+    ranked.sort_by_key(|m| std::cmp::Reverse(rank(m)));
+    ranked.into_iter().map(|m| m.key.clone()).collect()
 }
 
 /// A share in 0–100 as a whole percentage, except that a little use is never shown as
@@ -1966,13 +2033,28 @@ mod tests {
         assert_eq!(l.windows[0].percent, 0);
         assert!(l.windows[0].reset.starts_with("Reset at "));
         assert!(l.windows[0].reset_since);
+        assert_eq!(l.windows[0].short, "5 h window");
+        assert_eq!(l.windows[0].reset_clock, None, "past resets have no clock");
         assert_eq!(l.windows[1].label, "Weekly");
-        assert_eq!(l.windows[1].percent, 100);
+        assert_eq!(l.windows[1].short, "Weekly window");
+        // Over the limit stays over: only the bar stops at 100.
+        assert_eq!(l.windows[1].percent, 120);
+        assert_eq!(l.windows[1].fill, 100);
+        assert_eq!(l.windows[1].used, "120% used");
         assert_eq!(l.windows[1].reset, "");
         assert_eq!(l.windows[0].level, Level::Ok);
         assert_eq!(l.windows[0].level_label, None);
         assert_eq!(l.windows[1].level, Level::Over);
-        assert_eq!(l.windows[1].level_label.as_deref(), Some("At limit"));
+        assert_eq!(l.windows[1].level_label.as_deref(), Some("Over limit"));
+        assert_eq!(l.closest, ["10080", "300"], "a reset window counts last");
+
+        let left = Display {
+            left: true,
+            ..Display::default()
+        };
+        let l = limits(&Agent::Codex, &r, now, left);
+        assert_eq!(l.windows[1].used, "0% left");
+        assert_eq!(l.windows[1].fill, 0);
 
         let fresh = limits(
             &Agent::Codex,
@@ -1991,6 +2073,49 @@ mod tests {
         assert_eq!(Level::of(89), Level::Near);
         assert_eq!(Level::of(90), Level::Over);
         assert_eq!(Level::of(100), Level::Over);
+        assert_eq!(Level::of(130), Level::Over);
+        assert_eq!(Level::Over.label(100).as_deref(), Some("At limit"));
+        assert_eq!(Level::Over.label(101).as_deref(), Some("Over limit"));
+    }
+
+    #[test]
+    fn closest_windows_and_clock_resets() {
+        const HOUR: u64 = 3_600_000;
+        let now = 1_000 * HOUR;
+        let window = |used: f64, minutes: u64, resets: u64, scope: Option<&str>| RateWindow {
+            used_percent: used,
+            window_minutes: Some(minutes),
+            resets_at_ms: Some(resets),
+            scope: scope.map(str::to_owned),
+        };
+        let r = RateLimits {
+            at_ms: now,
+            plan: None,
+            windows: vec![
+                window(40.0, 300, now + 2 * HOUR, None),
+                window(78.0, 10_080, now + 50 * HOUR, Some("Fable")),
+                window(60.0, 10_080, now + 200 * HOUR, None),
+            ],
+            source: None,
+            resets: None,
+        };
+        let l = limits(&Agent::ClaudeCode, &r, now, Display::default());
+        assert_eq!(l.closest, ["10080:Fable", "10080", "300"]);
+        let fable = &l.windows[1];
+        assert_eq!(fable.short, "Weekly · Fable");
+        assert_eq!(fable.resets_at_ms, Some(now + 50 * HOUR));
+        assert_eq!(
+            fable.reset_clock.as_deref(),
+            Some(local_format(now + 50 * HOUR, "%a %H:%M").as_str())
+        );
+        assert_eq!(
+            l.windows[0].reset_clock.as_deref(),
+            Some(local_format(now + 2 * HOUR, "%H:%M").as_str())
+        );
+        assert_eq!(
+            l.windows[2].reset_clock.as_deref(),
+            Some(local_format(now + 200 * HOUR, "%-d %b").as_str())
+        );
     }
 
     #[test]

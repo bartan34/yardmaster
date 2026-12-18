@@ -72,6 +72,7 @@ pub mod stop;
 pub mod terminal;
 pub mod transcript;
 pub mod usage;
+pub mod usage_detail;
 pub mod vendor_archive;
 pub mod worktrees;
 pub mod write;
