@@ -482,7 +482,8 @@ fn simulators(env: &Env, out: &mut Vec<Target>) {
             command: Some("xcrun simctl runtime delete <runtime>"),
             app: Some("Xcode"),
             how: "Remove runtimes in Xcode (Settings, Components) or with \
-                  xcrun simctl runtime delete.",
+                  xcrun simctl runtime delete. A runtime Xcode no longer lists stays in a \
+                  folder macOS protects; neither Xcode nor simctl can remove it.",
         }),
         ..base(
             "simulator-runtimes",
@@ -514,10 +515,48 @@ fn runtime_roots(core: &Path) -> Vec<PathBuf> {
     roots
 }
 
+/// CoreSimulator's list of the runtime images it manages (a binary plist), the list
+/// `simctl runtime list` shows.
+const RUNTIME_REGISTRY: &str = "/Library/Developer/CoreSimulator/Images/images.plist";
+
 /// One item per runtime: each `.asset` folder of a MobileAsset root (named
 /// `iOS 18.4 (22E238)` from its `Info.plist`), each `.dmg` in `CoreSimulator/Images`,
-/// and each `.simruntime` bundle in the user's `Profiles/Runtimes`.
+/// and each `.simruntime` bundle in the user's `Profiles/Runtimes`. An asset folder
+/// CoreSimulator's registry does not name is one Xcode no longer lists: its note says
+/// so, because `simctl runtime delete` cannot reach it.
 fn runtime_items(dir: &Path, _env: &Env) -> Vec<ItemSpec> {
+    let registry = read_registry(Path::new(RUNTIME_REGISTRY));
+    runtime_items_in(dir, registry.as_deref())
+}
+
+/// The registry's bytes, when it can be read (at most 4 MiB).
+fn read_registry(path: &Path) -> Option<Vec<u8>> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > 4 * 1024 * 1024 {
+        return None;
+    }
+    fs::read(path).ok()
+}
+
+/// Whether the registry names an asset folder. The folder name (a 40-character hash)
+/// appears in the image's path, stored as plain ASCII in the binary plist. A registry
+/// that is unreadable, not a plist, or names no asset folder at all (reset, another
+/// layout) says nothing (`None`), so no runtime is called stranded on its word.
+fn registered(registry: Option<&[u8]>, asset: &str) -> Option<bool> {
+    let registry = registry?;
+    let needle = asset.as_bytes();
+    let plist = registry.starts_with(b"bplist") || registry.starts_with(b"<?xml");
+    if needle.is_empty() || !plist || !contains(registry, b".asset/") {
+        return None;
+    }
+    Some(contains(registry, needle))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn runtime_items_in(dir: &Path, registry: Option<&[u8]>) -> Vec<ItemSpec> {
     let platform = file_name(dir)
         .strip_prefix("com_apple_MobileAsset_")
         .and_then(|n| n.strip_suffix("SimulatorRuntime"))
@@ -543,7 +582,12 @@ fn runtime_items(dir: &Path, _env: &Env) -> Vec<ItemSpec> {
             (None, "simruntime") => name.trim_end_matches(".simruntime").to_owned(),
             _ => continue,
         };
-        out.push(ItemSpec::one(path, label));
+        let stranded = platform.is_some() && registered(registry, &name) == Some(false);
+        let mut spec = ItemSpec::one(path, label);
+        if stranded {
+            spec.note = Some("Xcode no longer lists it; simctl cannot remove it".to_owned());
+        }
+        out.push(spec);
     }
     out
 }
@@ -2834,18 +2878,41 @@ mod tests {
         .unwrap();
         fs::create_dir_all(root.join("plain")).unwrap();
         fs::write(root.join("x.xml"), "").unwrap();
-        let env = Env::new(tmp.path(), Os::Mac, &[]);
-        let items = runtime_items(&root, &env);
+        let items = runtime_items_in(&root, None);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].label, "iOS 18.4 (22E238)");
+        assert_eq!(items[0].note, None, "an unread registry says nothing");
+
+        // The registry names the image by a path inside its asset folder.
+        let listed = b"bplist00\x01file:///System/Library/AssetsV2/x/abc.asset/AssetData/a.dmg";
+        assert_eq!(runtime_items_in(&root, Some(listed))[0].note, None);
+        let other = b"bplist00\x01file:///System/Library/AssetsV2/x/def.asset/AssetData/a.dmg";
+        let stranded = runtime_items_in(&root, Some(other));
+        assert!(stranded[0]
+            .note
+            .as_deref()
+            .is_some_and(|n| n.contains("no longer lists")));
+        assert_eq!(registered(Some(b"abc"), ""), None);
+        // An empty registry, or one naming no asset folder, is not taken at its word.
+        assert_eq!(runtime_items_in(&root, Some(b""))[0].note, None);
+        assert_eq!(
+            runtime_items_in(&root, Some(b"bplist00images"))[0].note,
+            None
+        );
+        assert_eq!(
+            registered(Some(b"junk x.asset/AssetData"), "abc.asset"),
+            None,
+            "not a plist"
+        );
 
         let images = tmp.path().join("Images");
         fs::create_dir_all(images.join("Inbox")).unwrap();
         fs::write(images.join("4DEC.dmg"), "").unwrap();
         fs::write(images.join("images.plist"), "").unwrap();
-        let items = runtime_items(&images, &env);
+        let items = runtime_items_in(&images, Some(b""));
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].label, "Runtime disk image 4DEC");
+        assert_eq!(items[0].note, None, "only asset folders are checked");
     }
 
     #[test]

@@ -233,8 +233,11 @@ Hairline dividers between rows stay. No box, card, or step carries a coloured ed
   (swatch, name, mono size) that open the group. Clicking a tile opens its target.
 - **Target page**: name in `text-title`, what it is and what happens after it goes in
   `ink-2`, a busy notice in `accent-ink` while its owner app runs. A "clean up
-  elsewhere" target shows the owner's command in mono with Copy, and for the two Yardmaster
-  may run (`xcrun simctl delete unavailable`, `pnpm store prune`) a "Run…" beside it. Run…
+  elsewhere" target shows the owner's command in mono with Copy, and for the three Yardmaster
+  may run (`xcrun simctl delete unavailable`, `xcrun simctl runtime delete`, `pnpm store
+  prune`) a "Run…" beside it. For runtimes the sheet has a checkbox per runtime (none
+  ticked; a blocked one shows why in `accent-ink` and has no box) and an `accent` "Delete 1
+  runtime (8.5 GB)" that stays disabled until something is ticked. Run…
   opens a wash sheet: the exact command line with the resolved binary, what it removes
   (each simulator with its runtime and size, or the pnpm store and its size), an `ink-3`
   line saying it does not go to the Trash, Cancel, and an `accent` "Delete 5.6 GB" or

@@ -14,7 +14,7 @@ test browsers, editor caches, local models, project build output), tells you how
 each item is to remove, and moves what you choose to the system Trash. It never
 hard-deletes anything you or a tool made, and every move is a dry run first and can be
 undone from the Trash. Two exceptions, both described below: emptying the old archive
-(see [the old archive](#the-old-archive)), and two commands that a tool's own program runs
+(see [the old archive](#the-old-archive)), and three commands that a tool's own program runs
 for you after a preview (see [Clean up elsewhere](#clean-up-elsewhere)). The
 [safety page](/docs/safety/) has the full list of rules.
 
@@ -263,15 +263,16 @@ system images, the pnpm store, Ollama, LM Studio, Hugging Face and Docker, OrbSt
 Colima and Podman disks. Deleting the files would leave the owner confused or damage
 a registered disk. Yardmaster shows the size and what owns it, and never moves it.
 
-Two of these targets have a command that is safe to run, and the app can run it for you
+Three of these targets have a command that is safe to run, and the app can run it for you
 after a preview:
 
 | Target | Command | What it removes |
 |---|---|---|
 | Simulator devices (macOS) | `xcrun simctl delete unavailable` | Only the simulators listed in the preview: those whose runtime is no longer installed, with their apps and data. |
+| Simulator runtimes (macOS) | `xcrun simctl runtime delete <runtime>` | Only the runtimes you tick in the preview. A runtime a running simulator uses, or one Xcode will not delete, cannot be ticked. Simulators on a deleted runtime become unavailable. |
 | pnpm content store | `pnpm store prune` | Packages no project links to. pnpm does not list them in advance, so the preview shows the store and its size. |
 
-:::caution[These two do not go to the Trash]
+:::caution[These do not go to the Trash]
 The owner's own program deletes what it removes. Nothing is moved, nothing is recorded in
 the Trash journal, and **Put back** cannot undo it. A project that needs a pruned pnpm
 package downloads it again; a deleted simulator is gone, with its apps and data.
@@ -306,7 +307,7 @@ package downloads it again; a deleted simulator is gone, with its apps and data.
       run:  ollama rm <model>
     ```
 
-    The CLI prints the command and never runs it, for the two targets above as well.
+    The CLI prints the command and never runs it, for the three targets above as well.
   </TabItem>
   <TabItem label="MCP" icon="seti:json">
     `disk_footprint` returns the owner's command in `clean_up` for these targets. The
@@ -585,7 +586,7 @@ target is shown only when it exists on your machine.
 | AI agent data | Sessions, leftovers, worktrees of each agent (see [Clean agent data](#clean-agent-data)) | Safe or Review, per item |
 | Xcode and simulators | DerivedData, device support, Xcode caches, SwiftUI previews, test devices, simulator caches | Safe |
 | | Xcode archives | Review first |
-| | Simulator devices (can run `xcrun simctl delete unavailable`), simulator runtimes | Clean up elsewhere |
+| | Simulator devices (can run `xcrun simctl delete unavailable`), simulator runtimes (can run `xcrun simctl runtime delete`) | Clean up elsewhere |
 | Android and Gradle | Android Studio caches, Gradle caches, Gradle distributions | Safe |
 | | Android virtual devices | Review first |
 | | Android system images | Clean up elsewhere |

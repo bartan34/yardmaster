@@ -3267,6 +3267,21 @@ const spaceTargets: MockSpaceTarget[] = [
     owner: null,
   },
   {
+    id: "simulator-runtimes",
+    name: "Simulator runtimes",
+    group: "xcode",
+    class: "elsewhere",
+    about: "The iOS, watchOS, tvOS, and visionOS systems the simulators run, each several GB.",
+    after: "A removed runtime downloads again from Xcode's Components settings when you need it.",
+    handoff: {
+      command: "xcrun simctl runtime delete <runtime>",
+      app: "Xcode",
+      how: "Remove runtimes in Xcode (Settings, Components) or with xcrun simctl runtime delete. A runtime Xcode no longer lists stays in a folder macOS protects; neither Xcode nor simctl can remove it.",
+    },
+    roots: ["/System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime", "/Library/Developer/CoreSimulator/Images"],
+    owner: null,
+  },
+  {
     id: "android-avd",
     name: "Android virtual devices",
     group: "android",
@@ -3486,6 +3501,11 @@ let spaceItems: MockSpaceItem[] = [
     ["iPhone 14 (iOS 16.4)", 3100, 210],
     ["iPad (10th generation) (iOS 16.4)", 2600, 210],
   ]),
+  ...spaceItemsOf("simulator-runtimes", "/System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime", [
+    ["iOS 26.5 (23F77)", 10100, 150],
+    ["iOS 18.4 (22E238)", 8700, 610],
+    ["iOS 18.0 (22A3351)", 8200, 620],
+  ]).map((i) => (i.label.startsWith("iOS 18.0") ? { ...i, note: "Xcode no longer lists it; simctl cannot remove it" } : i)),
   ...spaceItemsOf("android-avd", "/Users/me/.android/avd", [
     ["Pixel_8_API_35", 6900, 9],
     ["Pixel_Tablet_API_34", 4800, 75],
@@ -3577,7 +3597,10 @@ let mockTrash: MockTrashBatch[] = [
   },
 ];
 /** Mirrors `owner::OwnerCommand::for_target`: the handoffs Yardmaster can run after a preview. */
-const OWNER_TARGETS = ["simulator-devices", "pnpm-store"];
+const OWNER_TARGETS = ["simulator-devices", "simulator-runtimes", "pnpm-store"];
+/** Runtimes simctl lists (the stranded iOS 18.0 is not one); iOS 26.5 has a booted simulator. */
+const listedRuntime = (i: MockSpaceItem) => i.target === "simulator-runtimes" && !i.label.startsWith("iOS 18.0");
+const runtimeId = (label: string) => `MOCK${label.replace(/\W/g, "")}`;
 /** In the fixtures, simulators on iOS 16.4 lost their runtime. */
 const unavailableSimulator = (i: MockSpaceItem) => i.target === "simulator-devices" && i.label.includes("iOS 16.4");
 let pendingOwner: { id: number; target: string } | null = null;
@@ -4927,13 +4950,48 @@ export const mockBackend = {
           plan_id: id,
           target,
           command: "/usr/bin/xcrun simctl delete unavailable",
-          items: gone.map((i) => ({ label: i.label, path: i.path.replace("/Users/me", "~"), size: spaceSize(i.bytes) })),
+          items: gone.map((i) => ({
+            id: i.label,
+            label: i.label,
+            path: i.path.replace("/Users/me", "~"),
+            size: spaceSize(i.bytes),
+            bytes: i.bytes,
+            note: null,
+            blocked: null,
+          })),
           store: null,
           total: spaceSize(sumBytes(gone)),
           note: gone.length
             ? "Xcode deletes only the simulators listed here, whose runtime is no longer installed, with their apps and data. They do not go to the Trash."
             : "No simulator is unavailable; there is nothing for the command to delete.",
           ready: gone.length > 0,
+          picks: false,
+        },
+        700,
+      );
+    }
+    if (target === "simulator-runtimes") {
+      const listed = spaceItems.filter(listedRuntime);
+      const items = listed.map((i) => ({
+        id: runtimeId(i.label),
+        label: i.label,
+        path: `${i.path}/AssetData/Restore/iOSSimulatorRuntime_Cryptex.dmg`,
+        size: spaceSize(i.bytes),
+        bytes: i.bytes,
+        note: i.label.startsWith("iOS 26.5") ? "3 simulators use it" : "No simulator uses it",
+        blocked: i.label.startsWith("iOS 26.5") ? "iPhone 17 Pro is running on it. Shut it down first." : null,
+      }));
+      return later(
+        {
+          plan_id: id,
+          target,
+          command: "/usr/bin/xcrun simctl runtime delete <runtime>",
+          items,
+          store: null,
+          total: spaceSize(sumBytes(listed)),
+          note: "Xcode deletes only the runtimes you tick, with their downloaded images. They do not go to the Trash; Xcode downloads a runtime again from Settings, Components. Simulators that run on it become unavailable.",
+          ready: items.some((i) => !i.blocked),
+          picks: true,
         },
         700,
       );
@@ -4948,11 +5006,12 @@ export const mockBackend = {
         total: spaceSize(sumBytes(spaceItems.filter((i) => i.target === "pnpm-store"))),
         note: "pnpm removes only packages no project links to and does not list them in advance. They do not go to the Trash; a project that needs one downloads it again.",
         ready: true,
+        picks: false,
       },
       700,
     );
   },
-  runOwnerCommand(planId: number): Promise<OwnerResult> {
+  runOwnerCommand(planId: number, chosen?: string[]): Promise<OwnerResult> {
     if (!pendingOwner || pendingOwner.id !== planId) return Promise.reject(new Error("that preview is out of date; review again"));
     const { target } = pendingOwner;
     pendingOwner = null;
@@ -4961,6 +5020,12 @@ export const mockBackend = {
       if (gone.length === 0) return later({ result: "refused", message: "Nothing ran. Those simulators are already gone.", output: "" }, 300);
       spaceItems = spaceItems.filter((i) => !unavailableSimulator(i));
       return later({ result: "done", message: `Xcode deleted ${plural(gone.length, "simulator", "simulators")}, freeing ${spaceSize(sumBytes(gone))}.`, output: "" }, 1400);
+    }
+    if (target === "simulator-runtimes") {
+      const picked = spaceItems.filter((i) => listedRuntime(i) && (chosen ?? []).includes(runtimeId(i.label)));
+      if (picked.length === 0) return later({ result: "refused", message: "Nothing ran. Tick at least one runtime to delete.", output: "" }, 300);
+      spaceItems = spaceItems.filter((i) => !picked.includes(i));
+      return later({ result: "done", message: `Xcode deleted ${plural(picked.length, "runtime", "runtimes")}, freeing ${spaceSize(sumBytes(picked))}.`, output: "" }, 1400);
     }
     const before = sumBytes(spaceItems.filter((i) => i.target === "pnpm-store"));
     spaceItems = spaceItems.map((i) => (i.target === "pnpm-store" ? { ...i, bytes: Math.round(i.bytes * 0.62), frees: Math.round(i.frees * 0.62) } : i));

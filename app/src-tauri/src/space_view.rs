@@ -1090,12 +1090,20 @@ fn written_ago(modified_ms: u64, now_ms: u64) -> String {
 /// One thing an owner command will remove.
 #[derive(Debug, Clone, Serialize)]
 pub struct OwnerItemRow {
+    /// The owner's id (a runtime's UUID); sent back as a pick.
+    pub id: String,
     /// `iPhone 14 (iOS 16.4)`.
     pub label: String,
     /// Its folder, home shortened.
     pub path: Option<String>,
     /// `1.2 GB`.
     pub size: String,
+    /// The same in bytes, so the sheet can total what is ticked.
+    pub bytes: u64,
+    /// One short phrase for its row (`3 simulators use it`).
+    pub note: Option<String>,
+    /// Why it cannot be picked; `None` when it can.
+    pub blocked: Option<String>,
 }
 
 /// The dry run of an owner command, as the target page shows it before Run.
@@ -1117,6 +1125,9 @@ pub struct OwnerPreview {
     pub note: String,
     /// Whether there is anything to run.
     pub ready: bool,
+    /// Whether the user ticks items (runtimes) before Run; otherwise the command takes
+    /// the whole list.
+    pub picks: bool,
 }
 
 /// The finished run of an owner command.
@@ -1135,10 +1146,19 @@ pub struct OwnerResult {
 pub fn owner_preview(plan: &OwnerPlan, home: Option<&Path>) -> OwnerPreview {
     let command = plan.command();
     let ready = plan.ready();
-    let note = if ready {
-        command.note().to_owned()
-    } else {
-        "No simulator is unavailable; there is nothing for the command to delete.".to_owned()
+    let note = match (ready, command) {
+        (true, _) => command.note().to_owned(),
+        (false, OwnerCommand::SimctlRuntimeDelete) if plan.items().is_empty() => {
+            "simctl lists no runtime it can delete. A runtime Xcode no longer lists cannot \
+             be removed with simctl."
+                .to_owned()
+        }
+        (false, OwnerCommand::SimctlRuntimeDelete) => {
+            "None of these runtimes can be deleted right now; each says why.".to_owned()
+        }
+        (false, _) => {
+            "No simulator is unavailable; there is nothing for the command to delete.".to_owned()
+        }
     };
     OwnerPreview {
         plan_id: plan.planned_at_ms(),
@@ -1148,15 +1168,20 @@ pub fn owner_preview(plan: &OwnerPlan, home: Option<&Path>) -> OwnerPreview {
             .items()
             .iter()
             .map(|i| OwnerItemRow {
+                id: i.id.clone(),
                 label: i.label.clone(),
                 path: i.path.as_deref().map(|p| tilde(p, home)),
                 size: size_label(i.bytes),
+                bytes: i.bytes,
+                note: i.note.clone(),
+                blocked: i.blocked.clone(),
             })
             .collect(),
         store: plan.store().map(|p| tilde(p, home)),
         total: size_label(plan.bytes()),
         note,
         ready,
+        picks: command.picks(),
     }
 }
 
@@ -1181,6 +1206,15 @@ pub fn owner_result(command: OwnerCommand, out: &OwnerOutcome) -> OwnerResult {
             } else {
                 "pnpm pruned its store; every package left is in use.".to_owned()
             },
+        ),
+        (OwnerStatus::Done, OwnerCommand::SimctlRuntimeDelete) => ("done", runtimes_done(out)),
+        (OwnerStatus::Partial, OwnerCommand::SimctlRuntimeDelete) => (
+            "partial",
+            format!(
+                "{} Still listed: {}.",
+                runtimes_done(out),
+                out.remaining.join(", ")
+            ),
         ),
         (OwnerStatus::Partial, _) => (
             "partial",
@@ -1212,6 +1246,29 @@ pub fn owner_result(command: OwnerCommand, out: &OwnerOutcome) -> OwnerResult {
         result,
         message,
         output: out.output.clone(),
+    }
+}
+
+/// What a runtime delete did: deleted now, and still being removed by Xcode.
+fn runtimes_done(out: &OwnerOutcome) -> String {
+    let mut parts = Vec::new();
+    if out.removed > 0 {
+        parts.push(format!(
+            "Xcode deleted {}, freeing {}.",
+            plural(out.removed, "runtime", "runtimes"),
+            size_label(out.freed)
+        ));
+    }
+    if !out.pending.is_empty() {
+        parts.push(format!(
+            "Xcode is still removing {}; the space comes back when it finishes.",
+            out.pending.join(", ")
+        ));
+    }
+    if parts.is_empty() {
+        "Xcode deleted nothing.".to_owned()
+    } else {
+        parts.join(" ")
     }
 }
 
@@ -3155,6 +3212,7 @@ mod tests {
                 reason: reason.map(str::to_owned),
                 removed,
                 remaining: remaining.iter().map(|s| (*s).to_owned()).collect(),
+                pending: Vec::new(),
                 freed,
                 output: String::new(),
             };
@@ -3204,6 +3262,36 @@ mod tests {
             late.message,
             "Xcode deleted 1 simulator, freeing 1.0 GB. The command also reported: xcrun did \
              not finish within 300 s and was stopped"
+        );
+    }
+
+    #[test]
+    fn runtime_delete_wording() {
+        let rt = OwnerCommand::SimctlRuntimeDelete;
+        let out = |status, removed, remaining: &[&str], pending: &[&str], freed| OwnerOutcome {
+            status,
+            reason: None,
+            removed,
+            remaining: remaining.iter().map(|s| (*s).to_owned()).collect(),
+            pending: pending.iter().map(|s| (*s).to_owned()).collect(),
+            freed,
+            output: String::new(),
+        };
+        let done = owner_result(rt, &out(OwnerStatus::Done, 2, &[], &[], 16 * GB));
+        assert_eq!(done.message, "Xcode deleted 2 runtimes, freeing 16.0 GB.");
+        let later = owner_result(rt, &out(OwnerStatus::Done, 0, &[], &["iOS 18.4"], 0));
+        assert_eq!(
+            later.message,
+            "Xcode is still removing iOS 18.4; the space comes back when it finishes."
+        );
+        let partial = owner_result(
+            rt,
+            &out(OwnerStatus::Partial, 1, &["iOS 18.0"], &[], 8 * GB),
+        );
+        assert_eq!(partial.result, "partial");
+        assert_eq!(
+            partial.message,
+            "Xcode deleted 1 runtime, freeing 8.0 GB. Still listed: iOS 18.0."
         );
     }
 

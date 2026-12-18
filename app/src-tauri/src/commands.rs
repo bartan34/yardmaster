@@ -1649,7 +1649,7 @@ pub async fn space_make_room(
 }
 
 /// The dry run of an owner's cleanup command for `target` (`simulator-devices`,
-/// `pnpm-store`): its read-only listing and sizes, kept so `run_owner_command` runs
+/// `simulator-runtimes`, `pnpm-store`): its read-only listing and sizes, kept so `run_owner_command` runs
 /// exactly what was shown. Only ever on a click; nothing runs it in the background.
 ///
 /// # Errors
@@ -1675,7 +1675,9 @@ pub async fn preview_owner_command(
 }
 
 /// Run the previewed owner command (`run_owner` checks the plan again first), then
-/// drop the cached scan so the target page shows what is left.
+/// drop the cached scan so the target page shows what is left. `chosen` names the
+/// runtimes the user ticked (runtime delete only; the other commands take their whole
+/// list).
 ///
 /// # Errors
 ///
@@ -1687,6 +1689,7 @@ pub async fn run_owner_command(
     pending: State<'_, PendingOwner>,
     cache: State<'_, SpaceCache>,
     plan_id: u64,
+    chosen: Option<Vec<String>>,
 ) -> Result<space_view::OwnerResult, String> {
     let plan = pending
         .take(plan_id)
@@ -1694,7 +1697,8 @@ pub async fn run_owner_command(
     let home = yardmaster_agents::paths::home().ok_or("no home folder known")?;
     let command = plan.command();
     let (plan, outcome, disk) = blocking(move || {
-        let outcome = yardmaster_agents::owner::run_owner(&plan, &home);
+        let outcome =
+            yardmaster_agents::owner::run_owner(&plan, chosen.as_deref().unwrap_or(&[]), &home);
         let disk = yardmaster_space::disk::disk_for(&home);
         Ok((plan, outcome, disk))
     })
@@ -1704,8 +1708,11 @@ pub async fn run_owner_command(
         // say); `run_owner` checks it in full again, its age included.
         pending.put_back(plan);
     } else {
-        // Only its target changed: that one is measured again.
-        cache.touch([command.target().to_owned()], disk.as_ref());
+        // Only its targets changed: those are measured again.
+        cache.touch(
+            command.touches().iter().map(|t| (*t).to_owned()),
+            disk.as_ref(),
+        );
         space_changed(&app, &cache, shared.config().app);
     }
     Ok(space_view::owner_result(command, &outcome))

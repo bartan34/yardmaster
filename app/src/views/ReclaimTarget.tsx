@@ -11,7 +11,7 @@ import { Paths, ViaTag } from "./ReclaimRows";
 /**
  * One Reclaim target opened up: what it is, what happens when it goes, its items
  * (pick some, move them to the Trash through the dry-run sheet), or, for targets owned
- * by another tool, where to clean them; two of those owner commands Yardmaster can run
+ * by another tool, where to clean them; three of those owner commands Yardmaster can run
  * after showing what they remove. All words and sizes come from Rust.
  */
 export function ReclaimTarget({
@@ -379,8 +379,9 @@ export function ReclaimTarget({
 
 /**
  * The dry run of an owner's command: the exact command line, what it removes (or the
- * store it prunes), and that none of it goes to the Trash. Run sends the plan id back;
- * Rust checks it again before anything runs.
+ * store it prunes), and that none of it goes to the Trash. Run sends the plan id back
+ * (with the ticked ids when the command `picks`, runtimes); Rust checks it again
+ * before anything runs.
  */
 function OwnerSheet({
   target,
@@ -398,10 +399,45 @@ function OwnerSheet({
     | { phase: "running"; preview: OwnerPreview }
     | { phase: "failed"; message: string }
   >({ phase: "loading" });
+  // Runtimes start unticked: each is several GB to download again.
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set());
+  // The label and the total it was made for: a label for an older tick set is never shown.
+  const [sized, setSized] = useState<{ bytes: number; label: string }>({ bytes: 0, label: "" });
+  const ready = state.phase === "ready" || state.phase === "running" ? state.preview : null;
+  const tickedBytes = useMemo(
+    () => (ready ? ready.items.filter((i) => ticked.has(i.id)).reduce((n, i) => n + i.bytes, 0) : 0),
+    [ready, ticked],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    if (tickedBytes === 0) {
+      setSized({ bytes: 0, label: "" });
+      return;
+    }
+    spaceSizeLabel(tickedBytes)
+      .then((label) => {
+        if (!cancelled) setSized({ bytes: tickedBytes, label });
+      })
+      .catch(() => {
+        if (!cancelled) setSized({ bytes: tickedBytes, label: "" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tickedBytes]);
+  const tickedSize = sized.bytes === tickedBytes ? sized.label : "";
+  const toggle = (id: string) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   useEffect(() => {
     let cancelled = false;
     setState({ phase: "loading" });
+    setTicked(new Set());
     previewOwnerCommand(target)
       .then((preview) => {
         if (!cancelled) setState({ phase: "ready", preview });
@@ -416,7 +452,7 @@ function OwnerSheet({
 
   const run = (preview: OwnerPreview) => {
     setState({ phase: "running", preview });
-    runOwnerCommand(preview.plan_id)
+    runOwnerCommand(preview.plan_id, preview.picks ? [...ticked] : undefined)
       .then(onDone)
       .catch((e: unknown) => onDone({ result: "refused", message: String(e), output: "" }));
   };
@@ -445,21 +481,45 @@ function OwnerSheet({
       {preview.items.length > 0 && (
         <ul className="scroll flex max-h-48 flex-col gap-px overflow-y-auto">
           {preview.items.map((item) => (
-            <li
-              key={`${item.label}\u0000${item.path ?? ""}`}
-              className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-3 rounded-row px-1.5 py-1"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-ui text-ink" title={item.label}>
-                  {item.label}
-                </div>
-                {item.path && (
-                  <div className="truncate text-fine text-ink-3" title={item.path}>
-                    {item.path}
-                  </div>
+            <li key={`${item.id}\u0000${item.path ?? ""}`}>
+              <label
+                className={`grid items-center gap-3 rounded-row px-1.5 py-1 ${
+                  preview.picks ? "grid-cols-[16px_minmax(0,1fr)_64px]" : "grid-cols-[minmax(0,1fr)_64px]"
+                } ${preview.picks && !item.blocked ? "cursor-pointer hover:bg-wash-2" : ""}`}
+              >
+                {preview.picks && (
+                  <span className="flex w-4 items-center">
+                    {!item.blocked && (
+                      <input
+                        type="checkbox"
+                        className="size-3.5 accent-[var(--accent)]"
+                        checked={ticked.has(item.id)}
+                        disabled={busy}
+                        onChange={() => toggle(item.id)}
+                      />
+                    )}
+                  </span>
                 )}
-              </div>
-              <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
+                <div className="min-w-0">
+                  <div className="truncate text-ui text-ink" title={item.label}>
+                    {item.label}
+                  </div>
+                  {(item.blocked ?? item.note) && (
+                    <div
+                      className={`truncate text-fine ${item.blocked ? "text-accent-ink" : "text-ink-3"}`}
+                      title={item.blocked ?? item.note ?? undefined}
+                    >
+                      {item.blocked ?? item.note}
+                    </div>
+                  )}
+                  {item.path && (
+                    <div className="truncate text-fine text-ink-3" title={item.path}>
+                      {item.path}
+                    </div>
+                  )}
+                </div>
+                <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
+              </label>
             </li>
           ))}
         </ul>
@@ -479,7 +539,19 @@ function OwnerSheet({
         ) : (
           <>
             <Button onClick={onClose}>{t("reclaim.clean.cancel")}</Button>
-            {preview.ready && (
+            {preview.ready && preview.picks && (
+              <Button
+                variant="accent"
+                icon={<Icon.Terminal />}
+                onClick={() => run(preview)}
+                disabled={ticked.size === 0 || !tickedSize}
+              >
+                {ticked.size === 0 || !tickedSize
+                  ? t("reclaim.target.tickToDelete")
+                  : t("reclaim.target.deleteTicked", { count: ticked.size, size: tickedSize })}
+              </Button>
+            )}
+            {preview.ready && !preview.picks && (
               <Button variant="accent" icon={<Icon.Terminal />} onClick={() => run(preview)} autoFocus>
                 {preview.items.length > 0 ? t("reclaim.target.delete", { size: preview.total }) : t("reclaim.target.runShort")}
               </Button>
