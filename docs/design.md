@@ -33,6 +33,7 @@ Not: gradients, glows, gridlines, 3D, mascots, badge rainbows, colour without wo
 | `bar`, `bar-2` | solid greys | solid greys | the menu-bar mock in Settings only |
 | `series-1` | accent hue at 58 % L | accent hue at 66 % L | first chart series (the accent itself is ~2.4:1 on paper) |
 | `series-2` | per-preset hue at 52 % L | same at 60 % L | second chart series |
+| `kind-1` … `kind-4` | `ink` at 85 / 55 / 32 / 16 % | same (follows `ink`) | token kinds in a price stack (output, cache writes, cache reads, input), and "other models" (`kind-3`) |
 | `track` | black 8 % | white 10 % | unfilled ring, bar slot |
 | `level-ok` / `level-warn` / `level-over` | blue / yellow / red | same, lighter | limit level of a ring or meter |
 | `vendor-claude` / `-codex` / `-gemini` / `-opencode` / `-cursor` / `-antigravity` / `-pi` / `-qwen` / `-kimi` | terracotta / green / blue / pink / teal / purple / ochre / lime / crimson (hues 40, 165, 265, 330, 215, 295, 95, 125, 5) | same, lighter | an agent's dot and chart series |
@@ -367,8 +368,14 @@ Colour by job:
 - **Text** never wears a data colour. Values and labels are ink; the coloured mark sits
   beside them.
 
-Every mark is ≥ 3:1 on the panel except older bars at 55 % (the hover readout and the
-labels carry their numbers).
+- **Kind** (token type inside an estimate): `kind-1` … `kind-4`, four steps of `ink`,
+  so a stack split by token type never borrows a vendor's or the accent's hue. A model
+  in a price stack takes its lead agent's vendor colour, mixed into `surface` at
+  100 / 62 / 38 / 22 % for that agent's first to fourth model (Rust sends the agent and
+  the step).
+
+Every mark is ≥ 3:1 on the panel except older bars at 55 % and `kind-4` (input, the
+smallest share; the hover readout, legend, and tooltip carry their numbers).
 
 Primitives (`components/ui.tsx`):
 
@@ -419,9 +426,25 @@ Chart primitives (`components/charts.tsx`, hand-made SVG, no chart library):
 - **`ThinMeter`**: a limit as a 2 px line: the fill in the level's colour, clamped at
   100 % (the used percentage itself is not clamped, and past 100 % the words say "Over
   limit"), and the pace tick as a 1.5 px `ink-2` line overhanging it by 3 px.
+- **`StackedColumns`**: stacked columns on a value axis (1-2-5 ticks, dashed
+  gridlines, first / middle / last label under it), used by the Prices page. Columns
+  fill their slot but for a 2.5 px gap (less when 168 hourly columns share the width),
+  parts split by a 0.6 px seam; the current bucket at full strength, the rest at 85 %;
+  hovering one drops the others to 30 % and opens a `ChartTip`. Optional `ticks`: a
+  1.5 px ink line at 55 % across a column at a comparison value (the same day of the
+  period before), inside or above the stack. Optional `marks`: a hollow 1.6 px dot under
+  a column (tokens without a price in it), left out by hour, where 168 dots would read
+  as a rule.
+- **`Curves`**: monotone curves on a value axis with the same crosshair and tooltip as
+  the running totals; the first series ends in a dot, a series with `dash` is a
+  comparison (the period before), `area` adds a 5 % wash under a curve, and `band` fills
+  between the first two curves in the given colour at 22 % (the cache savings band
+  between the uncached list price and the estimate). Each `CurveSeries` names its
+  colour, label, and values.
 - **`ChartTip`**: the tooltip inside a plot, beside the pointer and flipped to the other
   side at the plot's right or bottom edge (T3 Code's rule); title, then rows of swatch,
-  ink label, and mono value. It never takes the pointer.
+  ink label, and mono value, then optional `notes` (label and value under a hairline,
+  for totals and unpriced tokens) or an `empty` line. It never takes the pointer.
 
 ## Icons
 
