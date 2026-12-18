@@ -332,7 +332,7 @@ pub fn usage_in<Tz: TimeZone>(
 
 /// Agents none of whose sessions on disk has a token slot, with their selected sessions
 /// active between `first_day` (none: no lower bound) and `today`.
-fn untracked<Tz: TimeZone>(
+pub(crate) fn untracked<Tz: TimeZone>(
     sessions: &[Session],
     options: &UsageOptions,
     first_day: Option<NaiveDate>,

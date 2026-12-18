@@ -41,6 +41,7 @@ pub mod space_cache;
 pub mod space_view;
 pub mod spotlight_view;
 pub mod tray;
+pub mod usage_page;
 pub mod usage_view;
 pub mod util;
 pub mod vendor_archive_view;
@@ -190,6 +191,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::list_sessions,
         commands::search_sessions,
         commands::get_usage,
+        commands::get_usage_page,
         pricing_view::price_status,
         pricing_view::set_prices_enabled,
         pricing_view::refresh_prices,

@@ -40,6 +40,7 @@ use crate::reclaim::{
 use crate::sessions::{self, SessionsPayload};
 use crate::space_cache::{PendingClean, PendingOwner, SpaceCache};
 use crate::space_view::{self, CleanPreview, SpacePayload, TargetDetail, TrashPayload};
+use crate::usage_page::{self, UsagePage, UsagePageRequest};
 use crate::usage_view::{self, UsagePayload, UsageRequest};
 use crate::util::{blocking, next_plan_id};
 use crate::vendor_archive_view::{self, VendorArchivesPayload};
@@ -574,6 +575,45 @@ pub async fn plan_statusline(
         },
     );
     Ok(shown)
+}
+
+/// The main window's Usage page for one range and Count preset, from the same sessions
+/// and ledger as [`get_usage`].
+///
+/// # Errors
+///
+/// Returns a message when the blocking task fails to run.
+#[tauri::command]
+pub async fn get_usage_page(
+    app: AppHandle,
+    request: UsagePageRequest,
+) -> Result<UsagePage, String> {
+    blocking(move || {
+        let now = now_ms();
+        let sessions = usage_view::recorded(&app.state::<SessionCache>().get(), now);
+        let detail =
+            yardmaster_agents::usage_detail::detail(&sessions, &usage_page::options(&request));
+        let home = yardmaster_agents::paths::home();
+        let stored =
+            yardmaster_agents::all_limits(None, yardmaster_core::config::data_dir().as_deref());
+        let settings = app.state::<Arc<Shared>>().config().app;
+        let mut page = usage_page::page(
+            &detail,
+            &sessions,
+            &request,
+            now,
+            home.as_deref(),
+            &stored,
+            usage_view::Display::of(&settings),
+        );
+        page.limits = usage_view::arrange_windows(
+            usage_view::order_limits(page.limits, &settings.limits_order),
+            &settings.limits_windows_order,
+            &settings.limits_windows_hidden,
+        );
+        Ok(page)
+    })
+    .await
 }
 
 /// Tokens agents used in a period, from the sessions of the last `list_sessions` merged
