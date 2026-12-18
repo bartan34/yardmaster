@@ -321,23 +321,36 @@ Hairline dividers between rows stay. No box, card, or step carries a coloured ed
   `NowCard`s (wash, label in `ink-3`, one mono `text-figure`, `ink-3` detail lines, and a
   graphic pinned to the bottom so cards of a row end on one line; a card that leads
   somewhere is one button): Agents running (state bar working / waiting / idle and the
-  count per tool), Tokens today (week bars stacked by agent without a legend, today's
-  split under them naming the agents), Disk from Reclaim ("Free on Macintosh HD", the
+  count per tool), Disk from Reclaim ("Free on Macintosh HD", the
   free bytes, "Safe to clean", a used-share bar in `ink-3` that turns accent when space
-  runs low, then the three biggest targets as 4 px bars in their class colour). *Wide*: Limits,
-  one column per tool in the Now style (`now_limit_style`, bars by default, the most
-  compact) with a gear in its corner: style `Segmented`, a checklist of tools and
-  windows, and a note that order and hiding are shared with Usage. *List*: sessions
+  runs low, then the three biggest targets as 4 px bars in their class colour). *Wide*:
+  Usage & limits (`UsageTile`, a container-query wash card with the limits gear in its
+  corner: a checklist of tools and windows, closest or every window, the pace line, and
+  a note that order and hiding are shared with Usage). On top, today's tokens in mono
+  `text-figure` with "tokens today · yesterday N", the day's `BarStrip` by hour (00:00
+  to 24:00, hours still to come left empty, hover lists the hour's agents), and a 6 px
+  share bar by agent with the three largest named; side by side from `@2xl`, the share
+  bar in a third column from `@4xl`. Under it one column per agent (auto-fill, at least
+  172 px, a hairline on top): dot, name, and "N running" (else the plan) in `ink-3`;
+  today's tokens in mono `text-figure`; "tokens today · 64.8% of all" (a hovered hour
+  swaps in that hour); the agent's own 26 px `BarStrip` on the shared scale; then the
+  closest window as a `LimitLine`, and a link "N more windows" / "Closest window only".
+  An agent with tokens and no limits source still gets a column. *List*: sessions
   and ports, two columns that scroll on their own from `lg` with at least 22 rem,
   stacked below. The page itself scrolls, so tall tiles never squeeze the lists. The
   header's sliders open Customize: each tile with a grip, up / down, and a `Switch`,
   the popover pin, and Reset layout. Menus anchored to a button never run past the
   window's bottom (they scroll) and close when the page under them scrolls.
-- **Popover Now** (`NowPopover`): one block per subject, each a button to the tab
-  behind it: running · waiting · finished in one line, Limits as one `Meter` per tool
-  for the window closest to its limit (with its pace tick), tokens today with the split
-  and a 48 px week chart, and a "Free space · N safe to clean" line from Reclaim that
-  opens the Disk tab. It scans sessions on mount and again on focus after 60 s.
+- **Popover Now** (`NowPopover`): sections in the user's order, each foldable: Agents
+  (running · waiting · finished in one line), Usage & limits, and Disk ("Free space · N
+  safe to clean", the disk as one stacked bar, opens the Disk tab). Usage & limits
+  (`PopoverUsage`): today's tokens in mono `text-figure` with "yesterday N" right, and
+  the day's `BarStrip` by hour with 00 / 06 / 12 / 18 / 24 under it (the block opens the
+  Tokens tab); then one row per agent: dot, name, plan in `ink-3`, today's tokens in mono
+  right, and a chevron when there is more to open; under it the closest window as a
+  compact `LimitLine` (opened: every window, then "As of · source", resets, and the
+  stale note). A tool without a reading shows `NoLimitLine` in its place. It scans
+  sessions on mount and again on focus after 60 s.
 - **States**: skeleton rows while the first scan runs; composed empty state; notices
   for errors and unsaved config.
 
@@ -413,6 +426,17 @@ Chart primitives (`components/charts.tsx`, hand-made SVG, no chart library):
 - **`BarStrip`**: a sparkline of thin bars, one per bucket, on a hairline baseline; the
   current bucket in full colour, the others at 50 %; while one is marked it is full and
   the rest drop to 25 %. No axis and no values: the card or row beside it carries them.
+  `peak` puts strips side by side on one scale (Now's agent columns); `current` names
+  the bucket the clock is in.
+- **`LimitLine`** (`components/LimitLine.tsx`): one window as words over a `ThinMeter`:
+  "Weekly window · **82% used** · resets Mon 11:27" in `ink-2` (each part kept whole),
+  the meter with its pace tick, then one line: the level's `LevelNote` with the pace
+  label ("Near limit · 12% in deficit · Runs out in 1d 20h", wrapping between halves),
+  else the pace label in `ink-3`. A stale reading or one that reset since draws its
+  fill in `ink-3`, drops the tick, and says "As of …". `NoLimitLine` says why there is
+  no reading: source off with Turn on, the Claude sign-in or Gemini Connect CLI guide,
+  else "No plan limit read" with the reason. `StaleNote` is the clock line under a
+  stale tool (or its last error with Refresh).
 - **Dot heatmap** (`UsageHeat`): weekday × hour in local time, Monday first, one round
   dot per hour. Rust picks each dot's step on a square-root ramp (so one busy hour does
   not flatten the rest); the UI paints steps 0–4 as `series-1` mixed into `surface` at
