@@ -37,6 +37,7 @@ Not: gradients, glows, gridlines, 3D, mascots, badge rainbows, colour without wo
 | `level-ok` / `level-warn` / `level-over` | blue / yellow / red | same, lighter | limit level of a ring or meter |
 | `vendor-claude` / `-codex` / `-gemini` / `-opencode` / `-cursor` / `-antigravity` / `-pi` / `-qwen` / `-kimi` | terracotta / green / blue / pink / teal / purple / ochre / lime / crimson (hues 40, 165, 265, 330, 215, 295, 95, 125, 5) | same, lighter | an agent's dot and chart series |
 | `text-figure` | 22 px | | the one figure of a `StatCard` |
+| `text-hero` | 34 px | | the Usage page's KPI and agent-card numerals |
 
 One accent. Its hue and chroma come from `--accent-h` / `--accent-c`, chosen by
 `data-accent` on `<html>`: amber (default, the link LED on a network port, doubles as
@@ -261,8 +262,41 @@ Hairline dividers between rows stay. No box, card, or step carries a coloured ed
 - **Popover Disk tab**: "Free on Macintosh HD" as a `StatCard`, "Safe to clean" with an
   `accent` Quick clean (the compact clean sheet), "Biggest" (the four largest targets,
   each with its `ClassTag` and mono size), and "Open Reclaim". It reads the last scan and never polls.
-- **Usage** is *Limits* and *Tokens*, two sections in that order, the same two words the
-  popover tabs use. *Limits* does not depend on the period: its section label carries
+- **Usage** is an editorial page that reads top to bottom, one `get_usage_page`
+  snapshot per range, count, and set of hidden agents (the previous numbers dim to 60 %
+  while the next one loads). The header carries the range `Segmented` (24 h · 7 d ·
+  30 d · 90 d · All, default 7 d), Prices, and refresh. Then:
+  - *KPIs*: five figures without cards, sentence-case `ink-3` labels over a mono
+    `text-hero` numeral (regular weight, tight tracking): counted tokens with
+    "▲ 27% vs the 7 days before" (none under All), sessions with tokens per session,
+    cache hit with a 2 px `series-1` underline, output with its share and reasoning,
+    and the busiest weekday-and-hour.
+  - *Controls*: agent chips (dot, name, mono total; a pressed chip is shown, the others
+    dim) and the Count `Segmented` (All tokens · No cache reads · Input + output ·
+    Output). Count changes every figure on the page except cache hit.
+  - *Agents*: sections open on a hairline over the head (title, `ink-3` hint, trailing
+    note), 46 px apart, no boxes. One card per agent in an auto-fit grid (200 px
+    minimum): dot and name, the `text-hero` total (`—` when none), "mostly <model>",
+    a `BarStrip` in the vendor colour (hover reads a bucket into the card), sessions
+    and share, then the window closest to its limit as text ("Weekly window · 82% used
+    · resets Mon 09:31") over a `ThinMeter` with the level's words or the pace line.
+    Without a reading: "No plan limit read" over an empty track. A card is a button:
+    the first click shows only that agent (an accent wash at 10 % marks it), the second
+    shows all again.
+  - *When* beside *Top projects* (two columns from `@4xl`, 1.15 : 1): the dot heatmap,
+    and the top seven folders as name, a 90 px `BarStrip` in the lead agent's colour,
+    cache share, and mono tokens.
+  - *Running total*: one monotone curve per shown agent (see Data).
+  - *Breakdown*: text tabs Model · Day (Hour at 24 h, Month under a long All) ·
+    Project, a sortable table (`aria-sort`, ↓ / ↑ beside the active head) with agents
+    as a 70 × 5 px split underline in vendor colours, sessions, input, cache read,
+    cache write, output, cache hit, and tokens. A kind the Count leaves out shows `—`
+    and a fine note says so. The table scrolls sideways inside its section under
+    720 px; the page never does.
+  - *Limits*: the full limit cards below (next item), then the untracked lines and
+    footnotes.
+
+  The *Limits* section does not depend on the period: its section label carries
   only the style `Segmented` (ring · bar · figure icons, "Rings" / "Bars" / "Numbers",
   `usage_limit_style`). One wash card per tool (two columns from `md`, three from `xl`;
   cards in a row share a height): vendor dot, title, "As of …" on the right (it wraps
@@ -272,19 +306,8 @@ Hairline dividers between rows stay. No box, card, or step carries a coloured ed
   4 px move, so clicks and buttons keep working) or its grip, or with Move earlier /
   later (‹ ›); the drop target shows a 2 px accent bar on the side it will land; × hides
   a tool and "Hidden: …" brings it back. Bars reorder up/down inside their card; a
-  window hides with its own ×. *Tokens* carries the period `Segmented` (Today · 7 d ·
-  30 d · All, default 7 d) and the agent `Segmented` on its section label, since they
-  change only the tokens. Then the total in mono `text-port` with the Rust summary in
-  `ink-3`, beside the split (input, output, cache reads, cache writes) as fine `ink-3`
-  terms over mono `ink-2` values. The per-day (or per-month) `BarChart` is stacked
-  by agent in vendor colours, or by kind (input + output in `series-1` under cache in
-  `series-2`); a small `Segmented` (Agent · Kind) on the section label switches it,
-  shown only when more than one agent used tokens (one agent gets the kind split).
-  Agents, projects, models, and largest sessions are rows of label and second line
-  (a vendor dot first when the row belongs to one agent) · a bar on the `track`
-  split by agent in vendor colours · mono value · note; two columns of lists from
-  `lg`. The previous numbers dim to 60 % while another period loads.
-- **Popover Tokens** (`TokensPanel`, ⌘4): the Usage *Tokens* section at popover size.
+  window hides with its own ×.
+- **Popover Tokens** (`TokensPanel`, ⌘4): the token report at popover size.
   Period (default Today) and agent `Segmented` on one line, the total in mono
   `text-title` with its summary and split, the per-day `BarChart` at 88 px with the
   split switch on its own right-aligned line (hidden when there is one bar), then
@@ -339,7 +362,7 @@ Colour by job:
 - **Level** (state of a limit): a fixed ramp, independent of the accent, because the
   default amber equals the warning colour. Under 75 % `level-ok`, 75–89 % `level-warn`,
   90 % and up `level-over`. Rust decides the level and its words (`usage_view::Level`,
-  `level_label`: "Near limit", "At limit"); the UI shows the words with a warning mark,
+  `level_label`: "Near limit", "At limit", "Over limit" past 100 %); the UI shows the words with a warning mark,
   never colour alone.
 - **Text** never wears a data colour. Values and labels are ink; the coloured mark sits
   beside them.
@@ -377,6 +400,28 @@ Primitives (`components/ui.tsx`):
   of these per view, never nested. With `onOpen` the whole card is a button to the
   view behind its figure (hover `wash-2`); a figure not known yet is `—`, never `0`.
 - **`VendorDot`** / `vendorColor(agent)`: the vendor's 8 px dot and its colour.
+
+Chart primitives (`components/charts.tsx`, hand-made SVG, no chart library):
+
+- **`BarStrip`**: a sparkline of thin bars, one per bucket, on a hairline baseline; the
+  current bucket in full colour, the others at 50 %; while one is marked it is full and
+  the rest drop to 25 %. No axis and no values: the card or row beside it carries them.
+- **Dot heatmap** (`UsageHeat`): weekday × hour in local time, Monday first, one round
+  dot per hour. Rust picks each dot's step on a square-root ramp (so one busy hour does
+  not flatten the rest); the UI paints steps 0–4 as `series-1` mixed into `surface` at
+  12 / 28 / 48 / 72 / 100 %, and an hour without use as `wash`. "Less ○○○○○ More" sits
+  on the section head; hour labels every three hours; hover lists the hour's agents.
+- **Curves** (`UsageRunning`, `monotonePath`): running totals as monotone cubic curves
+  (Fritsch–Carlson, so a curve never dips below zero or overshoots a step), 1.5 px in
+  the vendor colour, no fill and no area, 1-2-5 ticks (`niceScale`) on the left, first,
+  middle, and last bucket under it. A crosshair snaps to a bucket and dots every curve
+  there. Adapted from T3 Code (MIT); the attribution stays in the code comment.
+- **`ThinMeter`**: a limit as a 2 px line: the fill in the level's colour, clamped at
+  100 % (the used percentage itself is not clamped, and past 100 % the words say "Over
+  limit"), and the pace tick as a 1.5 px `ink-2` line overhanging it by 3 px.
+- **`ChartTip`**: the tooltip inside a plot, beside the pointer and flipped to the other
+  side at the plot's right or bottom edge (T3 Code's rule); title, then rows of swatch,
+  ink label, and mono value. It never takes the pointer.
 
 ## Icons
 
