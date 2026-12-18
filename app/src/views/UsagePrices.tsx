@@ -219,7 +219,9 @@ export function UsagePrices({
 
   const problem = error ?? downloadError ?? statusError;
   // Retry what failed: the download again when that is the problem, else the view.
-  const retryProblem = !error && downloadError ? update : () => setRetry((n) => n + 1);
+  // Only a download retry waits for a running download to end.
+  const retryDownload = !error && downloadError !== null;
+  const retryProblem = retryDownload ? update : () => setRetry((n) => n + 1);
   let body: ReactNode;
   if (!status) body = problem ? null : <SkeletonRows count={5} />;
   else if (!enabled) body = <OffPage onTurnOn={() => setConsent(true)} />;
@@ -247,7 +249,7 @@ export function UsagePrices({
         {problem && enabled && (
           <div className="mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
             <span className="mr-auto [text-wrap:pretty]">{problem}</span>
-            <Button size="sm" onClick={retryProblem} disabled={working}>
+            <Button size="sm" onClick={retryProblem} disabled={retryDownload && working}>
               {t("common.retry")}
             </Button>
           </div>
