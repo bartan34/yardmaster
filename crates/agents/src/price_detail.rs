@@ -258,6 +258,7 @@ pub fn price_detail_in<Tz: TimeZone>(
         .min();
     let (layout, n, previous_span) = layout(options.span, now_ms, earliest, tz);
     let period_start = layout.start_ms(tz, 0);
+    let now_index = layout.index(tz, now_ms, n);
     let before = previous_span.map(|span| {
         let (l, len) = previous_layout(&layout, span, tz);
         (span, l, len)
@@ -452,7 +453,7 @@ pub fn price_detail_in<Tz: TimeZone>(
                 models.sort_by(|a, b| b.cost.total_cmp(&a.cost).then_with(|| a.key.cmp(&b.key)));
                 PricedBucket {
                     start_ms: layout.start_ms(tz, i),
-                    current: i + 1 == n,
+                    current: now_index == Some(i),
                     cost: b.cost,
                     cache_savings: b.savings,
                     priced_tokens: b.priced,

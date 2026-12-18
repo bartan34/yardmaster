@@ -94,6 +94,9 @@ pub enum Span {
     /// The same days by local hour, from the first day's midnight up to the current
     /// hour (the Prices page's 7 d in hours).
     DayHours(u32),
+    /// Today by local hour, midnight to midnight (23 to 25 hours on a clock change),
+    /// the hours still to come empty; the period before is yesterday (the Now tab).
+    Today,
     /// Everything on disk: by day when it spans at most 92 days, else by month.
     All,
 }
@@ -339,6 +342,16 @@ pub(crate) fn layout<Tz: TimeZone>(
             let len = usize::try_from(hours).unwrap_or(0).saturating_add(1);
             (Layout::Hours { first_ms }, len, previous)
         }
+        Span::Today => {
+            let (_, previous) = days_back(tz, today, 1);
+            let first_ms = day_start_ms(tz, &today.to_string()).unwrap_or_default();
+            let hours = today
+                .succ_opt()
+                .and_then(|next| day_start_ms(tz, &next.to_string()))
+                .map_or(24, |end| end.saturating_sub(first_ms).div_ceil(HOUR_MS));
+            let len = usize::try_from(hours).unwrap_or(24).max(1);
+            (Layout::Hours { first_ms }, len, previous)
+        }
         Span::All => {
             let first = earliest.and_then(|ms| local_date(tz, ms)).unwrap_or(today);
             let first = first.min(today);
@@ -460,6 +473,7 @@ pub fn detail_in<Tz: TimeZone>(
     let (layout, n, previous_span) = layout(options.span, now_ms, earliest, tz);
     let step = layout.step();
     let period_start = layout.start_ms(tz, 0);
+    let now_index = layout.index(tz, now_ms, n);
 
     let mut buckets: Vec<Group> = (0..n).map(|_| Group::default()).collect();
     let mut agents: HashMap<Agent, (Group, HashMap<String, u64>)> = HashMap::new();
@@ -572,7 +586,7 @@ pub fn detail_in<Tz: TimeZone>(
             .enumerate()
             .map(|(i, b)| Bucket {
                 start_ms: layout.start_ms(tz, i),
-                current: i + 1 == n,
+                current: now_index == Some(i),
                 tokens: b.tokens,
                 counted: b.counted,
                 sessions: b.sessions.len(),
@@ -822,6 +836,55 @@ mod tests {
             Some(9),
             "the seven days before, as with Days(7)"
         );
+    }
+
+    #[test]
+    fn today_covers_the_whole_local_day_with_yesterday_before() {
+        // 15:40 UTC, 18:40 in UTC+3: today in UTC+3 started at 21:00 UTC the day before.
+        let now = OCT_3 + 15 * HOUR_MS + 40 * 60_000;
+        let midnight = OCT_3 - 3 * HOUR_MS;
+        let s = [
+            session(
+                Agent::ClaudeCode,
+                "a",
+                "/w/app",
+                &[
+                    (midnight + 5 * 60_000, "opus", t(3, 0, 0)),
+                    (now - 10 * 60_000, "opus", t(5, 0, 1)),
+                    (midnight - 2 * HOUR_MS, "opus", t(40, 0, 0)),
+                    (midnight - 2 * DAY, "opus", t(900, 0, 0)),
+                ],
+            ),
+            session(
+                Agent::Antigravity,
+                "g",
+                "/w/app",
+                &[(now - 30 * 60_000, "gemini", t(10, 0, 0))],
+            ),
+        ];
+        let plus3 = FixedOffset::east_opt(3 * 3600).unwrap();
+        let d = detail_in(&s, &options(Span::Today, Count::All, &[]), now, &plus3);
+        assert_eq!(d.step, Step::Hour);
+        assert_eq!(
+            d.buckets.len(),
+            24,
+            "midnight to midnight, later hours included"
+        );
+        assert_eq!(d.buckets[0].start_ms, midnight);
+        assert_eq!(d.buckets[0].counted, 3);
+        assert!(d.buckets[18].current, "18:40 local");
+        assert_eq!(d.buckets.iter().filter(|b| b.current).count(), 1);
+        assert_eq!(d.buckets[18].counted, 16);
+        assert_eq!(d.buckets[23].counted, 0, "still to come");
+        assert_eq!(d.counted, 19);
+        assert_eq!(d.previous, Some(40), "yesterday only");
+        let gemini = d
+            .agents
+            .iter()
+            .find(|a| a.agent == Agent::GeminiCli)
+            .unwrap();
+        assert_eq!(gemini.counted, 10, "the Gemini app counts as Gemini");
+        assert_eq!(gemini.series.len(), 24);
     }
 
     #[test]
