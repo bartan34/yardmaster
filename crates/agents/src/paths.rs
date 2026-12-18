@@ -8,7 +8,7 @@
 //! as unset.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The current user's home directory (`HOME`, then `USERPROFILE` on Windows).
 #[must_use]
@@ -138,15 +138,50 @@ pub fn antigravity_root() -> Option<PathBuf> {
 /// ([`antigravity_root`]), the `agy` CLI's `~/.gemini/antigravity-cli`, and the
 /// Antigravity IDE's `~/.gemini/antigravity-ide` (checked 2026-12-05 against the paths
 /// in the shipped `agy` binaries and a real machine). Not moved by `GEMINI_CLI_HOME`.
+///
+/// After those come the private folders T3 Code gives the Antigravity sessions it runs
+/// ([`t3_antigravity_roots`]). Every root here is read for session lists and usage
+/// only: Antigravity is never a Reclaim candidate (`prune::Roots` has no Antigravity
+/// root), so nothing in these folders is ever moved or removed.
 #[must_use]
 pub fn antigravity_session_roots() -> Vec<PathBuf> {
-    let Some(gemini) = home().map(|h| h.join(".gemini")) else {
+    let Some(home) = home() else {
         return Vec::new();
     };
-    ["antigravity", "antigravity-cli", "antigravity-ide"]
+    let gemini = home.join(".gemini");
+    let mut roots: Vec<PathBuf> = ["antigravity", "antigravity-cli", "antigravity-ide"]
         .iter()
         .map(|name| gemini.join(name))
-        .collect()
+        .collect();
+    roots.extend(t3_antigravity_roots(&home.join(".t3")));
+    roots
+}
+
+/// The Antigravity folders T3 Code keeps under its own data folder `t3_home`
+/// (normally `~/.t3`): `userdata/providers/antigravity/<hash>/antigravity-acp`, one per
+/// `<hash>`, in the same layout as `~/.gemini/antigravity` (`brain/`,
+/// `conversation_summaries.db`; checked 2026-12-18 on a real machine). Another app's
+/// data: read only, for session lists and usage. Links are not followed; sorted by
+/// path.
+#[must_use]
+pub fn t3_antigravity_roots(t3_home: &Path) -> Vec<PathBuf> {
+    let providers = t3_home
+        .join("userdata")
+        .join("providers")
+        .join("antigravity");
+    let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir());
+    let Ok(entries) = std::fs::read_dir(&providers) else {
+        return Vec::new();
+    };
+    let mut roots: Vec<PathBuf> = entries
+        .filter_map(std::result::Result::ok)
+        .map(|e| e.path())
+        .filter(|hash| is_dir(hash))
+        .map(|hash| hash.join("antigravity-acp"))
+        .filter(|root| is_dir(root))
+        .collect();
+    roots.sort();
+    roots
 }
 
 /// The settings folder the Gemini app's Antigravity agent, `agy`, and the Antigravity

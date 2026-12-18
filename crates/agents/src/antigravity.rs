@@ -3,7 +3,10 @@
 //! Checked 2026-11-07 against files Antigravity wrote on a real machine (field names
 //! and numbers only; fixtures are hand-written). The `agy` CLI writes the same layout
 //! to `~/.gemini/antigravity-cli` and the Antigravity IDE to `~/.gemini/antigravity-ide`
-//! (checked 2026-12-05); [`crate::vendors`] reads one [`Antigravity`] per folder.
+//! (checked 2026-12-05), and T3 Code gives the sessions it runs a private folder of the
+//! same layout, `~/.t3/userdata/providers/antigravity/<hash>/antigravity-acp` (checked
+//! 2026-12-18; [`crate::paths::t3_antigravity_roots`]); [`crate::vendors`] reads one
+//! [`Antigravity`] per folder, for session lists and usage only.
 //!
 //! - A transcript line is one step: `source` (`USER_EXPLICIT`, `MODEL`, `SYSTEM`),
 //!   `type` (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`, …), `created_at` (RFC 3339),
@@ -477,5 +480,58 @@ mod tests {
         assert_eq!(scan.sessions[0].id, "root");
         assert!(!scan.sessions[0].subagent);
         assert_eq!(scan.sessions[0].tokens.input, 60);
+    }
+
+    /// T3 Code's private Antigravity folder is read like `~/.gemini/antigravity`, for
+    /// sessions and usage, and Reclaim refuses everything in it.
+    #[test]
+    fn t3_code_folders_are_read_and_never_pruned() {
+        use crate::prune::{plan_prune, shape_ok, ItemKind, PruneRefusal, Roots, Scope, Selection};
+
+        let home = std::env::temp_dir().join(format!("ym-agy-t3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let providers = home.join(".t3/userdata/providers/antigravity");
+        let id = "88888888-aaaa-4bbb-8ccc-dddddddddddd";
+        let root = providers.join("0123abcd").join("antigravity-acp");
+        let logs = root.join("brain").join(id).join(".system_generated/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(
+            logs.join("transcript.jsonl"),
+            r#"{"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-05T14:27:30Z","content":"ok","model":"gemini-4-neon-high","input_tokens":40,"output_tokens":2}"#,
+        )
+        .unwrap();
+        // A hash folder without `antigravity-acp` and a stray file are not roots.
+        std::fs::create_dir_all(providers.join("ffff")).unwrap();
+        std::fs::write(providers.join("note.txt"), "x").unwrap();
+        // Nor is a link to a real one.
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(providers.join("0123abcd"), providers.join("linked")).unwrap();
+
+        let roots = crate::paths::t3_antigravity_roots(&home.join(".t3"));
+        assert_eq!(roots, vec![root.clone()]);
+        let sessions = Antigravity::at(&roots[0]).sessions().unwrap().sessions;
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].id, id);
+        assert_eq!(sessions[0].tokens.total(), 42);
+
+        let prune_roots = Roots {
+            gemini: Some(home.join(".gemini")),
+            ..Roots::default()
+        };
+        let selection = Selection {
+            ids: vec![id.to_owned()],
+            scope: Scope::ALL,
+            ..Selection::default()
+        };
+        let plan = plan_prune(&prune_roots, &sessions, &selection);
+        assert!(plan.items().is_empty(), "{:?}", plan.items());
+        assert_eq!(plan.refused().len(), 1);
+        assert_eq!(plan.refused()[0].reason, PruneRefusal::UnsupportedAgent);
+        for path in &sessions[0].paths {
+            let rel = path.strip_prefix(&root).unwrap();
+            assert!(!shape_ok(ItemKind::Session, &Agent::Antigravity, rel, id));
+        }
+        assert!(logs.join("transcript.jsonl").is_file());
+        let _ = std::fs::remove_dir_all(&home);
     }
 }
