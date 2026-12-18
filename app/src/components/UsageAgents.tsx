@@ -4,8 +4,9 @@ import { bucketLabel, fmtPct, fmtTok } from "../lib/format";
 import { closestWindow } from "../lib/limits";
 import { agentId, type UsageAgentCard, type UsageLimits, type UsagePage } from "../types";
 import { BarStrip, ThinMeter } from "./charts";
+import { LimitLine } from "./LimitLine";
 import { HERO } from "./UsageKpis";
-import { LevelNote, levelColor, vendorColor } from "./ui";
+import { vendorColor } from "./ui";
 
 /** An agent chip in the controls row: switches the agent's series on or off. */
 export function AgentChip({ card, onToggle }: { card: UsageAgentCard; onToggle: () => void }) {
@@ -98,10 +99,8 @@ export function AgentCard({
 }
 
 /**
- * The card's limit, text first: "Weekly · Fable · 78% used · resets Mon 09:00" (it
- * breaks only between the three parts), a 2 px meter with the pace tick, then the
- * level's words with a warning mark, or the pace in `ink-3`. Without a reading: "No
- * plan limit read" over an empty track.
+ * The card's limit: the window closest to its limit as a `LimitLine`. Without a reading:
+ * "No plan limit read" over an empty track (no button here: the card is one).
  */
 function LimitBlock({ row }: { row: UsageLimits | undefined }) {
   const { t } = useT();
@@ -116,38 +115,5 @@ function LimitBlock({ row }: { row: UsageLimits | undefined }) {
       </span>
     );
   }
-  const reset = w.reset_clock ? t("usage.page.limit.resets", { time: w.reset_clock }) : w.reset;
-  const dot = <span className="text-ink-3"> ·</span>;
-  const color = w.reset_since ? "var(--ink-3)" : levelColor(w.level);
-  const warn = w.level_label !== null || (w.pace?.deficit ?? false);
-  return (
-    <span className="flex flex-col gap-[5px]" title={[row.title, w.label, row.as_of].filter(Boolean).join(" · ")}>
-      <span className="min-h-[2.9em] text-fine leading-[1.45] text-ink-2">
-        <span className="whitespace-nowrap">
-          {w.short}
-          {dot}
-        </span>{" "}
-        <span className="whitespace-nowrap">
-          <b className="font-semibold text-ink">{w.used}</b>
-          {dot}
-        </span>{" "}
-        <span className="whitespace-nowrap">{reset}</span>
-      </span>
-      <ThinMeter
-        fill={w.fill}
-        color={color}
-        marker={w.pace?.marker}
-        markerTitle={t("usage.page.limit.paceTitle")}
-        label={`${row.title} · ${w.short}`}
-        valueText={[w.used, w.level_label, w.pace?.label, reset].filter(Boolean).join(", ")}
-      />
-      {warn ? (
-        <span className="truncate">
-          <LevelNote level={w.level_label ? w.level : "near"}>{[w.level_label, w.pace?.label].filter(Boolean).join(" · ")}</LevelNote>
-        </span>
-      ) : (
-        <span className="truncate text-fine text-ink-3">{w.pace?.label ?? " "}</span>
-      )}
-    </span>
-  );
+  return <LimitLine row={row} w={w} />;
 }

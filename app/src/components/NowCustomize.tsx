@@ -4,6 +4,7 @@ import type { AppSettings } from "../types";
 import { Icon } from "./icons";
 import { AnchoredMenu } from "./NowMenu";
 import { arrangeTiles } from "./NowTiles";
+import { toggled } from "./popoverSections";
 import { OrderList } from "./OrderList";
 import { Button, Switch } from "./ui";
 
@@ -20,12 +21,10 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
     switch (id) {
       case "agents":
         return t("settings.nowCustomize.tile.agents");
-      case "tokens":
-        return t("settings.nowCustomize.tile.tokens");
       case "disk":
         return t("settings.nowCustomize.tile.disk");
-      case "limits":
-        return t("settings.nowCustomize.tile.limits");
+      case "usage":
+        return t("settings.nowCustomize.tile.usage");
       case "sessions":
         return t("settings.nowCustomize.tile.sessions");
       case "ports":
@@ -53,11 +52,7 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
             items={tiles.map((x) => ({ id: x.def.id, title: tileTitle(x.def.id, x.def.title), shown: !x.hidden }))}
             onMove={moveTo}
             onShow={(id, on) =>
-              save((cur) => ({
-                now_tiles_hidden: on
-                  ? cur.now_tiles_hidden.filter((x) => x !== id)
-                  : [...cur.now_tiles_hidden.filter((x) => x !== id), id],
-              }))
+              save((cur) => ({ now_tiles_hidden: toggled(cur.now_tiles_hidden, id, on) }))
             }
           />
           <div className="mt-1 border-t border-line pt-1.5">

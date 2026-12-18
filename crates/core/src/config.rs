@@ -658,12 +658,13 @@ pub struct AppSettings {
     pub limits_windows_hidden: Vec<String>,
     /// How the Usage view draws each limit window.
     pub usage_limit_style: LimitStyle,
-    /// How the Now tab's Limits tile draws each limit window (bars by default: the most
-    /// compact, so the lists under the tile keep their room).
+    /// How the Now tab's former Limits tile drew each limit window. Kept so older
+    /// configuration files still load; "Usage & limits" draws thin meters only.
     pub now_limit_style: LimitStyle,
     /// The Now tab's tiles in the order the user arranged them, by id (`agents`,
-    /// `limits`, `tokens`, `disk`, `sessions`, `ports`; later versions add more). Unknown
-    /// ids are ignored; tiles not listed follow in their default order.
+    /// `usage`, `disk`, `sessions`, `ports`; later versions add more; the app reads the
+    /// older `limits` and `tokens` as `usage`). Unknown ids are ignored; tiles not
+    /// listed follow in their default order.
     pub now_tiles: Vec<String>,
     /// Now tiles the user hid, by the same ids.
     pub now_tiles_hidden: Vec<String>,
@@ -675,18 +676,19 @@ pub struct AppSettings {
     pub now_windows_hidden: Vec<String>,
     /// Show the Now summary as the first tab of the tray popover. On by default.
     pub popover_now: bool,
-    /// The popover Now tab's sections in the user's order, by id (`agents`, `limits`,
-    /// `tokens`, `disk`). Unknown ids are ignored; sections not listed follow in their
-    /// default order.
+    /// The popover Now tab's sections in the user's order, by id (`agents`, `usage`,
+    /// `disk`; the app reads the older `limits` and `tokens` as `usage`). Unknown ids
+    /// are ignored; sections not listed follow in their default order.
     pub popover_sections: Vec<String>,
     /// Popover Now sections the user hid, by the same ids.
     pub popover_sections_hidden: Vec<String>,
     /// Popover Now sections folded to their title line, by the same ids.
     pub popover_sections_collapsed: Vec<String>,
-    /// Which windows the popover's Now Limits section shows per tool.
+    /// Which windows the popover's "Usage & limits" rows show when it opens: the closest
+    /// only (a row opens to every window) or all.
     pub popover_limit_windows: LimitWindows,
-    /// How the popover's Now Limits section draws each window (bars by default: the
-    /// popover is narrow).
+    /// How the popover's former Limits section drew each window. Kept so older
+    /// configuration files still load; "Usage & limits" draws thin meters only.
     pub popover_limit_style: LimitStyle,
     /// Tools hidden from the popover's Now Limits section only, by agent id.
     pub popover_limits_hidden: Vec<String>,
