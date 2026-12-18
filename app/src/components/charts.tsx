@@ -99,6 +99,7 @@ export function BarStrip({
   height,
   width,
   current,
+  peak: shared,
   marked = null,
   onMark,
 }: {
@@ -109,7 +110,9 @@ export function BarStrip({
   /** Fixed width; omitted, the strip fills its parent. */
   width?: number;
   /** The bucket holding now; defaults to the last. */
-  current?: number;
+  current?: number | undefined;
+  /** The tallest value the scale fits, shared by strips set side by side; defaults to this strip's own. */
+  peak?: number | undefined;
   marked?: number | null;
   onMark?: (index: number | null) => void;
 }) {
@@ -117,7 +120,7 @@ export function BarStrip({
   const measured = useWidth(box);
   const w = width ?? measured;
   const n = values.length;
-  const peak = Math.max(1, ...values);
+  const peak = Math.max(1, shared ?? 0, ...values);
   const slot = w / Math.max(1, n);
   const bw = Math.max(0.8, slot - (slot > 5 ? 1.6 : slot > 2.5 ? 0.9 : 0.4));
   const now = current ?? n - 1;

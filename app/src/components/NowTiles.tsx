@@ -1,8 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import { t, useT } from "../i18n";
-import type { AgentsPayload, AppSettings, DashboardTab, SpacePayload, UsageLimits, UsagePayload } from "../types";
-import { LimitsTile } from "./NowLimits";
-import { AgentsTile, DiskTile, TokensTile } from "./NowStats";
+import type { AgentsPayload, AppSettings, DashboardTab, NowUsage, SpacePayload, UsageLimits } from "../types";
+import { AgentsTile, DiskTile } from "./NowStats";
+import { UsageTile } from "./NowUsage";
+import { marks, migrateOrder } from "./popoverSections";
 
 /**
  * `stat`: consecutive ones share a row of equal cards; `wide`: a full-width row;
@@ -26,13 +27,6 @@ export const NOW_TILES: readonly NowTileDef[] = [
     kind: "stat",
   },
   {
-    id: "tokens",
-    get title() {
-      return t("now.tile.tokens");
-    },
-    kind: "stat",
-  },
-  {
     id: "disk",
     get title() {
       return t("now.tile.disk");
@@ -40,9 +34,9 @@ export const NOW_TILES: readonly NowTileDef[] = [
     kind: "stat",
   },
   {
-    id: "limits",
+    id: "usage",
     get title() {
-      return t("now.tile.limits");
+      return t("now.tile.usage");
     },
     kind: "wide",
   },
@@ -74,11 +68,11 @@ export interface ArrangedTile {
 export function arrangeTiles(settings: Pick<AppSettings, "now_tiles" | "now_tiles_hidden">): ArrangedTile[] {
   const known = new Map(NOW_TILES.map((t) => [t.id, t]));
   const ids: string[] = [];
-  for (const id of settings.now_tiles) if (known.has(id) && !ids.includes(id)) ids.push(id);
+  for (const id of migrateOrder(settings.now_tiles)) if (known.has(id) && !ids.includes(id)) ids.push(id);
   for (const t of NOW_TILES) if (!ids.includes(t.id)) ids.push(t.id);
   return ids.flatMap((id) => {
     const def = known.get(id);
-    return def ? [{ def, hidden: settings.now_tiles_hidden.includes(id) }] : [];
+    return def ? [{ def, hidden: marks(settings.now_tiles_hidden, id) }] : [];
   });
 }
 
@@ -110,8 +104,8 @@ export function NowBoard({
   settings: AppSettings;
   agents: AgentsPayload | null;
   limits: UsageLimits[] | null;
-  /** `getUsage({ days: 7 })` over the window's scan; null until it arrives. */
-  usage: UsagePayload | null;
+  /** `getNowUsage()` over the window's scan; null until it arrives. */
+  usage: NowUsage | null;
   /** Shared Reclaim overview from `Dashboard`; null until measured. */
   space: SpacePayload | null;
   onOpen: (tab: DashboardTab) => void;
@@ -132,12 +126,10 @@ export function NowBoard({
     switch (id) {
       case "agents":
         return <AgentsTile agents={agents} />;
-      case "tokens":
-        return <TokensTile usage={usage} onOpen={() => onOpen("usage")} />;
       case "disk":
         return <DiskTile space={space} onOpen={() => onOpen("reclaim")} />;
-      case "limits":
-        return <LimitsTile limits={limits} settings={settings} onOpenUsage={() => onOpen("usage")} />;
+      case "usage":
+        return <UsageTile today={usage} limits={limits} agents={agents} settings={settings} onOpenUsage={() => onOpen("usage")} />;
       default:
         return null;
     }

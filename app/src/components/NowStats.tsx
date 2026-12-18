@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { agentId, type AgentsPayload, type LiveStatus, type SpacePayload, type UsagePart, type UsagePayload } from "../types";
+import { agentId, type AgentsPayload, type LiveStatus, type SpacePayload } from "../types";
 import { useT } from "../i18n";
 import { classFill } from "../views/ReclaimClean";
-import { BarChart, VendorDot, vendorColor } from "./ui";
+import { VendorDot } from "./ui";
 
 /**
  * A stat card of the Now row: label, one figure, detail lines, and a graphic pinned to
@@ -140,116 +140,6 @@ export function AgentsTile({ agents }: { agents: AgentsPayload | null }) {
                 ))}
               </ul>
             )}
-          </div>
-        )
-      }
-    />
-  );
-}
-
-/** Today's tokens per agent: a thin bar in vendor colours and the largest three by name. */
-export function TokenSplit({ parts }: { parts: UsagePart[] }) {
-  const { t } = useT();
-  const total = parts.reduce((a, p) => a + p.tokens, 0);
-  if (total === 0) return <span className="text-fine text-ink-3">{t("now.tokenSplit.none")}</span>;
-  const named = [...parts].sort((a, b) => b.tokens - a.tokens).slice(0, 3);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div
-        className="flex h-1.5 gap-[2px] overflow-hidden rounded-full"
-        role="img"
-        aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
-      >
-        {parts
-          .filter((p) => p.tokens > 0)
-          .map((p) => (
-            <div
-              key={p.key}
-              className="h-full"
-              style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentId(p.agent)) }}
-            />
-          ))}
-      </div>
-      <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
-        {named.map((p) => (
-          <li key={p.key} className="flex items-center gap-1.5 text-fine">
-            <VendorDot agent={agentId(p.agent)} />
-            <span className="text-ink-3" title={p.label}>
-              {p.label}
-            </span>
-            <span className="tnum font-mono text-ink-2">{p.value}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/**
- * The week's bars stacked by agent, as Rust sent them. No legend: `TokenSplit` beside it
- * names the agents in the same colours, and a narrow card has no room for both.
- */
-export function MiniTokenChart({ usage, height = 56 }: { usage: UsagePayload; height?: number }) {
-  const { t } = useT();
-  return (
-    <BarChart
-      height={height}
-      legend={false}
-      label={t("now.miniChart.label", { title: usage.chart_title.toLowerCase() })}
-      series={usage.chart_agents.map((p) => ({
-        key: p.key,
-        label: p.label,
-        color: vendorColor(agentId(p.agent)),
-      }))}
-      bars={usage.bars.map((b) => ({
-        key: `${b.label}${b.sub}`,
-        label: b.label,
-        sub: b.sub,
-        title: b.title,
-        values: usage.chart_agents.map((l) => b.agents.find((p) => p.key === l.key)?.tokens ?? 0),
-        valueLabels: usage.chart_agents.map((l) => b.agents.find((p) => p.key === l.key)?.value ?? "—"),
-        ...(b.current ? { current: true } : {}),
-      }))}
-    />
-  );
-}
-
-/** Today's figure: the current bar of the week, as Rust formatted it. */
-export function todayValue(usage: UsagePayload | null): string {
-  if (!usage) return "—";
-  const bar = usage.bars.find((b) => b.current);
-  return bar ? bar.value || "0" : "—";
-}
-
-/** Today's per-agent parts. */
-export function todayParts(usage: UsagePayload | null): UsagePart[] {
-  return usage?.bars.find((b) => b.current)?.agents ?? [];
-}
-
-export function TokensTile({ usage, onOpen }: { usage: UsagePayload | null; onOpen: () => void }) {
-  const { t } = useT();
-  return (
-    <NowCard
-      label={t("now.tile.tokens")}
-      value={todayValue(usage)}
-      detail={
-        usage && (
-          <span className="truncate" title={usage.untracked.join("\n") || undefined}>
-            {t("now.tokensTile.total", { total: usage.total })}
-          </span>
-        )
-      }
-      onOpen={onOpen}
-      openTitle={t("now.tokensTile.open")}
-      graphic={
-        usage && (
-          <div className="flex flex-col gap-1.5">
-            {usage.bars.length > 1 && usage.chart_agents.length > 0 && (
-              <div className="-mx-2.5 -mt-1">
-                <MiniTokenChart usage={usage} />
-              </div>
-            )}
-            <TokenSplit parts={todayParts(usage)} />
           </div>
         )
       }

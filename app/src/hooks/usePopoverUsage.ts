@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { getUsage, listSessions } from "../lib/ipc";
-import type { UsagePayload, UsageRequest } from "../types";
+import { getNowUsage, getUsage, listSessions } from "../lib/ipc";
+import type { NowUsage, UsagePayload, UsageRequest } from "../types";
 
 const RESCAN_MS = 60_000;
 const week = { days: 7 };
 let cachedWeek: UsagePayload | null = null;
+let cachedToday: NowUsage | null = null;
 let scannedAt = 0;
 let scanning: Promise<void> | null = null;
 let queuedScan: Promise<void> | null = null;
@@ -41,9 +42,10 @@ function startScan(): Promise<void> {
 export function prefetchPopoverUsage(): void {
   if (scanning || scannedAt) return;
   void scan(false)
-    .then(() => getUsage(week))
-    .then((usage) => {
+    .then(() => Promise.all([getUsage(week), getNowUsage()]))
+    .then(([usage, today]) => {
       cachedWeek ??= usage;
+      cachedToday ??= today;
     })
     .catch(() => undefined);
 }
@@ -95,6 +97,39 @@ export function usePopoverReport({ days, agent }: UsageRequest) {
   return { usage: loaded?.usage ?? null, error, stale: loaded !== null && loaded.key !== key };
 }
 
-export function usePopoverUsage(): UsagePayload | null {
-  return usePopoverReport(week).usage;
+/**
+ * Today's tokens by hour for the popover's "Usage & limits" over the shared scan: loads
+ * at once, again on focus, every minute while focused, and on a refresh.
+ */
+export function useNowUsage(): NowUsage | null {
+  const [today, setToday] = useState<NowUsage | null>(cachedToday);
+  useEffect(() => {
+    let sequence = 0;
+    const load = (force = false) => {
+      const current = ++sequence;
+      void scan(force)
+        .then(() => getNowUsage())
+        .then((u) => {
+          if (sequence !== current) return;
+          cachedToday = u;
+          setToday(u);
+        })
+        .catch(() => undefined);
+    };
+    const refresh = () => load(true);
+    const onFocus = () => load();
+    refreshers.add(refresh);
+    window.addEventListener("focus", onFocus);
+    const timer = setInterval(() => {
+      if (document.hasFocus()) load();
+    }, RESCAN_MS);
+    load();
+    return () => {
+      sequence++;
+      refreshers.delete(refresh);
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, []);
+  return today;
 }

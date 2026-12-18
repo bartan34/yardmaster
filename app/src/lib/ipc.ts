@@ -79,6 +79,7 @@ import type {
   SkillLinkRequest,
   UsageLimits,
   UsagePage,
+  NowUsage,
   UsagePageRequest,
   UsagePayload,
   PricePageRequest,
@@ -213,6 +214,8 @@ const tauriBackend = {
   getUsage: (request: UsageRequest): Promise<UsagePayload> => invoke<UsagePayload>("get_usage", { request }),
   /** The main window's Usage page for one range and Count preset. */
   getUsagePage: (request: UsagePageRequest): Promise<UsagePage> => invoke<UsagePage>("get_usage_page", { request }),
+  /** Today's tokens by hour, in total and per agent, with yesterday's total (Now's "Usage & limits"). */
+  getNowUsage: (): Promise<NowUsage> => invoke<NowUsage>("get_now_usage"),
   /** Prices' setting, the stored rate table, and the last download. */
   priceStatus: (): Promise<PriceStatus> => invoke<PriceStatus>("price_status"),
   /** Turn prices on (downloads the rate table at once) or off. */
@@ -449,6 +452,7 @@ export const {
   listFiles,
   getUsage,
   getUsagePage,
+  getNowUsage,
   priceStatus,
   setPricesEnabled,
   refreshPrices,

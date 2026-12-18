@@ -838,6 +838,17 @@ export interface AgentsPayload {
   leftover_summary: string;
   /** Sessions that ended today while Yardmaster watched, newest first. */
   ended: EndedRow[];
+  /** Live sessions per usage agent (the Gemini app under Gemini CLI), keyed like limits rows; agents with none left out. */
+  per_agent: AgentRunning[];
+}
+
+/** Mirrors `agents_view::AgentRunning`. */
+export interface AgentRunning {
+  /** The id limits rows carry (`limitKey`). */
+  key: string;
+  running: number;
+  /** Of those, blocked on the user. */
+  waiting: number;
 }
 
 /** Mirrors `agents_view::EndedRow`. */
@@ -1392,6 +1403,41 @@ export interface UsageLimits {
   side: SideFetch | null;
   /** Gemini only: the agy CLI needs connecting while the Gemini app is closed; null otherwise. */
   gemini_setup: GeminiSetup | null;
+}
+
+/** Mirrors `now_usage::NowUsage` (command `get_now_usage`): today's tokens for Now's "Usage & limits". */
+export interface NowUsage {
+  /** Tokens counted today (local midnight to now), every kind counted. */
+  today: number;
+  /** Yesterday's total; null when nothing was recorded before today. */
+  yesterday: number | null;
+  /** One slot per local hour of today (23 to 25 on a clock change), later hours empty. */
+  hours: NowHour[];
+  /** Index of the current hour in `hours`. */
+  current: number | null;
+  /** Agents with tokens today, most first. */
+  agents: NowAgent[];
+}
+
+/** Mirrors `now_usage::NowHour`. */
+export interface NowHour {
+  start_ms: number;
+  counted: number;
+  /** The split by agent, most first, agents with none left out. */
+  agents: AgentCount[];
+}
+
+/** Mirrors `now_usage::NowAgent`. */
+export interface NowAgent {
+  agent: Agent;
+  /** The id limits rows carry (`limitKey`), to pair the two. */
+  key: string;
+  label: string;
+  counted: number;
+  /** Share of today's total, 0–1. */
+  share: number;
+  /** Tokens per hour of today, aligned with `NowUsage.hours`. */
+  series: number[];
 }
 
 /** Mirrors `gemini_limits::CliSetup`: why agy cannot read the quota yet. */

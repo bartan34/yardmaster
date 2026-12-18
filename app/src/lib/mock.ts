@@ -6,6 +6,10 @@ import { mockPriceView } from "./mockPrices";
 import { mockUsagePage } from "./mockUsagePage";
 import type {
   PricePageRequest,
+  AgentRunning,
+  NowAgent,
+  NowHour,
+  NowUsage,
   PriceStatus,
   PriceView,
   Freed,
@@ -907,7 +911,64 @@ function agentsPayload(): AgentsPayload {
     sweepable: leftoverRows.filter((l) => l.display.sweepable).length,
     leftover_summary: leftoverRows.length ? `${leftoverRows.length} left behind · ${mb} MB` : "",
     ended: endedRows,
+    per_agent: mockPerAgent(agentRows),
   };
+}
+
+/** Live sessions per usage agent, in first-seen order (as `agents_view::per_agent`). */
+function mockPerAgent(rows: AgentRow[]): AgentRunning[] {
+  const out: AgentRunning[] = [];
+  for (const r of rows) {
+    const id = typeof r.live.agent === "string" ? r.live.agent : r.live.agent.other;
+    const key = id === "antigravity" ? "gemini-cli" : id;
+    const waiting = r.live.status === "waiting" ? 1 : 0;
+    const found = out.find((a) => a.key === key);
+    if (found) {
+      found.running += 1;
+      found.waiting += waiting;
+    } else out.push({ key, running: 1, waiting });
+  }
+  return out;
+}
+
+/**
+ * Today's tokens by hour for Now (as `now_usage::now_usage`): hand-made hourly shapes
+ * per agent up to the current hour, the hours after it empty. OpenCode has tokens but no
+ * limits row, so Now shows it with "No plan limit read".
+ */
+function mockNowUsage(): NowUsage {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const now = new Date().getHours();
+  const shapes: { agent: Agent; label: string; per: number; hours: number[] }[] = [
+    { agent: "claude-code", label: "Claude Code", per: 1_900_000, hours: [0, 0, 0, 0, 0, 0, 0, 0, 2, 6, 9, 7, 3, 4, 8, 10, 9, 6, 4, 3, 2, 1, 0, 0] },
+    { agent: "codex", label: "Codex", per: 1_400_000, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 5, 6, 2, 1, 4, 6, 5, 3, 2, 0, 0, 0, 0, 0] },
+    { agent: "cursor", label: "Cursor", per: 600_000, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 0, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0] },
+    { agent: "gemini-cli", label: "Gemini", per: 350_000, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0] },
+    { agent: "opencode", label: "OpenCode", per: 120_000, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0] },
+  ];
+  const series = shapes.map((a) => a.hours.map((h, i) => (i <= now ? h * a.per + (h > 0 ? (i * 7_919) % 90_000 : 0) : 0)));
+  const sums = series.map((xs) => xs.reduce((x, y) => x + y, 0));
+  const today = sums.reduce((x, y) => x + y, 0);
+  const agents: NowAgent[] = shapes
+    .map((a, i) => ({
+      agent: a.agent,
+      key: typeof a.agent === "string" ? a.agent : a.agent.other,
+      label: a.label,
+      counted: sums[i] ?? 0,
+      share: today > 0 ? (sums[i] ?? 0) / today : 0,
+      series: series[i] ?? [],
+    }))
+    .filter((a) => a.counted > 0)
+    .sort((a, b) => b.counted - a.counted);
+  const hours: NowHour[] = Array.from({ length: 24 }, (_, i) => {
+    const parts = shapes
+      .map((a, j) => ({ agent: a.agent, counted: series[j]?.[i] ?? 0 }))
+      .filter((p) => p.counted > 0)
+      .sort((a, b) => b.counted - a.counted);
+    return { start_ms: midnight.getTime() + i * 3_600_000, counted: parts.reduce((x, p) => x + p.counted, 0), agents: parts };
+  });
+  return { today, yesterday: Math.round(today * 1.18), hours, current: now, agents };
 }
 
 const endedRows: EndedRow[] = [
@@ -1427,7 +1488,9 @@ function arrangeMockWindows(l: RawLimits): UsageLimits {
 
 /** Every tool's last reading, as `usage_view` labels it; Gemini CLI keeps none. */
 function limitsFixtureRaw(): RawLimits[] {
-  const claude: RawLimits = mockRelay.reading
+  // `?limits=signin`: Claude Code signed out; `?limits=none`: no reading and no sign-in hint.
+  const limitsCase = new URLSearchParams(window.location.search).get("limits");
+  const claude: RawLimits = mockRelay.reading && limitsCase !== "signin" && limitsCase !== "none"
     ? {
         agent: "claude-code",
       title: "Claude Code",
@@ -1459,7 +1522,7 @@ function limitsFixtureRaw(): RawLimits[] {
         windows: [],
         source: null,
         detail: null,
-        fetch: mockFetchStatus(),
+        fetch: limitsCase === "signin" ? { ...mockFetchStatus(), setup: "signed_out" } : mockFetchStatus(),
         missing: "No reading yet. Claude Code shows its limits only to its status line.",
         last_used_ms: null,
         collapsed: false,
@@ -5146,6 +5209,9 @@ export const mockBackend = {
   },
   getUsagePage(request: UsagePageRequest): Promise<UsagePage> {
     return later(mockUsagePage(request, limitsFixture()), 250);
+  },
+  getNowUsage(): Promise<NowUsage> {
+    return later(mockNowUsage(), 200);
   },
   priceStatus(): Promise<PriceStatus> {
     return later(mockPriceStatus(), 80);

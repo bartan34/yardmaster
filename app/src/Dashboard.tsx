@@ -10,8 +10,8 @@ import { useSessions } from "./hooks/useSessions";
 import { useSpace } from "./hooks/useSpace";
 import { NowCustomize } from "./components/NowCustomize";
 import { NowBoard } from "./components/NowTiles";
-import { getUsage, onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
-import type { DashboardTab, DashboardTabPayload, ReclaimFocus, UsagePayload } from "./types";
+import { getNowUsage, onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
+import type { DashboardTab, DashboardTabPayload, NowUsage, ReclaimFocus } from "./types";
 import { ConfigView } from "./views/ConfigView";
 import { HistoryView } from "./views/HistoryView";
 import { HygieneView } from "./views/HygieneView";
@@ -65,7 +65,7 @@ export function Dashboard() {
    */
   const [configWarnings, setConfigWarnings] = useState(0);
   /** The last week's tokens over the window's one scan, for the Now tiles (today is its current bar). */
-  const [usage, setUsage] = useState<UsagePayload | null>(null);
+  const [usage, setUsage] = useState<NowUsage | null>(null);
   /** Kept views opened so far; the shown one counts from its first render. */
   const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set());
   const mounted = (k: KeptTab) => k === tab || opened.has(k);
@@ -121,7 +121,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!sessions.data) return;
     let cancelled = false;
-    getUsage({ days: 7 })
+    getNowUsage()
       .then((u) => {
         if (!cancelled) setUsage(u);
       })

@@ -1,27 +1,28 @@
 import type { ReactNode } from "react";
 import { patchSettings } from "../lib/ipc";
 import { useT, type TKey } from "../i18n";
-import { usePopoverUsage } from "../hooks/usePopoverUsage";
+import { useNowUsage } from "../hooks/usePopoverUsage";
 import { useSpace } from "../hooks/useSpace";
+import { fmtTok } from "../lib/format";
 import type { AgentsPayload, AppSettings, UsageLimits } from "../types";
-import { MiniTokenChart, TokenSplit, todayParts, todayValue } from "./NowStats";
+import { PopoverUsage } from "./NowUsage";
 import { diskSummary, PopoverDisk } from "./PopoverDisk";
-import { limitsSummary, PopoverLimits, PopoverLimitsMenu } from "./PopoverLimits";
+import { limitsSummary, PopoverLimitsMenu } from "./PopoverLimits";
 import { arrangeSections, toggled, type PopoverSectionId } from "./popoverSections";
 
 export type NowTarget = "limits" | "sessions" | "tokens" | "disk";
 
 const OPENS: Record<PopoverSectionId, { tab: NowTarget; title: TKey }> = {
   agents: { tab: "sessions", title: "now.popover.open.sessions" },
-  limits: { tab: "limits", title: "now.popover.open.limits" },
-  tokens: { tab: "tokens", title: "now.popover.open.tokens" },
+  usage: { tab: "limits", title: "now.popover.open.limits" },
   disk: { tab: "disk", title: "now.popover.open.disk" },
 };
 
 /**
  * One section of the popover's Now tab: a title row (fold chevron, the title that opens
  * the popover tab behind it, the summary while folded, the section's own menu while
- * open) and its body, which opens the same tab.
+ * open) and its body, which opens the same tab unless `own` (a body with its own
+ * buttons, which a button cannot hold).
  */
 function Section({
   title,
@@ -31,8 +32,10 @@ function Section({
   actions,
   onFold,
   onOpen,
+  own = false,
   children,
 }: {
+  own?: boolean;
   title: string;
   openTitle: string;
   collapsed: boolean;
@@ -93,7 +96,8 @@ function Section({
           actions
         )}
       </div>
-      {!collapsed && (
+      {!collapsed && own && children}
+      {!collapsed && !own && (
         <button
           type="button"
           title={openTitle}
@@ -108,7 +112,7 @@ function Section({
 }
 
 /**
- * The popover's Now tab: agents, plan limits, tokens today, and the disk, one section
+ * The popover's Now tab: agents, usage and plan limits, and the disk, one section
  * each, in the order and with the sections the user chose (Customize), each foldable to
  * its title line. A section leads to the popover tab behind it. Every figure and label
  * comes from Rust.
@@ -124,8 +128,8 @@ export function NowPopover({
   settings: AppSettings;
   onTab: (tab: NowTarget) => void;
 }) {
-  const { t } = useT();
-  const usage = usePopoverUsage();
+  const { t, lang } = useT();
+  const today = useNowUsage();
   const { data: space } = useSpace();
   const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
     void patchSettings(patch).catch(() => undefined);
@@ -136,7 +140,7 @@ export function NowPopover({
   const waiting = agents?.waiting ?? 0;
   const finished = agents?.ended.length ?? 0;
 
-  const body = (id: PopoverSectionId): { summary: string; actions?: ReactNode; content: ReactNode } => {
+  const body = (id: PopoverSectionId): { summary: string; actions?: ReactNode; own?: boolean; content: ReactNode } => {
     switch (id) {
       case "agents":
         return {
@@ -156,31 +160,18 @@ export function NowPopover({
             </span>
           ),
         };
-      case "limits":
+      case "usage": {
+        const read = limitsSummary(limits, settings);
+        const tokens = today ? fmtTok(today.today, lang) : "";
         return {
-          summary: limitsSummary(limits, settings),
+          summary: tokens ? (read ? t("now.usage.summary", { tokens, limits: read }) : t("now.usage.summaryTokens", { tokens })) : read,
           actions: <PopoverLimitsMenu limits={limits} settings={settings} />,
-          content: <PopoverLimits limits={limits} settings={settings} />,
-        };
-      case "tokens":
-        return {
-          summary: usage ? todayValue(usage) : "",
-          content: usage ? (
-            <>
-              <span className="tnum font-mono text-figure font-semibold tracking-[-0.02em] text-ink">
-                {todayValue(usage)}
-              </span>
-              <TokenSplit parts={todayParts(usage)} />
-              {usage.bars.length > 1 && usage.chart_agents.length > 0 && (
-                <div className="-mx-2.5">
-                  <MiniTokenChart usage={usage} height={48} />
-                </div>
-              )}
-            </>
-          ) : (
-            <span className="text-meta text-ink-3">{t("now.popover.reading")}</span>
+          own: true,
+          content: (
+            <PopoverUsage today={today} limits={limits} agents={agents} settings={settings} onOpenTokens={() => onTab("tokens")} />
           ),
         };
+      }
       case "disk":
         return { summary: diskSummary(space), content: <PopoverDisk space={space} /> };
     }
@@ -202,6 +193,7 @@ export function NowPopover({
             collapsed={collapsed}
             summary={b.summary}
             actions={b.actions}
+            own={b.own ?? false}
             onFold={() =>
               save((cur) => ({ popover_sections_collapsed: toggled(cur.popover_sections_collapsed, def.id, collapsed) }))
             }
