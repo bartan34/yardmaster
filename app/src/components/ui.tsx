@@ -476,6 +476,11 @@ const LEVEL_COLOR: Record<Level, string> = {
   over: "var(--level-over)",
 };
 
+/** The level's mark colour, for marks only (never text). */
+export function levelColor(level: Level): string {
+  return LEVEL_COLOR[level];
+}
+
 const VENDOR_COLOR: Record<string, string> = {
   "claude-code": "var(--vendor-claude)",
   codex: "var(--vendor-codex)",

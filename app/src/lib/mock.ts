@@ -2,6 +2,7 @@
 // and tested without launching the tray app. Never bundled into production builds:
 // `ipc.ts` only imports it when `import.meta.env.DEV` and Tauri internals are absent.
 
+import { mockUsagePage } from "./mockUsagePage";
 import type {
   PriceStatus,
   PriceView,
@@ -119,6 +120,8 @@ import type {
   UsageBar,
   UsagePart,
   UsagePayload,
+  UsagePage,
+  UsagePageRequest,
   RelayStatus,
   ClaudeFetchStatus,
   SideFetch,
@@ -1428,8 +1431,38 @@ function limitsFixture(): UsageLimits[] {
     .map(({ l }) => arrangeMockWindows(l));
 }
 
-type RawMeter = Omit<UsageMeter, "key">;
-type RawLimits = Omit<UsageLimits, "windows" | "hidden_windows"> & { windows: RawMeter[] };
+type RawMeter = Omit<UsageMeter, "key" | "short" | "reset_clock" | "resets_at_ms">;
+type RawLimits = Omit<UsageLimits, "windows" | "hidden_windows" | "closest"> & { windows: RawMeter[] };
+
+/** `5-hour` → `5 h window`; a scoped label stays (as `usage_view::short_window`). */
+function mockShortWindow(label: string): string {
+  if (label.includes(" · ")) return label;
+  return label === "5-hour" ? "5 h window" : `${label} window`;
+}
+
+/** The reset as a clock time and an instant (as `usage_view::meter`). */
+function mockResetClock(m: RawMeter): Pick<UsageMeter, "reset_clock" | "resets_at_ms"> {
+  if (m.reset_since) return { reset_clock: null, resets_at_ms: null };
+  const hours = /in (\d+)h/.exec(m.reset)?.[1];
+  const ahead = hours
+    ? Number(hours) * 3_600_000 + 13 * 60_000
+    : (m.label.startsWith("Monthly") ? 27 : 3) * 86_400_000;
+  const d = new Date(Date.now() + ahead);
+  const hm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const clock =
+    ahead < 86_400_000
+      ? hm
+      : ahead < 6 * 86_400_000
+        ? `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm}`
+        : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return { reset_clock: clock, resets_at_ms: d.getTime() };
+}
+
+/** Window keys closest to their limit first, reset windows last (as `usage_view::closest`). */
+function mockClosest(windows: UsageMeter[]): string[] {
+  const rank = (m: UsageMeter) => (m.reset_since ? 0 : m.percent + 1);
+  return [...windows].sort((a, b) => rank(b) - rank(a)).map((m) => m.key);
+}
 
 /** `5-hour · Gemini models` → `300:Gemini models` (as `usage_view::window_key`). */
 function mockWindowKey(label: string): string {
@@ -1448,7 +1481,7 @@ function arrangeMockWindows(l: RawLimits): UsageLimits {
     return i < 0 ? order.length : i;
   };
   const meters = l.windows
-    .map((m): UsageMeter => ({ ...m, key: mockWindowKey(m.label) }))
+    .map((m): UsageMeter => ({ ...m, key: mockWindowKey(m.label), short: mockShortWindow(m.label), ...mockResetClock(m) }))
     .map((m, i) => ({ m, i }))
     .sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i)
     .map(({ m }) => m);
@@ -1456,6 +1489,7 @@ function arrangeMockWindows(l: RawLimits): UsageLimits {
   return {
     ...l,
     windows: meters.filter((m) => !isHidden(m)),
+    closest: mockClosest(meters),
     hidden_windows: meters.filter(isHidden).map((m) => ({ key: m.key, label: m.label })),
   };
 }
@@ -1513,7 +1547,8 @@ function limitsFixtureRaw(): RawLimits[] {
         windows: [
           { label: "Monthly", used: "37% used", percent: 37, fill: 37, pace: { label: "On pace", detail: "Lasts until reset", deficit: false, marker: 37 }, reset: `Resets ${dayAhead(27)}`, reset_since: false, level: "ok" as const, level_label: null },
           { label: "Monthly · Auto", used: "22% used", percent: 22, fill: 22, pace: null, reset: `Resets ${dayAhead(27)}`, reset_since: false, level: "ok" as const, level_label: null },
-          { label: "Monthly · API", used: "64% used", percent: 64, fill: 64, pace: null, reset: `Resets ${dayAhead(27)}`, reset_since: false, level: "ok" as const, level_label: null },
+          // Over the plan: the percent goes past 100, only the meter's fill stops there.
+          { label: "Monthly · API", used: "104% used", percent: 104, fill: 100, pace: null, reset: `Resets ${dayAhead(27)}`, reset_since: false, level: "over" as const, level_label: "Over limit" },
         ],
         missing: null,
         source: config.app.cursor_limits_source === "cookie" ? "cookie" : "Cursor app",
@@ -5177,6 +5212,9 @@ export const mockBackend = {
   },
   getUsage(request: UsageRequest): Promise<UsagePayload> {
     return later(usagePayload(request), 250);
+  },
+  getUsagePage(request: UsagePageRequest): Promise<UsagePage> {
+    return later(mockUsagePage(request, limitsFixture()), 250);
   },
   priceStatus(): Promise<PriceStatus> {
     return later(mockPriceStatus(), 80);

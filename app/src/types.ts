@@ -1022,6 +1022,122 @@ export interface UsageRequest {
   agent?: KnownAgentId;
 }
 
+/* --- Usage page (yardmaster-agents::usage_detail, app `usage_page.rs`) ---------------- */
+
+/** Mirrors `usage_page::Range`. */
+export type UsageRange = "24h" | "7d" | "30d" | "90d" | "all";
+
+/** Mirrors `usage_detail::Count`: which token kinds every number on the page counts. */
+export type UsageCount = "all" | "no-cache-reads" | "fresh" | "output";
+
+/** Mirrors `usage_detail::Kind`. */
+export type TokenKind = "input" | "cache_read" | "cache_write" | "output";
+
+/** Mirrors `usage_page::UsagePageRequest` (command `get_usage_page`). */
+export interface UsagePageRequest {
+  range: UsageRange;
+  count: UsageCount;
+  /** Agents switched off with their chips; their cards stay. */
+  hidden: KnownAgentId[];
+}
+
+/** Mirrors `usage_detail::AgentCount`. */
+export interface AgentCount {
+  agent: Agent;
+  counted: number;
+}
+
+/** Mirrors `usage_page::Kpis`: raw numbers, formatted by the page. */
+export interface UsageKpis {
+  counted: number;
+  /** The period of the same length before; null when nothing on disk is that old, or for "All". */
+  previous: number | null;
+  /** `counted / previous - 1`; null without a previous period or when it was 0. */
+  change: number | null;
+  sessions: number;
+  per_session: number | null;
+  /** 0–1: cache reads ÷ (input + cache reads + cache writes), all kinds. */
+  cache_hit: number | null;
+  output: number;
+  /** 0–1 of every kind. */
+  output_share: number | null;
+  reasoning: number;
+  busiest: { weekday: number; hour: number; counted: number } | null;
+}
+
+/** Mirrors `usage_page::PageBucket`. */
+export interface UsagePageBucket {
+  /** Local start (ms since the epoch). */
+  start_ms: number;
+  current: boolean;
+  counted: number;
+  sessions: number;
+  tokens: TokenTotals;
+  /** Shown agents only, in vendor order. */
+  agents: AgentCount[];
+  cache_hit: number | null;
+}
+
+/** Mirrors `usage_page::AgentCard`. */
+export interface UsageAgentCard {
+  agent: Agent;
+  label: string;
+  counted: number;
+  sessions: number;
+  /** 0–1 of every agent's counted tokens. */
+  share: number | null;
+  model: string | null;
+  /** Counted per bucket, whether hidden or not. */
+  series: number[];
+  hidden: boolean;
+}
+
+/** Mirrors `usage_page::Running`. */
+export interface UsageRunning {
+  agent: Agent;
+  label: string;
+  /** Cumulative counted tokens, one per bucket. */
+  values: number[];
+}
+
+/** Mirrors `usage_page::HeatRow`. */
+export interface UsageHeatRow {
+  /** 0 is Monday. */
+  weekday: number;
+  cells: { hour: number; counted: number; step: number; agents: AgentCount[] }[];
+}
+
+/** Mirrors `usage_page::PageGroup`. */
+export interface UsagePageGroup {
+  key: string;
+  label: string;
+  detail: string | null;
+  counted: number;
+  sessions: number;
+  tokens: TokenTotals;
+  cache_hit: number | null;
+  lead: Agent | null;
+  agents: AgentCount[];
+  series: number[];
+}
+
+/** Mirrors `usage_page::UsagePage`. */
+export interface UsagePage {
+  step: "hour" | "day" | "month";
+  kinds: TokenKind[];
+  kpis: UsageKpis;
+  buckets: UsagePageBucket[];
+  agents: UsageAgentCard[];
+  running: UsageRunning[];
+  heat: UsageHeatRow[];
+  projects: UsagePageGroup[];
+  models: UsagePageGroup[];
+  limits: UsageLimits[];
+  untracked: string[];
+  /** Days the Prices sheet covers for this range (0 is everything). */
+  price_days: number;
+}
+
 /* --- prices (yardmaster-agents::pricing, app `pricing_view.rs`) ---------------------- */
 
 /** Mirrors `pricing_view::PriceStatus`. */
@@ -1197,6 +1313,8 @@ export interface UsageLimits {
   stale: string | null;
   /** Empty without a reading. */
   windows: UsageMeter[];
+  /** Window keys, closest to its limit first (a window that already reset last); pick the first still in `windows`. */
+  closest: string[];
   /** Bars the user hid, in arranged order; the card lists them so each can be shown again. */
   hidden_windows: { key: string; label: string }[];
   /** Why there is no reading; never a made-up 0 %. */
@@ -1328,17 +1446,23 @@ export interface UsageMeter {
   /** Stable id inside the card: window minutes (or `usage`), then `:<scope>`: `300`, `10080:Fable`. */
   key: string;
   label: string;
+  /** `Weekly · Fable`, `5 h window`: the name a one-line limit uses. */
+  short: string;
   used: string;
-  /** Colour only; draw with `fill`. */
+  /** Percent used, not clamped (120 past the limit). Colour and words only; draw with `fill`. */
   percent: number;
   /** 0–100: how full to draw the bar or ring (used or left, matching `used`). */
   fill: number;
   pace: Pace | null;
   reset: string;
   reset_since: boolean;
+  /** The reset as a local clock time, `14:00`, `Mon 09:00`, `3 Jan`; null when unknown or past. */
+  reset_clock: string | null;
+  /** When the window resets (ms since the epoch), when reported. */
+  resets_at_ms: number | null;
   /** Mirrors `usage_view::Level`: under 75 %, 75–89 %, 90 % and up. */
   level: Level;
-  /** `Near limit` / `At limit`; null under 75 %. */
+  /** `Near limit` / `At limit` / `Over limit`; null under 75 %. */
   level_label: string | null;
 }
 

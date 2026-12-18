@@ -78,6 +78,8 @@ import type {
   SkillUpdateRow,
   SkillLinkRequest,
   UsageLimits,
+  UsagePage,
+  UsagePageRequest,
   UsagePayload,
   PriceStatus,
   PriceView,
@@ -208,6 +210,8 @@ const tauriBackend = {
   listFiles: (request: ActivityRequest): Promise<FilesPayload> => invoke<FilesPayload>("list_files", { request }),
   /** Tokens used in a period, from the last listed sessions. */
   getUsage: (request: UsageRequest): Promise<UsagePayload> => invoke<UsagePayload>("get_usage", { request }),
+  /** The main window's Usage page for one range and Count preset. */
+  getUsagePage: (request: UsagePageRequest): Promise<UsagePage> => invoke<UsagePage>("get_usage_page", { request }),
   /** Prices' setting, the stored rate table, and the last download. */
   priceStatus: (): Promise<PriceStatus> => invoke<PriceStatus>("price_status"),
   /** Turn prices on (downloads the rate table at once) or off. */
@@ -443,6 +447,7 @@ export const {
   listCommands,
   listFiles,
   getUsage,
+  getUsagePage,
   priceStatus,
   setPricesEnabled,
   refreshPrices,
