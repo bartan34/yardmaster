@@ -312,8 +312,9 @@ fn plan_with(
             (Vec::new(), Some(store), bytes)
         }
         OwnerCommand::SimctlRuntimeDelete => {
-            let items: Vec<OwnerItem> =
+            let mut items: Vec<OwnerItem> =
                 runtimes(&invocation)?.into_iter().map(|r| r.item).collect();
+            measure_unsized(&mut items);
             let bytes = items.iter().map(|i| i.bytes).sum();
             (items, None, bytes)
         }
@@ -551,13 +552,7 @@ fn run_runtimes(plan: &OwnerPlan, chosen: &[String]) -> OwnerOutcome {
             Some(_) => left.push(item),
         }
     }
-    // Only runtimes that are gone: a pending one may still hold its image, and its
-    // path is not always known.
-    let freed = gone
-        .iter()
-        .filter(|i| i.path.as_deref().is_none_or(|p| !p.exists()))
-        .map(|i| i.bytes)
-        .sum();
+    let freed = freed_bytes(&gone, &pending);
     let status = match (left.is_empty(), gone.is_empty() && pending.is_empty()) {
         (true, _) => OwnerStatus::Done,
         (false, false) => OwnerStatus::Partial,
@@ -572,6 +567,18 @@ fn run_runtimes(plan: &OwnerPlan, chosen: &[String]) -> OwnerOutcome {
         freed,
         output,
     }
+}
+
+/// Bytes freed by a runtime delete. A gone runtime whose path is unknown counts; a
+/// pending one only once its image is known to be gone (Xcode may still hold it).
+fn freed_bytes(gone: &[&OwnerItem], pending: &[&OwnerItem]) -> u64 {
+    let gone = gone
+        .iter()
+        .filter(|i| i.path.as_deref().is_none_or(|p| !p.exists()));
+    let pending = pending
+        .iter()
+        .filter(|i| i.path.as_deref().is_some_and(|p| !p.exists()));
+    gone.chain(pending).map(|i| i.bytes).sum()
 }
 
 /// Why a runtime may not be deleted right now, from a new listing: it went, or it is
@@ -621,15 +628,17 @@ fn runtimes(simctl: &Invocation) -> Result<Vec<Runtime>, String> {
     let images = ask(&["simctl", "runtime", "list", "--json"], "runtimes")?;
     let devices = ask(&["simctl", "list", "devices", "--json"], "simulators")?;
     let devices = parse_devices(&devices)?;
-    let mut out = parse_runtimes(&images, &devices)?;
-    for r in &mut out {
-        if r.item.bytes == 0 {
-            if let Some(path) = &r.item.path {
-                r.item.bytes = yardmaster_space::size::measure(path).bytes;
-            }
+    parse_runtimes(&images, &devices)
+}
+
+/// Fill in the size of runtimes simctl did not size, for the preview only (the run's
+/// listings compare ids, labels, and states).
+fn measure_unsized(items: &mut [OwnerItem]) {
+    for item in items.iter_mut().filter(|i| i.bytes == 0) {
+        if let Some(path) = &item.path {
+            item.bytes = yardmaster_space::size::measure(path).bytes;
         }
     }
-    Ok(out)
 }
 
 /// Simulators per runtime identifier: how many, and the names of the booted ones.
@@ -1711,6 +1720,32 @@ esac"#,
         assert_eq!(out.pending, ["iOS 18.4 (22E238)"]);
         // The image is still there, so nothing counts as freed yet.
         assert_eq!(out.freed, 0);
+    }
+
+    #[test]
+    fn pending_runtimes_count_as_freed_only_once_their_image_is_gone() {
+        let home = Temp::new("r9");
+        let kept = home.path().join("kept.dmg");
+        std::fs::write(&kept, b"x").unwrap();
+        let item = |path: Option<PathBuf>, bytes| OwnerItem {
+            id: R1.to_owned(),
+            label: "iOS".to_owned(),
+            path,
+            bytes,
+            note: None,
+            blocked: None,
+        };
+        let gone_unknown = item(None, 1);
+        let pending_removed = item(Some(home.path().join("removed.dmg")), 10);
+        let pending_kept = item(Some(kept), 100);
+        let pending_unknown = item(None, 1000);
+        assert_eq!(
+            freed_bytes(
+                &[&gone_unknown],
+                &[&pending_removed, &pending_kept, &pending_unknown]
+            ),
+            11
+        );
     }
 
     #[test]

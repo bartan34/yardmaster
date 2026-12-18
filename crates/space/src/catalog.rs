@@ -539,15 +539,21 @@ fn read_registry(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Whether the registry names an asset folder. The folder name (a 40-character hash)
-/// appears in the image's path, stored as plain ASCII in the binary plist; an
-/// unreadable registry says nothing (`None`).
+/// appears in the image's path, stored as plain ASCII in the binary plist. A registry
+/// that is unreadable, not a plist, or names no asset folder at all (reset, another
+/// layout) says nothing (`None`), so no runtime is called stranded on its word.
 fn registered(registry: Option<&[u8]>, asset: &str) -> Option<bool> {
     let registry = registry?;
     let needle = asset.as_bytes();
-    if needle.is_empty() {
+    let plist = registry.starts_with(b"bplist") || registry.starts_with(b"<?xml");
+    if needle.is_empty() || !plist || !contains(registry, b".asset/") {
         return None;
     }
-    Some(registry.windows(needle.len()).any(|w| w == needle))
+    Some(contains(registry, needle))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 fn runtime_items_in(dir: &Path, registry: Option<&[u8]>) -> Vec<ItemSpec> {
@@ -2887,6 +2893,17 @@ mod tests {
             .as_deref()
             .is_some_and(|n| n.contains("no longer lists")));
         assert_eq!(registered(Some(b"abc"), ""), None);
+        // An empty registry, or one naming no asset folder, is not taken at its word.
+        assert_eq!(runtime_items_in(&root, Some(b""))[0].note, None);
+        assert_eq!(
+            runtime_items_in(&root, Some(b"bplist00images"))[0].note,
+            None
+        );
+        assert_eq!(
+            registered(Some(b"junk x.asset/AssetData"), "abc.asset"),
+            None,
+            "not a plist"
+        );
 
         let images = tmp.path().join("Images");
         fs::create_dir_all(images.join("Inbox")).unwrap();

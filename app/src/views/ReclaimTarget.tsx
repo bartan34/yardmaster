@@ -401,7 +401,8 @@ function OwnerSheet({
   >({ phase: "loading" });
   // Runtimes start unticked: each is several GB to download again.
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
-  const [tickedSize, setTickedSize] = useState("");
+  // The label and the total it was made for: a label for an older tick set is never shown.
+  const [sized, setSized] = useState<{ bytes: number; label: string }>({ bytes: 0, label: "" });
   const ready = state.phase === "ready" || state.phase === "running" ? state.preview : null;
   const tickedBytes = useMemo(
     () => (ready ? ready.items.filter((i) => ticked.has(i.id)).reduce((n, i) => n + i.bytes, 0) : 0),
@@ -410,20 +411,21 @@ function OwnerSheet({
   useEffect(() => {
     let cancelled = false;
     if (tickedBytes === 0) {
-      setTickedSize("");
+      setSized({ bytes: 0, label: "" });
       return;
     }
     spaceSizeLabel(tickedBytes)
       .then((label) => {
-        if (!cancelled) setTickedSize(label);
+        if (!cancelled) setSized({ bytes: tickedBytes, label });
       })
       .catch(() => {
-        if (!cancelled) setTickedSize("");
+        if (!cancelled) setSized({ bytes: tickedBytes, label: "" });
       });
     return () => {
       cancelled = true;
     };
   }, [tickedBytes]);
+  const tickedSize = sized.bytes === tickedBytes ? sized.label : "";
   const toggle = (id: string) =>
     setTicked((prev) => {
       const next = new Set(prev);
@@ -542,7 +544,7 @@ function OwnerSheet({
                 variant="accent"
                 icon={<Icon.Terminal />}
                 onClick={() => run(preview)}
-                disabled={ticked.size === 0}
+                disabled={ticked.size === 0 || !tickedSize}
               >
                 {ticked.size === 0 || !tickedSize
                   ? t("reclaim.target.tickToDelete")
