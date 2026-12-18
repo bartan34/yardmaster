@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../components/icons";
-import { PricesSheet } from "../components/PricesSheet";
+import { PricesConsent, usePriceStatus } from "../components/PricesSheet";
 import { Segmented } from "../components/Segmented";
 import { AgentCard, AgentChip } from "../components/UsageAgents";
 import { UsageBreakdown } from "../components/UsageBreakdown";
@@ -8,6 +8,7 @@ import { HeatRamp, UsageHeat, UsageProjects } from "../components/UsageHeat";
 import { UsageKpis } from "../components/UsageKpis";
 import { UsageLimits } from "../components/UsageLimits";
 import { UsageRunning } from "../components/UsageRunning";
+import { Section } from "../components/UsageSection";
 import { Button, IconButton, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
 import { useT, type TKey } from "../i18n";
@@ -17,11 +18,13 @@ import {
   KNOWN_AGENTS,
   type AppSettings,
   type KnownAgentId,
+  type PriceRange,
   type UsageCount,
   type UsageLimits as Limits,
   type UsagePage,
   type UsageRange,
 } from "../types";
+import { UsagePrices } from "./UsagePrices";
 import { ViewHeader } from "./ViewHeader";
 import { Footnotes } from "./ReclaimAgents";
 
@@ -42,18 +45,11 @@ const COUNTS: readonly { value: UsageCount; label: TKey; title: TKey; kpi: TKey 
 
 const isKnown = (id: string): id is KnownAgentId => KNOWN_AGENTS.some((a) => a.value === id);
 
-/** A section: a hairline above its head, a title, a muted line, and a trailing control. */
-function Section({ title, sub, trailing, children }: { title: string; sub?: ReactNode; trailing?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="mt-[46px] min-w-0">
-      <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-[11px] shadow-[inset_0_1px_0_var(--line)]">
-        <h2 className="text-ui font-semibold text-ink">{title}</h2>
-        {sub && <span className="text-fine text-ink-3">{sub}</span>}
-        {trailing && <span className="ml-auto">{trailing}</span>}
-      </div>
-      {children}
-    </section>
-  );
+/** Where the Prices page opens for a Usage range: 24 h as 7 days by hour, all time as 90 days. */
+function pricesFor(range: UsageRange): { range: PriceRange; hourly: boolean } {
+  if (range === "24h") return { range: "7d", hourly: true };
+  if (range === "all") return { range: "90d", hourly: false };
+  return { range, hourly: false };
 }
 
 /**
@@ -62,7 +58,8 @@ function Section({ title, sub, trailing, children }: { title: string; sub?: Reac
  * projects, each agent's running total, and a sortable breakdown. Every number comes
  * from Rust (`usage_page.rs`, command `get_usage_page`) for the sessions of the
  * window's one scan, so a rescan refreshes it. The full limit cards (sign-in guides,
- * hide and restore) follow the breakdown. Prices are opt-in estimates in their own sheet.
+ * hide and restore) follow the breakdown. Prices are opt-in estimates on their own page
+ * (`UsagePrices`), opened from the Prices button; while they are off the button asks first.
  */
 export function UsageView({
   sessions,
@@ -85,7 +82,10 @@ export function UsageView({
   const wanted = `${range}:${count}:${hidden.join(",")}`;
   const [pageError, setPageError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
-  const [pricesOpen, setPricesOpen] = useState(false);
+  /** The Prices page, open in place of the Usage content, and where it started. */
+  const [prices, setPrices] = useState<{ range: PriceRange; hourly: boolean } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [priceStatus] = usePriceStatus();
   // Rust orders the limits and words them (used or left, reset style, pace); when any
   // of those settings change, ask again so a move or hide shows at once.
   const arrangement = [
@@ -143,6 +143,12 @@ export function UsageView({
   };
   const countKpi = COUNTS.find((c) => c.value === count)?.kpi ?? "usage.page.count.allKpi";
   const liveLimits = limits ?? page?.limits ?? [];
+  const openPrices = () => {
+    if (priceStatus && !priceStatus.enabled) setConsent(true);
+    else setPrices(pricesFor(range));
+  };
+
+  if (prices) return <UsagePrices initial={prices} hidden={hidden} setHidden={setHidden} onBack={() => setPrices(null)} />;
 
   return (
     <div className="flex h-full flex-col">
@@ -154,7 +160,7 @@ export function UsageView({
           size="sm"
           options={RANGES.map((r) => ({ value: r.value, label: t(r.label), title: t(r.title) }))}
         />
-        <Button size="sm" title={t("usage.prices.buttonTitle")} onClick={() => setPricesOpen(true)}>
+        <Button size="sm" title={t("usage.prices.buttonTitle")} onClick={openPrices}>
           {t("usage.prices.button")}
         </Button>
         <IconButton label={t("usage.view.scanAgain")} onClick={scanAgain}>
@@ -257,8 +263,14 @@ export function UsageView({
           </div>
         )}
       </main>
-      {pricesOpen && page && (
-        <PricesSheet request={{ days: page.price_days, ...(solo ? { agent: solo } : {}) }} onClose={() => setPricesOpen(false)} />
+      {consent && (
+        <PricesConsent
+          onClose={() => setConsent(false)}
+          onEnabled={() => {
+            setConsent(false);
+            setPrices(pricesFor(range));
+          }}
+        />
       )}
     </div>
   );

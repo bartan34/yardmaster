@@ -105,7 +105,6 @@ const COUNT_KINDS: Record<UsageCount, readonly TokenKind[]> = {
   fresh: ["input", "output"],
   output: ["output"],
 };
-const PRICE_DAYS: Record<UsageRange, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, all: 0 };
 const HOUR_MS = 3_600_000;
 
 /** Work-hours shape of a day: quiet at night, busy late morning and afternoon. */
@@ -360,6 +359,5 @@ export function mockUsagePage(request: UsagePageRequest, limits: UsageLimits[]):
     models,
     limits,
     untracked: ["Antigravity keeps no token counts on disk; its use is not in these numbers."],
-    price_days: PRICE_DAYS[request.range],
   };
 }
