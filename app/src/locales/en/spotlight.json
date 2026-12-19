@@ -190,5 +190,8 @@
   "turningOff_other": "Putting {{count}} folders back in Spotlight…",
   "impact.average": "average",
   "impact.sparkAvg": "avg {{value}}",
-  "group.changesSkipped": "{{skipped}} of these in folders macOS skips"
+  "group.changesSkipped": "{{skipped}} of these in folders macOS skips",
+  "apply.listLabel": "What changes",
+  "apply.leftAlone": "Your own entries in System Settings are left alone.",
+  "apply.readsList": "Reads the whole list before and after each change, and stops if any other entry would disappear."
 }

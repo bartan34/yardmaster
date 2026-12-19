@@ -190,5 +190,8 @@
   "turningOff_other": "{{count}} klasör Spotlight'a geri ekleniyor…",
   "impact.average": "ortalama",
   "impact.sparkAvg": "ort. {{value}}",
-  "group.changesSkipped": "bunların {{skipped}} tanesi macOS'un atladığı klasörlerde"
+  "group.changesSkipped": "bunların {{skipped}} tanesi macOS'un atladığı klasörlerde",
+  "apply.listLabel": "Neler değişir",
+  "apply.leftAlone": "Sistem Ayarları'ndaki kendi girişlerine dokunulmaz.",
+  "apply.readsList": "Her değişiklikten önce ve sonra listenin tamamını okur; başka bir giriş kaybolacaksa durur."
 }
