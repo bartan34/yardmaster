@@ -49,7 +49,7 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
     setFlow({ phase: "planning", label: undo ? t("settings.statusline.checkingUndo") : t("settings.statusline.checking") });
     planStatusline(undo)
       .then((preview) => setFlow({ phase: "preview", preview, note: t("settings.statusline.note") }))
-      .catch((e: unknown) => setFlow({ phase: "failed", message: String(e) }));
+      .catch((e: unknown) => setFlow({ phase: "failed", message: String(e), at: "plan" }));
   };
   const apply = (preview: WritePreview, note: string) => {
     setFlow({ phase: "applying", preview, note });
@@ -58,7 +58,7 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
         setFlow({ phase: "done", title: preview.title, result });
         refresh();
       })
-      .catch((e: unknown) => setFlow({ phase: "failed", message: String(e) }));
+      .catch((e: unknown) => setFlow({ phase: "failed", message: String(e), at: "apply" }));
   };
   const busy = flow.phase !== "idle" && flow.phase !== "done" && flow.phase !== "failed";
 

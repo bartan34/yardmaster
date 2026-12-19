@@ -910,7 +910,7 @@ function Markdown({ source }: { source: string }) {
           }
           case "quote":
             return (
-              <blockquote key={key} className="border-l-2 border-accent pl-2 text-meta text-muted-foreground">
+              <blockquote key={key} className="rounded-md bg-muted px-2.5 py-1.5 text-meta text-muted-foreground italic">
                 {inline(b.text, key)}
               </blockquote>
             );
