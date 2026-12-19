@@ -72,3 +72,10 @@ export function stripBars(bars: GrowthBar[]): StripBar[] {
 export function fastestGrowing(rows: GrowthRow[]): GrowthRow[] {
   return rows.filter((r) => r.grew).slice(0, 2);
 }
+
+/** Bytes per class over some targets (a group's split bar). Display arithmetic on payload numbers only. */
+export function classBytes(targets: readonly { class: "safe" | "review" | "elsewhere"; bytes: number }[]): Record<"safe" | "review" | "elsewhere", number> {
+  const out = { safe: 0, review: 0, elsewhere: 0 };
+  for (const row of targets) out[row.class] += row.bytes;
+  return out;
+}
