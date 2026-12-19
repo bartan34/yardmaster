@@ -29,7 +29,17 @@ export interface FollowUp {
 /* --- the three steps ------------------------------------------------------------------- */
 
 /** Where the change is, for the step header; `compose` is the editor before a dry run. */
-export type StepsState = "compose" | "planning" | "preview" | "applying" | "done" | "partial" | "unchanged" | "failed-plan" | "failed-apply";
+export type StepsState =
+  | "compose"
+  | "planning"
+  | "preview"
+  | "refused"
+  | "applying"
+  | "done"
+  | "partial"
+  | "unchanged"
+  | "failed-plan"
+  | "failed-apply";
 
 type Mark = "todo" | "now" | "busy" | "done" | "fail" | "idle";
 
@@ -37,6 +47,8 @@ const MARKS: Record<StepsState, [Mark, Mark, Mark]> = {
   compose: ["now", "todo", "todo"],
   planning: ["busy", "todo", "todo"],
   preview: ["done", "now", "todo"],
+  /** The dry run found nothing it may change (a live chat): nothing to apply. */
+  refused: ["done", "idle", "idle"],
   applying: ["done", "busy", "todo"],
   done: ["done", "done", "done"],
   partial: ["done", "done", "fail"],
@@ -77,16 +89,25 @@ const STEP_NAME: Record<Mark, string> = {
  * check, a cross, or a spinner, and its state is also said in words to screen readers, so
  * colour is never the only signal. Verify is done only when Rust read every change back.
  */
-export function WriteSteps({ state }: { state: StepsState }) {
+export function WriteSteps({
+  state,
+  steps: names,
+  label,
+}: {
+  state: StepsState;
+  /** The three steps' names and hints when they are not a config write (`Move`, `to the Trash`). */
+  steps?: readonly { name: string; hint: string }[];
+  label?: string;
+}) {
   const { t } = useT();
   const marks = MARKS[state];
-  const steps = [
+  const steps = names ?? [
     { name: t("config.steps.dryRun"), hint: t("config.steps.dryRunHint") },
     { name: t("config.steps.apply"), hint: t("config.steps.applyHint") },
     { name: t("config.steps.verify"), hint: t("config.steps.verifyHint") },
   ];
   return (
-    <ol aria-label={t("config.steps.label")} className="grid grid-cols-3 gap-1.5">
+    <ol aria-label={label ?? t("config.steps.label")} className="grid grid-cols-3 gap-1.5">
       {steps.map((s, i) => {
         const mark = marks[i] ?? "todo";
         return (
