@@ -211,9 +211,10 @@ Other clients, with the binary installed:
 { "mcpServers": { "yardmaster": { "command": "yardmaster-mcp" } } }
 ```
 
-It has 16 tools: `list_ports`, `whois`, `get_free_port`, `kill_port`, `wait_for_port`,
+It has 17 tools: `list_ports`, `whois`, `get_free_port`, `kill_port`, `wait_for_port`,
 `my_footprint`, `get_usage`, `get_limits`, `get_config`, `audit_session`,
-`check_secrets`, `check_rules`, `check_skills`, `doctor`, `search_history`, and
+`check_secrets`, `check_rules`, `check_skills`, `doctor`, `search_history`,
+`spotlight_status` (macOS: which dev folders Spotlight indexes), and
 `disk_footprint` (what fills the disk and what is safe to remove; the agent asks you to
 clean in the app or with `yardmaster reclaim --clean`).
 `kill_port` is graceful unless the agent passes `force`, and it refuses protected

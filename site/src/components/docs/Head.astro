@@ -1,0 +1,46 @@
+---
+// Starlight's <head>, plus structured data for search engines: the page as an
+// article and its place in the site (home, docs, this page).
+import Default from "@astrojs/starlight/components/Head.astro";
+
+const { entry, lastUpdated } = Astro.locals.starlightRoute;
+const site = Astro.site ?? new URL("https://getyardmaster.app");
+const url = new URL(Astro.url.pathname, site).href;
+const home = new URL("/", site).href;
+const docs = new URL("/docs/", site).href;
+const { title, description } = entry.data;
+
+// The "not found" page is not an article.
+const notFound = entry.id === "404" || /^\/404\/?$/.test(Astro.url.pathname);
+
+const trail = [
+  { name: "Yardmaster", item: home },
+  { name: "Docs", item: docs },
+  ...(url === docs ? [] : [{ name: title, item: url }]),
+];
+
+const structured = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": `${url}#article`,
+      headline: title,
+      ...(description ? { description } : {}),
+      url,
+      inLanguage: "en",
+      ...(lastUpdated ? { dateModified: lastUpdated.toISOString() } : {}),
+      isPartOf: { "@type": "WebSite", "@id": `${home}#website`, url: home, name: "Yardmaster" },
+      about: { "@type": "SoftwareApplication", "@id": `${home}#app`, name: "Yardmaster" },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: trail.map((t, i) => ({ "@type": "ListItem", position: i + 1, name: t.name, item: t.item })),
+    },
+  ],
+};
+const json = JSON.stringify(structured).replace(/</g, "\\u003c");
+---
+
+<Default><slot /></Default>
+{!notFound && <script type="application/ld+json" is:inline set:html={json} />}

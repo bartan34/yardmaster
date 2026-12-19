@@ -2,7 +2,7 @@
 
 > Local mission control for the AI coding agents on your machine. See which agents are running, what ports and processes they hold, how many tokens they used, what credentials landed in local transcripts, and what dev data can safely move to the Trash. Open source (MIT), local only, no telemetry, no accounts.
 
-Yardmaster is written in Rust (`unsafe_code = "forbid"`) and ships from one 6-crate workspace as a cross-platform Tauri 2 tray app (menu-bar popover and main window for macOS, Windows, and Linux), a scriptable CLI (`yardmaster`, with `--json` on every command), and a 16-tool stdio MCP server (`yardmaster-mcp`). It reads the files AI coding agents already keep on disk and polls OS socket tables directly.
+Yardmaster is written in Rust (`unsafe_code = "forbid"`) and ships from one 6-crate workspace as a cross-platform Tauri 2 tray app (menu-bar popover and main window for macOS, Windows, and Linux), a scriptable CLI (`yardmaster`, with `--json` on every command), and a 17-tool stdio MCP server (`yardmaster-mcp`). It reads the files AI coding agents already keep on disk and polls OS socket tables directly.
 
 ## Supported agents
 
@@ -32,7 +32,7 @@ Process-signature port and process attribution (without sessions) also covers Co
 
 Register with `claude mcp add yardmaster -- yardmaster-mcp` / `codex mcp add yardmaster -- yardmaster-mcp`.
 
-16 tools: `list_ports`, `whois`, `get_free_port`, `wait_for_port`, `kill_port`, `my_footprint`, `get_usage`, `get_limits`, `get_config`, `audit_session`, `check_secrets`, `check_rules`, `check_skills`, `doctor`, `search_history`, and `disk_footprint`.
+17 tools: `list_ports`, `whois`, `get_free_port`, `wait_for_port`, `kill_port`, `my_footprint`, `get_usage`, `get_limits`, `get_config`, `audit_session`, `check_secrets`, `check_rules`, `check_skills`, `doctor`, `search_history`, `disk_footprint`, and `spotlight_status` (macOS).
 
 The MCP server makes no network calls and has no file-write, config-write, or delete tools. `kill_port` refuses protected processes, other users' processes, and servers started by a different live agent session, and can be disabled with `yardmaster mcp tools --disable kill_port`.
 
@@ -55,7 +55,7 @@ The MCP server makes no network calls and has no file-write, config-write, or de
 - [Config](https://getyardmaster.app/docs/features/config/): MCP servers, skills, and rule drift
 - [History](https://getyardmaster.app/docs/features/history/): Cross-agent search and export
 - [CLI reference](https://getyardmaster.app/docs/reference/cli/): Complete command and `--json` reference
-- [MCP reference](https://getyardmaster.app/docs/reference/mcp/): All 16 MCP tools and schemas
+- [MCP reference](https://getyardmaster.app/docs/reference/mcp/): All 17 MCP tools and schemas
 - [Supported agents](https://getyardmaster.app/docs/concepts/supported-agents/): Per-agent capability matrix
 - [Safety and privacy](https://getyardmaster.app/docs/safety/): Guardrails, kill engine, Trash policy, and network boundaries
 - [GitHub repository](https://github.com/bartan34/yardmaster): MIT-licensed source code and issue tracker

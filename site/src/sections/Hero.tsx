@@ -1,35 +1,29 @@
 import { HERO } from "../content";
-import { InstallLine } from "../components/landing/InstallLine";
-import { Platforms } from "../components/landing/Platforms";
-import { DownloadActions } from "../components/landing/DownloadActions";
-import { Tour } from "../components/landing/Tour";
+import { HeroActions } from "../components/landing/DownloadActions";
+import { POPOVER, Shot } from "../components/ui";
 
-/**
- * Headline and lede, the app tour beside them (desktop) or right under them (narrow
- * screens, before the install box). Grid areas in landing.css do the reordering,
- * so the reading order stays headline, lede, app, install, buttons.
- */
+/** Headline, one sentence, two actions, then the real app: the main window with the
+ * menu bar popover over its corner. */
 export function Hero() {
+  const { title, window: win, popover } = HERO;
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <div className="wrap hero-grid">
-        <div className="hero-head">
-          <p className="status">{HERO.status}</p>
-          <h1 id="hero-title">{HERO.title}</h1>
-          <p className="dek">{HERO.lede}</p>
+    <section className="hero wrap" aria-labelledby="hero-title">
+      <h1 id="hero-title">
+        {title.first}
+        <br />
+        {title.second} <em>{title.accent}</em>
+      </h1>
+      <div className="hero-row">
+        <p className="sub">{HERO.lede}</p>
+        <HeroActions />
+      </div>
+      <div className="stage">
+        <div className="win">
+          <Shot name={win.shot} alt={win.alt} eager />
         </div>
-
-        <Tour />
-
-        <div className="hero-rest">
-          <InstallLine />
-          <DownloadActions />
-          <Platforms />
-          <ul className="facts" aria-label="Facts">
-            {HERO.facts.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
+        <div className="pop">
+          {/* Not eager: narrow screens hide the popover, and a lazy image there is never fetched. */}
+          <Shot name={popover.shot} alt={popover.alt} {...POPOVER} />
         </div>
       </div>
     </section>

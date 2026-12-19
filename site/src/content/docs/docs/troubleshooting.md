@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: "Common problems and how to fix them."
+description: "Fixes for Yardmaster problems: the macOS unidentified developer warning, ports with no project, sessions not detected, empty limits, a missing MCP server."
 ---
 
 Most problems come down to a permission the operating system asked for, a source that is off

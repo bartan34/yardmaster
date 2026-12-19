@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from "react";
-import { COMING_SOON, DOWNLOADS, LINKS, PRIMARY_DOWNLOAD, RELEASED, type DownloadOs } from "../../content";
-import { Button, GitHubIcon } from "../ui";
+import { DownloadSimple, GithubLogo } from "@phosphor-icons/react";
+import {
+  COMING_SOON,
+  DOWNLOAD_BUTTONS,
+  HERO,
+  LINKS,
+  PRIMARY_DOWNLOAD,
+  RELEASED,
+  type DownloadOs,
+} from "../../content";
+import { CommandBox } from "../ui";
 
 /* The visitor's system, read once on the client. The server render and the first
    client render say macOS (the default), then React swaps in the real value. A
@@ -27,51 +36,51 @@ function useOs(): DownloadOs {
 }
 
 /**
- * The call to action under the install box. Released: a primary Download button for
- * the visitor's system, GitHub, and the other downloads as plain links below.
- * Not released: a link to the docs and GitHub, nothing that would 404 as a download.
+ * The hero's two actions: the install command with Copy, and the app download for the
+ * visitor's system. Not released: the docs and GitHub, nothing that would 404.
  */
-export function DownloadActions() {
+export function HeroActions() {
   const os = useOs();
-
   if (!RELEASED) {
     return (
-      <div className="actions">
-        <Button tone="ink" href={LINKS.docs}>
+      <div className="cta">
+        <a className="btn btn-amber" href={LINKS.docs}>
           {COMING_SOON.cta}
-        </Button>
-        <Button href={LINKS.github}>
-          <GitHubIcon />
+        </a>
+        <a className="btn btn-ghost" href={LINKS.github}>
+          <GithubLogo className="ico" aria-hidden="true" />
           View on GitHub
-        </Button>
+        </a>
       </div>
     );
   }
-
-  const primary = PRIMARY_DOWNLOAD[os];
-  const others = Object.values(DOWNLOADS).filter((d) => d.url !== primary.url);
   return (
-    <>
-      <div className="actions">
-        <Button tone="ink" href={primary.url}>
-          Download for {os}
-        </Button>
-        <Button href={LINKS.github}>
-          <GitHubIcon />
-          View on GitHub
-        </Button>
-      </div>
-      <p className="dl-others">
-        Also:{" "}
-        {others.map((d, i) => (
-          <span key={d.url}>
-            {i > 0 && " · "}
-            <a className="link" href={d.url}>
-              {d.os} {d.label.split(",")[0]}
-            </a>
-          </span>
-        ))}
-      </p>
-    </>
+    <div className="cta">
+      <CommandBox command={HERO.command} copyLabel="Copy the install command" />
+      <a className="btn btn-ghost" href={PRIMARY_DOWNLOAD[os].url}>
+        <DownloadSimple className="ico" aria-hidden="true" />
+        {HERO.download}
+      </a>
+    </div>
+  );
+}
+
+/** One download per system; the visitor's own is the filled button. */
+export function DownloadButtons() {
+  const os = useOs();
+  return (
+    <div className="dl">
+      {DOWNLOAD_BUTTONS.map((d) => (
+        <a
+          key={d.os}
+          className={d.os === os ? "btn btn-amber" : "btn btn-ghost"}
+          href={d.url}
+          aria-label={`Download Yardmaster for ${d.os} (${d.label})`}
+        >
+          <DownloadSimple className="ico" aria-hidden="true" />
+          {d.os}
+        </a>
+      ))}
+    </div>
   );
 }

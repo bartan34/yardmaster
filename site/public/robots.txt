@@ -1,0 +1,5 @@
+# getyardmaster.app: everything may be crawled.
+User-agent: *
+Allow: /
+
+Sitemap: https://getyardmaster.app/sitemap-index.xml

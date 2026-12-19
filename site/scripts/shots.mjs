@@ -1,12 +1,15 @@
 // Captures the real app UI (app `pnpm dev` with fixture data on :1420) with headless
-// Chrome over the DevTools protocol, in dark and light. Run `pnpm --dir ../app dev`
+// Chrome over the DevTools protocol: the docs figures in dark and light, the landing
+// figures in dark. Run `pnpm --dir ../app dev`
 // first, then `pnpm shots` (everything), `pnpm shots landing`, `pnpm shots docs`, or
 // `pnpm shots docs now-ports reclaim-trash` (some shots by name). Node 22+.
 //
-// Landing figures go to public/shots/<name>-<scheme>.webp (og-dark.png for link previews); docs figures to
-// public/shots/docs/<name>-<scheme>.webp. A shot's `steps` run in the page in order
-// after it settles; each is an expression over the helpers in shot-steps.js, e.g.
-// `click("Risks")`, `scrollTo("Agents")`, `type("input", "rate limiter")`.
+// Landing figures go to public/shots/<name>-dark.webp, docs figures to
+// public/shots/docs/<name>-<scheme>.webp. The picture for link previews
+// (og-dark.png) is not the app but a page of its own, og-card.html. A shot's `steps`
+// run in the page in order after it settles; each is an expression over the helpers
+// in shot-steps.js, e.g. `click("Risks")`, `scrollTo("Agents")`,
+// `type("input", "rate limiter")`.
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -27,26 +30,32 @@ const SCAN = ["click('Scan now')", "sleep(1800)"];
 // Scrolls every scroll area back to the top (a sheet that opened mid-page).
 const TOP = "document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; })";
 const SKILL_FIELD = "input[placeholder^='owner/repo']";
+// Reclaim's own list of groups and targets: the overview names the same targets again
+// (suggestions, the map, the ledger), so a target is clicked inside this list.
+const RECLAIM_LIST = "nav[aria-label=\"Reclaim\"]";
+const inList = (name) => `click('${name}', 0, '${RECLAIM_LIST}')`;
 
+// The landing page is dark only, so its figures are captured in dark only.
+const DARK = { schemes: ["dark"] };
 const LANDING = [
-  // The tray popover, one capture per tab (the landing's menu-bar demo switches them).
-  { name: "pop-now", ...POP_TALL },
-  { name: "pop-limits", ...POP_TALL, steps: ["click('Limits')"] },
-  { name: "pop-sessions", ...POP_TALL, steps: ["click('Sessions')"] },
-  { name: "pop-ports", ...POP_TALL, steps: ["click('Ports')"] },
-  { name: "pop-tokens", ...POP_TALL, steps: ["click('Tokens')"] },
-  { name: "pop-disk", ...POP_TALL, steps: ["click('Disk')"] },
-  { name: "now", ...tab("now") },
-  // The hero tour (components/landing/Tour.tsx) also uses `now` and `reclaim`; its
-  // camera boxes are percentages of these captures, so check them after a recapture.
-  { name: "now-open", ...tab("now"), steps: ["scrollTo('Agents')", "click('Add a health check endpoint')", "blur()"] },
-  { name: "reclaim", ...tab("reclaim") },
-  { name: "history", ...tab("history") },
-  { name: "usage", ...tab("usage") },
-  { name: "hygiene", ...tab("hygiene"), steps: [...SCAN, "click('GitHub token')", "blur()"] },
-  { name: "config", ...tab("config"), steps: ["click('Skills')"] },
-  // Link previews (og:image): PNG, the size social sites crop to.
-  { name: "og", url: tab("now").url, width: 1200, height: 630, format: "png", schemes: ["dark"] },
+  // The tray popover: the hero (Now) and the tray tile (Limits, Disk).
+  { name: "pop-now", ...POP_TALL, ...DARK },
+  { name: "pop-limits", ...POP_TALL, ...DARK, steps: ["click('Limits')"] },
+  { name: "pop-disk", ...POP_TALL, ...DARK, steps: ["click('Disk')"] },
+  // The main window: the hero (Now) and one capture per feature tab.
+  { name: "now", ...tab("now"), ...DARK },
+  { name: "now-open", ...tab("now"), ...DARK, steps: ["scrollTo('Agents')", "click('Add a health check endpoint')", "blur()"] },
+  { name: "reclaim", ...tab("reclaim"), ...DARK },
+  { name: "history", ...tab("history"), ...DARK },
+  { name: "usage", ...tab("usage"), ...DARK },
+  // The Safety section also shows a piece of `hygiene` (the finding with its masked
+  // value): `.crop` in styles/landing.css places it in percentages of this capture,
+  // so check it after a recapture.
+  { name: "hygiene", ...tab("hygiene"), ...DARK, steps: [...SCAN, "click('GitHub token')", "blur()"] },
+  { name: "config", ...tab("config"), ...DARK, steps: ["click('Skills')"] },
+  // Link previews (og:image): og-card.html, the headline beside the `now` capture
+  // above (so it comes after it), as a PNG at the size social sites crop to.
+  { name: "og", page: new URL("./og-card.html", import.meta.url).href, width: 1200, height: 630, scale: 1, format: "png", ...DARK },
 ];
 
 const DOCS = [
@@ -63,20 +72,22 @@ const DOCS = [
   { name: "now-menu", ...tab("now"), steps: ["rightClick('storefront/web')"] },
   // Reclaim
   { name: "reclaim-overview", ...tab("reclaim") },
-  { name: "reclaim-target", ...tab("reclaim"), steps: ["click('npm cache')"] },
+  { name: "reclaim-target", ...tab("reclaim"), steps: [inList("npm cache")] },
   { name: "reclaim-quick", ...tab("reclaim"), steps: ["click('Quick clean')", "sleep(800)", TOP] },
-  { name: "reclaim-chosen", ...tab("reclaim"), steps: ["click('Android virtual devices')", "css('main [role=checkbox]', 0)", "css('main [role=checkbox]', 1)", "blur()"] },
-  { name: "reclaim-elsewhere", ...tab("reclaim"), steps: ["click('Docker virtual disk')"] },
-  { name: "reclaim-simulator", ...tab("reclaim"), steps: ["click('Simulator devices')", "click('Run…')", "sleep(800)", "blur()"] },
-  { name: "reclaim-idle", ...tab("reclaim"), steps: ["click('Idle projects')"] },
+  { name: "reclaim-chosen", ...tab("reclaim"), steps: [inList("Android virtual devices"), "css('main [role=checkbox]', 0)", "css('main [role=checkbox]', 1)", "blur()"] },
+  { name: "reclaim-elsewhere", ...tab("reclaim"), steps: [inList("Docker virtual disk")] },
+  { name: "reclaim-simulator", ...tab("reclaim"), steps: [inList("Simulator devices"), "click('Run…')", "sleep(800)", "blur()"] },
+  { name: "reclaim-idle", ...tab("reclaim"), steps: [inList("Idle projects")] },
   {
     name: "reclaim-downloads",
     ...tab("settings"),
     steps: [
       "css('[aria-label=\"Old installers in Downloads\"]')",
       "click('Reclaim', 0, 'aside')",
+      // The overview on screen was measured before the setting changed.
+      "css('[aria-label=\"Measure again\"]')",
       "sleep(1500)",
-      "click('Old installers and archives')",
+      inList("Old installers and archives"),
       "css('main [role=checkbox]', 1)",
       "blur()",
     ],
@@ -91,8 +102,8 @@ const DOCS = [
   { name: "history-prompts", ...tab("history"), steps: ["click('Prompts')", "sleep(800)"] },
   { name: "history-commands", ...tab("history"), steps: ["click('Commands')", "click('Risky only')", "sleep(600)", "blur()"] },
   // Usage
-  { name: "usage-tokens", ...tab("usage"), steps: ["scrollTo('Tokens')", "click('7 d')", "blur()"] },
-  { name: "usage-limits", ...tab("usage") },
+  { name: "usage-tokens", ...tab("usage"), steps: ["click('7 d')", "blur()"] },
+  { name: "usage-limits", ...tab("usage"), steps: ["scrollTo('Limits', 0, 36)"] },
   { name: "popover-limits", ...POP, steps: ["click('Limits')"] },
   { name: "popover-sessions", ...POP, steps: ["click('Sessions')"] },
   // Config
@@ -117,7 +128,7 @@ const DOCS = [
   { name: "hygiene-finding", ...tab("hygiene"), steps: [...SCAN, "click('GitHub token')", "blur()"] },
   { name: "hygiene-archive", ...tab("hygiene"), steps: [...SCAN, "click('Move all 2 chats with findings to the Trash')", "sleep(800)", "blur()"] },
   { name: "hygiene-risks", ...tab("hygiene"), steps: ["scrollTo('Risky actions')", "sleep(600)"] },
-  { name: "hygiene-audit", ...tab("hygiene"), steps: ["scrollTo('Session audit')", "click('Pick a session')", "sleep(800)", "click('Add a health check endpoint')", "sleep(1000)", "blur()"] },
+  { name: "hygiene-audit", ...tab("hygiene"), steps: ["scrollTo('Session audit')", "click('Pick a session')", "sleep(800)", "click('Add a health check endpoint')", "sleep(1000)", "scrollTo('Session audit')", "blur()"] },
   { name: "settings-hygiene", ...tab("settings"), steps: ["click('Notifications')", "scrollTo('Hygiene')"] },
   { name: "settings-appearance", ...tab("settings"), steps: ["click('Appearance')"] },
 ];
@@ -208,13 +219,13 @@ async function capture(shot, scheme) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: shot.width,
       height: shot.height,
-      deviceScaleFactor: 2,
+      deviceScaleFactor: shot.scale ?? 2,
       mobile: false,
     });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: scheme }],
     });
-    await cdp.send("Page.navigate", { url: APP + shot.url });
+    await cdp.send("Page.navigate", { url: shot.page ?? APP + shot.url });
     await sleep(2500); // first scan + skeleton settle in the mock backend
     await cdp.send("Runtime.evaluate", { expression: HELPERS });
     for (const expression of shot.steps ?? []) await step(cdp, expression);

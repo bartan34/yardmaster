@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- The picture link previews show (public/shots/og-dark.png, 1200 x 630): the landing
+     page's headline beside the `now` capture. `pnpm shots landing` renders this file;
+     it reads the fonts from node_modules and the capture from public/shots. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Yardmaster link preview</title>
+    <style>
+      @font-face {
+        font-family: "Geist Variable";
+        font-weight: 100 900;
+        src: url("../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Geist Mono Variable";
+        font-weight: 100 900;
+        src: url("../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2")
+          format("woff2");
+      }
+      /* The landing page's colours (src/styles/landing.css). */
+      :root {
+        --bg: #0d0c0b;
+        --pane: #141311;
+        --ink: #ebe6de;
+        --ink-2: #b9b2a8;
+        --ink-3: #8a8277;
+        --line-2: rgba(235, 230, 222, 0.2);
+        --amber: #f2a54a;
+      }
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        margin: 0;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .card {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      .text {
+        position: absolute;
+        inset: 56px auto 56px 64px;
+        display: flex;
+        width: 452px;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font: 600 24px/1 "Geist Mono Variable", ui-monospace, monospace;
+        letter-spacing: -0.02em;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+      h1 {
+        margin: 0;
+        font: 600 50px/1.08 "Geist Mono Variable", ui-monospace, monospace;
+        letter-spacing: -0.055em;
+        white-space: nowrap;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--amber);
+      }
+      p {
+        margin: 22px 0 0;
+        font: 400 21px/1.45 "Geist Variable", system-ui, sans-serif;
+        color: var(--ink-2);
+      }
+      .foot {
+        font: 450 17px/1 "Geist Mono Variable", ui-monospace, monospace;
+        letter-spacing: -0.01em;
+        color: var(--ink-3);
+      }
+      .win {
+        position: absolute;
+        top: 92px;
+        left: 556px;
+        width: 940px;
+        overflow: hidden;
+        border: 1px solid var(--line-2);
+        border-radius: 12px;
+        background: var(--pane);
+        box-shadow:
+          0 60px 140px -60px rgba(242, 165, 74, 0.22),
+          0 30px 80px -30px #000;
+      }
+      .win img {
+        display: block;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="text">
+        <div class="brand"><img src="../public/favicon.svg" alt="" />Yardmaster</div>
+        <div>
+          <h1>Mission control<br />for the AI<br />coding agents<br /><em>on your machine.</em></h1>
+          <p>Live sessions, ports, tokens, and disk.<br />Open source, no account.</p>
+        </div>
+        <div class="foot">getyardmaster.app</div>
+      </div>
+      <div class="win"><img src="../public/shots/now-dark.webp" alt="" /></div>
+    </div>
+  </body>
+</html>
