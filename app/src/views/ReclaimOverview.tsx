@@ -551,14 +551,9 @@ function SuggestionCard({ s, onOpen, onClean }: { s: Suggestion; onOpen: (id: st
         <span className="min-w-0 flex-1 truncate text-ui font-medium text-foreground" title={t.name}>
           {t.name}
         </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="tnum min-w-0 truncate font-mono text-title text-foreground" title={s.headline}>
-          {s.headline}
-        </span>
-        <span className="flex-1" />
         <ClassTag cls={t.class} label={t.class_label} />
       </div>
+      <p className="tnum text-title font-strong text-foreground [text-wrap:balance]">{s.headline}</p>
       <div className="flex flex-1 flex-col gap-0.5 text-meta text-muted-foreground [text-wrap:pretty]">
         {s.action !== "clean" && (
           <p className="line-clamp-2" title={s.why}>

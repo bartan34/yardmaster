@@ -663,11 +663,16 @@ function FindingItem({ finding: f, onGo }: { finding: ConfigFinding; onGo: (f: C
         </RowActions>
       )}
       {goLabel && (
-        <span className="flex shrink-0 items-center gap-1 self-center text-meta text-muted-foreground" aria-hidden>
-          {goLabel}
-          <span className="-rotate-90">
-            <Chevron open={false} />
-          </span>
+        <span className="shrink-0 self-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            trailing={<Icon.ChevronRight />}
+            title={f.target ? t("config.finding.openAt", { section: goLabel }) : undefined}
+            onClick={() => onGo(f)}
+          >
+            {t("config.finding.open", { section: goLabel })}
+          </Button>
         </span>
       )}
     </li>

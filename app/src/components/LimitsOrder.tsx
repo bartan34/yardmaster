@@ -272,7 +272,7 @@ export function HideWindowButton({ title, onHide }: { title: string; onHide: () 
       title={t("settings.order.hideBar")}
       aria-label={t("settings.order.hideTitle", { title })}
       onClick={onHide}
-      className={`${BTN} bg-background opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
+      className={`${BTN} bg-card opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
     >
       <svg {...SVG}>
         <path d="M4 4l8 8M12 4l-8 8" />
@@ -374,12 +374,16 @@ export function SortableCards({
   );
 }
 
-/** "Hidden: Cursor, Gemini CLI": one quiet line; a click on a name shows that tool again. */
+/**
+ * "Hidden: Cursor, Gemini CLI": one quiet line; a click on a name shows that tool again.
+ * It adds vertical room only; the panel that holds it owns the side inset (the Usage card's
+ * own padding, the popover's `px-2.5`), so the text lines up with its neighbours.
+ */
 export function HiddenDrawer({ hidden, onShow }: { hidden: UsageLimits[]; onShow: (key: string) => void }) {
   const { t } = useT();
   if (hidden.length === 0) return null;
   return (
-    <p className="px-2.5 py-1.5 text-fine text-muted-foreground">
+    <p className="py-1.5 text-fine text-muted-foreground">
       {t("settings.order.hidden")}{" "}
       {hidden.map((l, i) => (
         <span key={limitKey(l)}>

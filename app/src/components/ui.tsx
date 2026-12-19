@@ -6,9 +6,9 @@ import { useSlidingIndicator } from "./Segmented";
 export { MENU_AFTER, Segmented, type SegmentOption } from "./Segmented";
 
 /*
-  Primitives shared by every view (Studio, notes/redesign/foundation/PRIMITIVES.md). Keep
+  Primitives shared by every view (Studio, see docs/design.md). Keep
   them dumb: no port logic, no IPC. Floating things live beside them: `Dialog.tsx`
-  (dialogs and confirm sheets), `Floating.tsx` (popover, menu, tooltip), `Toast.tsx`.
+  (dialogs and confirm sheets), `Floating.tsx` (popover, menu, tooltip).
 */
 
 export type ButtonVariant = "ghost" | "secondary" | "soft" | "primary" | "destructive" | "destructive-solid";

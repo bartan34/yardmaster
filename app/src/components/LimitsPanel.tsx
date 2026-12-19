@@ -74,7 +74,9 @@ export function LimitsPanel({ limits, settings }: { limits: UsageLimits[] | null
         cards.map((c) => <div key={c.key}>{c.node}</div>)
       )}
       {arranging ? (
-        <HiddenDrawer hidden={layout.hidden} onShow={layout.show} />
+        <div className="px-2.5">
+          <HiddenDrawer hidden={layout.hidden} onShow={layout.show} />
+        </div>
       ) : (
         <div className="flex items-center justify-between gap-2 pl-2.5">
           <span className="tnum truncate text-fine text-muted-foreground">

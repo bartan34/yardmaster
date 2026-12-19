@@ -37,8 +37,9 @@ interface Place {
 }
 
 /**
- * Measures the chosen item inside `row` and follows it: on a new choice, when the row
- * resizes (fonts, the text-size setting, a kept view shown again), and on first paint
+ * Measures the chosen item inside `row` and follows it: on a new choice, when the row or
+ * an item resizes (fonts, the text-size setting, a kept view shown again, a trailing
+ * control coming or going), and on first paint
  * before the browser draws, so the indicator never flashes at the wrong place.
  */
 export function useSlidingIndicator(index: number) {
@@ -69,8 +70,11 @@ export function useSlidingIndicator(index: number) {
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => measure());
     observer.observe(node);
+    // The items too: a trailing control or a count badge can reflow them inside a row
+    // that keeps its own size.
+    for (const item of items.current) if (item) observer.observe(item);
     return () => observer.disconnect();
-  }, [measure]);
+  });
 
   const ref = (i: number) => (el: HTMLElement | null) => {
     items.current[i] = el;

@@ -203,6 +203,7 @@ export function CleanDialog({
             {t("reclaim.clean.goes")}
             <span className="tnum ml-auto font-mono text-fine font-regular text-muted-foreground">
               {t("reclaim.clean.goesCount", { count: preview.count, size: preview.size })}
+              {preview.frees ? ` · ${preview.frees}` : ""}
             </span>
           </h3>
           <ul aria-label={t("reclaim.clean.goes")} className="flex flex-col rounded-md bg-muted">
