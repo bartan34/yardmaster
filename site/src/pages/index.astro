@@ -38,6 +38,48 @@ async function readContributors(): Promise<Contributor[] | null> {
 }
 
 const contributors = await readContributors();
+
+const SITE = "https://getyardmaster.app/";
+const TITLE = "Yardmaster: mission control for AI coding agents";
+const DESCRIPTION =
+  "See which AI coding agents are running on your machine and the ports, tokens, and disk each one holds, then clean up after them. Free, open source, no account.";
+const SOCIAL = "Mission control for the AI coding agents on your machine. Live sessions, ports, disk, and tokens. Open source, no account.";
+const IMAGE = `${SITE}shots/og-dark.png`;
+const IMAGE_ALT = "The Yardmaster app: live AI coding agent sessions with the ports, tokens, and disk each one holds.";
+
+/* Structured data: what the page is about, for search engines. No rating and no
+   version: only what stays true between releases. */
+const structured = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE}#website`,
+      url: SITE,
+      name: "Yardmaster",
+      description: SOCIAL,
+      inLanguage: "en",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE}#app`,
+      name: "Yardmaster",
+      url: SITE,
+      description: DESCRIPTION,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "macOS, Windows, Linux",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      isAccessibleForFree: true,
+      license: "https://opensource.org/licenses/MIT",
+      image: IMAGE,
+      screenshot: `${SITE}shots/now-dark.webp`,
+      downloadUrl: `${GITHUB}/releases/latest`,
+      softwareHelp: `${SITE}docs/`,
+      sameAs: [GITHUB],
+    },
+  ],
+};
+const structuredJson = JSON.stringify(structured).replace(/</g, "\\u003c");
 ---
 
 <!doctype html>
@@ -45,38 +87,32 @@ const contributors = await readContributors();
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Yardmaster. Mission control for the AI coding agents on your machine.</title>
-    <meta
-      name="description"
-      content="See which AI coding agents are running, what they hold, what they use, and what they leave behind. Live sessions, ports, disk, and tokens. Open source, MIT, no telemetry, no account."
-    />
-    <script is:inline>
-      try {
-        var t = localStorage.getItem("theme");
-        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-      } catch (e) {}
-    </script>
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d0c0b" />
+    <title>{TITLE}</title>
+    <meta name="description" content={DESCRIPTION} />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href={SITE} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-256.png" />
-    <meta property="og:title" content="Yardmaster" />
-    <meta
-      property="og:description"
-      content="Mission control for the AI coding agents on your machine. Live sessions, ports, disk, tokens. Open source, no telemetry, no account."
-    />
+    <link rel="preload" as="image" href="/shots/now-dark.webp" type="image/webp" fetchpriority="high" />
+    <meta property="og:site_name" content="Yardmaster" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://getyardmaster.app/" />
-    <meta property="og:image" content="https://getyardmaster.app/shots/og-dark.png" />
+    <meta property="og:url" content={SITE} />
+    <meta property="og:title" content={TITLE} />
+    <meta property="og:description" content={SOCIAL} />
+    <meta property="og:image" content={IMAGE} />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Yardmaster: local mission control for AI coding agents on macOS, Windows, and Linux" />
+    <meta property="og:image:alt" content={IMAGE_ALT} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Yardmaster" />
-    <meta
-      name="twitter:description"
-      content="Mission control for the AI coding agents on your machine. Live sessions, ports, disk, tokens. Open source, MIT, no telemetry."
-    />
-    <meta name="twitter:image" content="https://getyardmaster.app/shots/og-dark.png" />
+    <meta name="twitter:title" content={TITLE} />
+    <meta name="twitter:description" content={SOCIAL} />
+    <meta name="twitter:image" content={IMAGE} />
+    <meta name="twitter:image:alt" content={IMAGE_ALT} />
+    <script type="application/ld+json" is:inline set:html={structuredJson} />
   </head>
   <body>
     <div id="root"><Landing client:load contributors={contributors} /></div>

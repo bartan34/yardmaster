@@ -7,6 +7,10 @@ import tailwindcss from "@tailwindcss/vite";
 // island) and the docs (Starlight, src/content/docs/docs/ so URLs start with /docs/).
 // Cloudflare Pages deploys `dist/`. Tailwind is imported only by the landing page
 // (src/styles/landing.css); Starlight pages load docs.css and Starlight's own styles.
+const SOCIAL_IMAGE = "https://getyardmaster.app/shots/og-dark.png";
+const SOCIAL_IMAGE_ALT =
+  "The Yardmaster app: live AI coding agent sessions with the ports, tokens, and disk each one holds.";
+
 export default defineConfig({
   site: "https://getyardmaster.app",
   server: { port: 5180 },
@@ -25,7 +29,21 @@ export default defineConfig({
       lastUpdated: true,
       pagefind: true,
       customCss: ["./src/styles/docs.css"],
-      components: { SiteTitle: "./src/components/docs/SiteTitle.astro" },
+      components: {
+        SiteTitle: "./src/components/docs/SiteTitle.astro",
+        Head: "./src/components/docs/Head.astro",
+      },
+      // Link previews of a docs page show the same picture as the landing page.
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: SOCIAL_IMAGE } },
+        { tag: "meta", attrs: { property: "og:image:type", content: "image/png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: SOCIAL_IMAGE_ALT } },
+        { tag: "meta", attrs: { name: "twitter:image", content: SOCIAL_IMAGE } },
+        { tag: "meta", attrs: { name: "twitter:image:alt", content: SOCIAL_IMAGE_ALT } },
+        { tag: "meta", attrs: { name: "robots", content: "max-image-preview:large" } },
+      ],
       sidebar: [
         {
           label: "Getting started",

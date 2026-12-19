@@ -1,6 +1,6 @@
 ---
 title: How attribution works
-description: "How a listening process becomes a project and an agent session."
+description: "How Yardmaster works out which project, framework, and AI agent session owns a listening port, how it spots orphans and leftovers, and where detection stops."
 ---
 
 Yardmaster reads the operating system's socket tables to see which ports are open. It then

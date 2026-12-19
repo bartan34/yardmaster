@@ -24,17 +24,30 @@ once with `pnpm astro telemetry disable` (or set `ASTRO_TELEMETRY_DISABLED=1`).
 ```
 astro.config.mjs        Astro, React, Starlight (sidebar, title, edit link), Tailwind (Vite plugin)
 src/pages/index.astro   the landing page: <head> plus one React island (src/Landing.tsx)
-src/Landing.tsx         ThemeProvider + App; src/sections, src/components, src/content.ts, src/theme.tsx
-src/styles/landing.css  Tailwind and the landing's tokens; imported by index.astro only
+src/Landing.tsx         App; src/sections, src/components, src/content.ts (every string)
+src/styles/landing.css  Tailwind's reset and the landing's styles (dark only); imported by index.astro only
 src/content/docs/docs/  the docs (Markdown/MDX); the path is the URL
-src/components/docs/    UiPath, Shot, SafetyNote, SiteTitle (docs components)
+src/components/docs/    UiPath, Shot, SafetyNote, SiteTitle, Head (docs components)
 src/styles/docs.css     Starlight theme variables; loaded by docs pages only
-public/                 static files (favicon.svg, shots/, _headers); same paths as before
+public/                 static files (favicon.svg, shots/, _headers, robots.txt, llms.txt)
 scripts/                shots.mjs, demo-gif.mjs
 ```
 
 The landing and the docs do not share CSS: Tailwind's reset is imported by the landing
 only, and Starlight's styles by the docs only.
+
+## Search engines and link previews
+
+- `public/robots.txt` allows everything and names the sitemap (`sitemap-index.xml`, written
+  by the build from every page).
+- The landing's `<head>` is in `src/pages/index.astro`: title, description, canonical URL,
+  Open Graph and Twitter tags, and JSON-LD (`WebSite`, `SoftwareApplication`). Keep the
+  title under 60 characters and the description under 160.
+- Docs pages get theirs from Starlight; `astro.config.mjs` adds the preview image and
+  `src/components/docs/Head.astro` adds JSON-LD (`TechArticle`, `BreadcrumbList`). A page's
+  `description` in its frontmatter is what search results show: one or two sentences,
+  110 to 160 characters.
+- The preview image is `public/shots/og-dark.png` (1200×630), from `pnpm shots landing og`.
 
 ## Docs
 
@@ -48,7 +61,8 @@ Search is Pagefind, built at the end of `pnpm build`.
 
 ## Refresh the captures
 
-The images in `public/shots/` are the app's own UI, light and dark, at 2x. When the
+The images in `public/shots/` are the app's own UI at 2x: dark for the landing page
+(it has no light theme), light and dark for the docs (`public/shots/docs/`). When the
 app's look changes:
 
 ```bash
@@ -74,7 +88,7 @@ functions, no environment variables, no analytics.
 
 | Package | Why | License |
 |---|---|---|
-| `@phosphor-icons/react` | the eight interface icons | MIT |
+| `@phosphor-icons/react` | the interface icons | MIT |
 | `@fontsource-variable/geist`, `-geist-mono` | self-hosted Geist, same mono the app uses | MIT (fonts OFL 1.1) |
 | `simple-icons` | brand marks in the "works with" row, same source as the app | CC0 |
 | `astro` | static site build | MIT |
