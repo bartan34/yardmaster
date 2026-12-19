@@ -263,7 +263,7 @@ export function ShareBar({ row }: { row: UsageShare }) {
 /** One row of the popover's distribution lists: dot, label, a narrow bar, value, percent. */
 export function CompactShareRow({ row }: { row: UsageShare }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_44px_auto_32px] items-center gap-2 rounded-md px-2.5 py-1 hover:bg-muted">
+    <li className="grid grid-cols-[minmax(0,1fr)_44px_auto_32px] items-center gap-2 rounded-md px-2.5 py-1 transition-colors duration-[var(--dur)] hover:bg-accent">
       <div className="flex min-w-0 items-center gap-2">
         {row.agent !== null && <VendorDot agent={agentId(row.agent)} />}
         <span className="truncate text-body text-foreground" title={row.detail ? `${row.label}\n${row.detail}` : row.label}>
