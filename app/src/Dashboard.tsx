@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { APP_NAME, isShown, PortsView } from "./App";
+import { useEffect, useState, type ReactNode } from "react";
+import { APP_NAME, isShown } from "./App";
 import { Icon } from "./components/icons";
 import { NavItem, Sidebar, WindowShell } from "./components/Shell";
 import { Settings } from "./components/Settings";
@@ -8,8 +8,7 @@ import { useConfig } from "./hooks/useConfig";
 import { usePorts } from "./hooks/usePorts";
 import { useSessions } from "./hooks/useSessions";
 import { useSpace } from "./hooks/useSpace";
-import { NowCustomize } from "./components/NowCustomize";
-import { NowBoard } from "./components/NowTiles";
+import { NowView } from "./components/now/NowView";
 import { getNowUsage, onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
 import type { DashboardTab, DashboardTabPayload, NowUsage, ReclaimFocus } from "./types";
 import { ConfigView } from "./views/ConfigView";
@@ -101,15 +100,14 @@ export function Dashboard() {
       if (pillar) {
         e.preventDefault();
         setTab(pillar);
-      } else if (e.key === "," && tab !== "now") {
-        // On Now, PortsView handles ⌘, itself and calls back into this window.
+      } else if (e.key === ",") {
         e.preventDefault();
         setTab("settings");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab]);
+  }, []);
 
   // The hour strip and "today" move with the clock even when no session changes.
   const [hourTick, setHourTick] = useState(0);
@@ -135,10 +133,9 @@ export function Dashboard() {
     };
   }, [sessions.data, hourTick]);
 
-  const openSettings = useCallback(() => setTab("settings"), []);
   const shownPorts = ports.rows.filter(isShown).length;
   const storage = sessions.data?.storage;
-  // Reclaim's overview is owned once for the window and shared with NowBoard and ReclaimView.
+  // Reclaim's overview is owned once for the window and shared with Now and ReclaimView.
   const space = useSpace();
   const reclaimSize = space.data && space.data.safe > 0 ? space.data.safe_label : null;
   const reclaimTitle = space.data
@@ -237,26 +234,7 @@ export function Dashboard() {
       }
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {tab === "now" && (
-          <PortsView
-            ports={ports}
-            config={config}
-            mode="window"
-            onOpenSettings={openSettings}
-            headerActions={<NowCustomize settings={config.config.app} />}
-            layout={(lists) => (
-              <NowBoard
-                settings={config.config.app}
-                agents={ports.agents}
-                limits={ports.limits}
-                usage={usage}
-                space={space.data}
-                onOpen={setTab}
-                lists={lists}
-              />
-            )}
-          />
-        )}
+        {tab === "now" && <NowView ports={ports} config={config} usage={usage} space={space.data} onOpen={setTab} />}
         {mounted("reclaim") && (
           <Kept shown={tab === "reclaim"}>
             <ReclaimView sessions={sessions} space={space} focus={reclaimFocus} />
@@ -299,7 +277,7 @@ export function Dashboard() {
           </Kept>
         )}
         {tab === "settings" && (
-          <div className="mx-auto flex h-full w-full max-w-[560px] flex-col pt-3">
+          <div className="flex h-full min-h-0 flex-col">
             <Settings payload={config} />
           </div>
         )}
