@@ -3,8 +3,8 @@ import { Icon } from "../components/icons";
 import { fmtCount, stepErrorText } from "../components/SpotlightParts";
 import { SpotlightNow, SpotlightSince } from "../components/SpotlightImpact";
 import { AddFolderSheet, ApplySheet, TurnOffSheet } from "../components/SpotlightSheets";
-import { SpotlightTable } from "../components/SpotlightTable";
-import { Button, IconButton, SkeletonRows, SwitchButton } from "../components/ui";
+import { SpotlightTiles } from "../components/SpotlightTiles";
+import { Button, Card, IconButton, Notice, SkeletonRows, SwitchButton } from "../components/ui";
 import { useSpotlight } from "../hooks/useSpotlight";
 import { language, useT } from "../i18n";
 import {
@@ -50,12 +50,18 @@ export function SpotlightView() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <ViewHeader title={t("spotlight.title")} subtitle={error ? undefined : t("spotlight.subtitle.measuring")} />
-        <main className="px-5">
+        <main className="px-[var(--view-pad)]">
           {error ? (
-            <div className="flex items-center gap-2">
-              <p className="text-meta text-destructive-ink">{t("spotlight.error.load", { message: error })}</p>
-              <Button onClick={state.refresh}>{t("common.retry")}</Button>
-            </div>
+            <Notice
+              tone="destructive"
+              action={
+                <Button size="sm" variant="secondary" onClick={state.refresh}>
+                  {t("common.retry")}
+                </Button>
+              }
+            >
+              {t("spotlight.error.load", { message: error })}
+            </Notice>
           ) : (
             <SkeletonRows count={6} />
           )}
@@ -165,34 +171,40 @@ export function SpotlightView() {
       .finally(() => setEnabling(false));
   };
 
+  const pill = applying !== null && sheet === null ? "busy" : applying === null && waiting.length > 0 && interactive && sheet === null ? "waiting" : null;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col">
       <ViewHeader title={t("spotlight.title")} subtitle={subtitle}>
-        <IconButton label={measuring ? t("spotlight.subtitle.measuring") : t("spotlight.refresh")} busy={measuring} onClick={state.refresh}>
+        <IconButton size="md" label={measuring ? t("spotlight.subtitle.measuring") : t("spotlight.refresh")} busy={measuring} onClick={state.refresh}>
           <span className={measuring ? "spin" : "inline-flex"}>
             <Icon.Refresh />
           </span>
         </IconButton>
         {enabled && (
-          <>
-            <span className="ml-1 text-ui text-soft-foreground">{t("spotlight.switch")}</span>
+          <span className="ml-1 flex items-center gap-2 rounded-md bg-muted py-1 pr-1.5 pl-2.5">
+            <span className="text-ui text-soft-foreground">{t("spotlight.switch")}</span>
             <SwitchButton label={t("spotlight.switch")} title={t("spotlight.turnOff")} checked disabled={applying !== null} onChange={() => setSheet("off")} />
-          </>
+          </span>
         )}
       </ViewHeader>
 
-      <main className="scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5">
-        {error && <p className="pb-2 text-meta text-destructive-ink">{t("spotlight.error.load", { message: error })}</p>}
-        {actionError && <p className="pb-2 text-meta text-destructive-ink">{t("spotlight.error.action", { message: actionError })}</p>}
+      <main className={`scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[var(--view-pad)] ${pill ? "pb-20" : "pb-6"}`}>
+        {error && <Notice tone="destructive">{t("spotlight.error.load", { message: error })}</Notice>}
+        {actionError && <Notice tone="destructive">{t("spotlight.error.action", { message: actionError })}</Notice>}
 
-        {report.api.state === "unsupported" && <p className="pb-2 text-meta text-muted-foreground">{t("spotlight.unsupported")}</p>}
+        {report.api.state === "unsupported" && <Notice tone="info">{t("spotlight.unsupported")}</Notice>}
         {report.api.state === "unavailable" && (
-          <div className="mb-2 flex items-center gap-3 rounded-md bg-muted px-3 py-2" title={report.api.detail}>
-            <p className="mr-auto text-meta text-soft-foreground [text-wrap:pretty]">{t("spotlight.unavailable")}</p>
-            <Button icon={<Icon.External />} onClick={() => void openSpotlightSettings().catch(() => undefined)}>
-              {t("spotlight.openSettings")}
-            </Button>
-          </div>
+          <Notice
+            tone="warning"
+            action={
+              <Button size="sm" variant="secondary" icon={<Icon.External />} onClick={() => void openSpotlightSettings().catch(() => undefined)}>
+                {t("spotlight.openSettings")}
+              </Button>
+            }
+          >
+            <span title={report.api.detail}>{t("spotlight.unavailable")}</span>
+          </Notice>
         )}
 
         {enabled ? (
@@ -204,7 +216,7 @@ export function SpotlightView() {
           </>
         )}
 
-        <SpotlightTable
+        <SpotlightTiles
           rows={report.rows}
           others={report.others}
           interactive={interactive}
@@ -215,37 +227,41 @@ export function SpotlightView() {
         />
 
         {report.lost.length > 0 && (
-          <p className="px-0.5 pt-3 text-fine text-muted-foreground [text-wrap:pretty]">{t("spotlight.lost", { paths: report.lost.join(", ") })}</p>
+          <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">{t("spotlight.lost", { paths: report.lost.join(", ") })}</p>
         )}
       </main>
 
-      {applying !== null && sheet === null && (
-        <div className="rise flex shrink-0 items-center gap-2 border-t border-border bg-muted py-2 pr-3.5 pl-5" aria-live="polite">
-          <span className="spin inline-flex text-primary-ink">
-            <Icon.Refresh />
-          </span>
-          <span className="text-meta text-soft-foreground">
-            {applying.kind === "off"
-              ? t("spotlight.turningOff", { count: applying.count })
-              : t("spotlight.applying", { count: applying.count })}
-          </span>
-        </div>
-      )}
-      {applying === null && waiting.length > 0 && interactive && sheet === null && (
-        <div className="rise flex shrink-0 items-center gap-2 border-t border-border bg-muted py-2 pr-3.5 pl-5">
-          <span className="tnum font-mono text-meta font-semibold text-foreground">{waiting.length}</span>
-          <span className="text-meta text-foreground">{t("spotlight.pending.changes", { count: waiting.length })}</span>
-          <span className="min-w-0 truncate text-meta text-muted-foreground">
-            ·{" "}
-            {[toOut > 0 ? t("spotlight.pending.out", { count: toOut }) : "", toBack > 0 ? t("spotlight.pending.back", { count: toBack }) : ""]
-              .filter(Boolean)
-              .join(", ")}
-          </span>
-          <span className="grow" />
-          <Button onClick={() => act(spotlightDiscard())}>{t("spotlight.pending.discard")}</Button>
-          <Button variant="soft" onClick={() => setSheet("apply")}>
-            {t("spotlight.pending.review")}
-          </Button>
+      {pill && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-[var(--view-pad)]">
+          {pill === "busy" && applying ? (
+            <div role="status" className="glass rise pointer-events-auto flex items-center gap-2 rounded-lg py-2 pr-4 pl-3.5">
+              <span aria-hidden className="spin inline-flex text-primary-ink">
+                <Icon.Refresh />
+              </span>
+              <span className="text-ui text-foreground">
+                {applying.kind === "off" ? t("spotlight.turningOff", { count: applying.count }) : t("spotlight.applying", { count: applying.count })}
+              </span>
+            </div>
+          ) : (
+            <div role="region" aria-label={t("spotlight.pending.label")} className="glass rise pointer-events-auto flex min-w-0 items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-4">
+              <span className="tnum font-mono text-ui font-strong text-foreground">{waiting.length}</span>
+              <span className="text-ui text-foreground">{t("spotlight.pending.changes", { count: waiting.length })}</span>
+              <span className="min-w-0 truncate text-ui text-muted-foreground">
+                ·{" "}
+                {[toOut > 0 ? t("spotlight.pending.out", { count: toOut }) : "", toBack > 0 ? t("spotlight.pending.back", { count: toBack }) : ""]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              <span className="ml-2 flex shrink-0 items-center gap-1">
+                <Button size="sm" variant="ghost" onClick={() => act(spotlightDiscard())}>
+                  {t("spotlight.pending.discard")}
+                </Button>
+                <Button size="sm" variant="primary" onClick={() => setSheet("apply")}>
+                  {t("spotlight.pending.review")}
+                </Button>
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -276,38 +292,28 @@ function TurnOnCta({
   const { t } = useT();
   const gain = potential.folders > 0 && potential.indexed > 0;
   return (
-    <div className="mt-2.5 flex items-center gap-4 rounded-md bg-muted py-3 pr-3 pl-3.5">
-      <div className="min-w-0 grow">
-        <h2 className="text-title font-semibold text-foreground">{t("spotlight.cta.title")}</h2>
-        <p className="mt-[3px] text-body leading-[1.45] text-soft-foreground [text-wrap:pretty]">{t("spotlight.cta.body")}</p>
+    <Card className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="min-w-[220px] flex-1">
+        <h2 className="font-display text-heading font-strong tracking-[-0.01em] text-foreground">{t("spotlight.cta.title")}</h2>
+        <p className="mt-1 text-body text-soft-foreground [text-wrap:pretty]">{t("spotlight.cta.body")}</p>
       </div>
-      <button
-        type="button"
-        onClick={onTurnOn}
-        disabled={busy || disabled}
-        className="flex shrink-0 items-center gap-3.5 rounded-md bg-primary/15 py-2 pr-2 pl-3.5 text-left text-primary-ink transition-[background-color,transform] duration-150 ease-out-quick hover:bg-primary/22 active:scale-[0.98] disabled:opacity-60"
-      >
-        {gain && (
-          <>
-            <span className="flex flex-col">
-              <span className="tnum font-mono text-figure leading-none font-semibold tracking-[-0.02em]">−{fmtCount(potential.indexed)}</span>
-              <span className="mt-1 text-fine">{t("spotlight.cta.files")}</span>
-            </span>
-            {potential.changes_24h > 0 && (
-              <span className="flex flex-col">
-                <span className="tnum font-mono text-figure leading-none font-semibold tracking-[-0.02em]">
-                  −{fmtCount(potential.changes_24h)}
-                </span>
-                <span className="mt-1 text-fine">{t("spotlight.cta.changes")}</span>
-              </span>
-            )}
-          </>
-        )}
-        <span className="flex h-9 items-center gap-1.5 rounded-sm bg-primary/20 px-3 text-ui font-semibold">
-          <Icon.Bolt />
-          {busy ? t("spotlight.cta.turningOn") : t("spotlight.cta.turnOn")}
-        </span>
-      </button>
-    </div>
+      {gain && (
+        <dl className="flex shrink-0 items-end gap-5">
+          <div className="flex flex-col-reverse">
+            <dt className="mt-1 text-fine text-muted-foreground">{t("spotlight.cta.files")}</dt>
+            <dd className="numeral tnum text-figure leading-none text-foreground">−{fmtCount(potential.indexed)}</dd>
+          </div>
+          {potential.changes_24h > 0 && (
+            <div className="flex flex-col-reverse">
+              <dt className="mt-1 text-fine text-muted-foreground">{t("spotlight.cta.changes")}</dt>
+              <dd className="numeral tnum text-figure leading-none text-foreground">−{fmtCount(potential.changes_24h)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      <Button variant="primary" icon={<Icon.Bolt />} busy={busy} disabled={disabled} onClick={onTurnOn} className="shrink-0">
+        {busy ? t("spotlight.cta.turningOn") : t("spotlight.cta.turnOn")}
+      </Button>
+    </Card>
   );
 }
