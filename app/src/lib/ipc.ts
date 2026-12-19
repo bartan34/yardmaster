@@ -84,6 +84,7 @@ import type {
   UsagePayload,
   PricePageRequest,
   PriceStatus,
+  UpdateStatus,
   PriceView,
   RelayStatus,
   ClaudeFetchStatus,
@@ -119,6 +120,7 @@ export const EVENTS = {
   reclaimMeasured: "reclaim://measured",
   spotlightChanged: "spotlight://changed",
   pricesChanged: "prices://changed",
+  updatesChanged: "updates://changed",
 } as const;
 
 /** Label of the main window (`dashboard::WINDOW_LABEL`); the popover is "main". */
@@ -226,6 +228,16 @@ const tauriBackend = {
   getPriceView: (request: PricePageRequest): Promise<PriceView> => invoke<PriceView>("get_price_view", { request }),
   /** A price download started or ended, or prices were turned on or off. */
   onPricesChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.pricesChanged, () => handler()),
+  /** The running version, the setting, and whether a newer release is known. */
+  updateStatus: (): Promise<UpdateStatus> => invoke<UpdateStatus>("update_status"),
+  /** Ask GitHub for a newer release now (up to 30 s). */
+  checkForUpdate: (): Promise<UpdateStatus> => invoke<UpdateStatus>("check_for_update"),
+  /** Download, verify, and install the update, then restart; rejects with a message (may never resolve on success). */
+  installUpdate: (): Promise<void> => invoke<void>("install_update"),
+  /** Open a release's page on GitHub in the browser (null: the newest). */
+  openReleasePage: (version: string | null): Promise<void> => invoke<void>("open_release_page", { version }),
+  /** A check or install started, progressed, or ended. */
+  onUpdatesChanged: (handler: () => void): Promise<UnlistenFn> => listen<null>(EVENTS.updatesChanged, () => handler()),
   /** The statusLine relay line for Claude Code's limits and whether a reading arrived. */
   limitsRelay: (): Promise<RelayStatus> => invoke<RelayStatus>("limits_relay"),
   /** How Claude Code's limits are fetched: source, attempts, what is available on this Mac. */
@@ -459,6 +471,11 @@ export const {
   refreshPrices,
   getPriceView,
   onPricesChanged,
+  updateStatus,
+  checkForUpdate,
+  installUpdate,
+  openReleasePage,
+  onUpdatesChanged,
   limitsRelay,
   claudeLimitsStatus,
   refreshClaudeLimits,

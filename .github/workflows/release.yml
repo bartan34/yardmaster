@@ -289,6 +289,32 @@ jobs:
             printf '%s=%s\n' "$v" "${!v}" >> "$GITHUB_ENV"
           done
           echo "Apple certificate found: the app is signed with it and notarized."
+      # In-app updates (docs/release.md §11): with the updater key, the build also writes
+      # the signed updater bundles (`tauri.updater.conf.json` turns them on; local builds
+      # leave them off and need no key). A release must have the key, or its users would
+      # never be offered the next version; a dry run without it skips the bundles.
+      - name: Updater signing key
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            if [ "$DRY_RUN" = false ]; then
+              echo "::error::TAURI_SIGNING_PRIVATE_KEY is missing; a release needs it for in-app updates (docs/release.md §11)."
+              exit 1
+            fi
+            echo "No updater key: this dry run builds no updater bundles."
+            echo "UPDATER_ARGS=" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          for v in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            case "${!v}" in *$'\n'*|*$'\r'*) echo "::error::$v must be one line"; exit 1 ;; esac
+            printf '%s=%s\n' "$v" "${!v}" >> "$GITHUB_ENV"
+          done
+          echo "UPDATER_ARGS=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_ENV"
+          echo "Updater key found: the build signs the updater bundles."
       - name: Build the bundles (and upload them to the draft release)
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -296,9 +322,11 @@ jobs:
         with:
           projectPath: app
           tauriScript: pnpm tauri
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ env.UPDATER_ARGS }}
           # Empty in a dry run, which makes tauri-action build without uploading.
           releaseId: ${{ needs.draft.outputs.release_id }}
+          # `attach` writes latest.json once all three builds are done; three jobs
+          # merging one file on the release could drop each other's entries.
           includeUpdaterJson: false
       - name: Stable-name copies
         shell: bash
@@ -316,14 +344,28 @@ jobs:
             cp "$1" "stable/$name"
             echo "$1 -> $name"
           }
+          # The updater bundles and their signatures, when the key signed them. A
+          # signature covers the bytes, not the name, so the renamed copy keeps it.
+          updater=false
+          if [ -n "${UPDATER_ARGS:-}" ]; then updater=true; fi
           case "$RUNNER_OS" in
             macOS)
-              copy Yardmaster-macOS-universal.dmg target/universal-apple-darwin/release/bundle/dmg/*.dmg ;;
+              copy Yardmaster-macOS-universal.dmg target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              if [ "$updater" = true ]; then
+                copy Yardmaster-macOS-universal.app.tar.gz target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+                copy Yardmaster-macOS-universal.app.tar.gz.sig target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
+              fi ;;
             Windows)
-              copy Yardmaster-Windows-x64-setup.exe target/release/bundle/nsis/*-setup.exe ;;
+              copy Yardmaster-Windows-x64-setup.exe target/release/bundle/nsis/*-setup.exe
+              if [ "$updater" = true ]; then
+                copy Yardmaster-Windows-x64-setup.exe.sig target/release/bundle/nsis/*-setup.exe.sig
+              fi ;;
             Linux)
               copy Yardmaster-Linux-amd64.deb target/release/bundle/deb/*.deb
-              copy Yardmaster-Linux-x86_64.AppImage target/release/bundle/appimage/*.AppImage ;;
+              copy Yardmaster-Linux-x86_64.AppImage target/release/bundle/appimage/*.AppImage
+              if [ "$updater" = true ]; then
+                copy Yardmaster-Linux-x86_64.AppImage.sig target/release/bundle/appimage/*.AppImage.sig
+              fi ;;
           esac
       - name: Upload the stable-name copies to the draft release
         if: env.DRY_RUN == 'false'
@@ -381,7 +423,8 @@ jobs:
             --pattern Yardmaster-macOS-universal.dmg \
             --pattern Yardmaster-Windows-x64-setup.exe \
             --pattern Yardmaster-Linux-amd64.deb \
-            --pattern Yardmaster-Linux-x86_64.AppImage
+            --pattern Yardmaster-Linux-x86_64.AppImage \
+            --pattern 'Yardmaster-*.sig'
       - name: Verify the CLI archives and write SHA256SUMS
         shell: bash
         run: |
@@ -391,7 +434,7 @@ jobs:
                    apps/Yardmaster-Linux-amd64.deb apps/Yardmaster-Linux-x86_64.AppImage; do
             test -s "$f" || { echo "::error::missing $f"; exit 1; }
           done
-          (cd dist && sha256sum -- *.tar.gz *.zip; cd ../apps && sha256sum -- Yardmaster-*) > SHA256SUMS
+          (cd dist && sha256sum -- *.tar.gz *.zip; cd ../apps && sha256sum -- Yardmaster-*.dmg Yardmaster-*.exe Yardmaster-*.deb Yardmaster-*.AppImage) > SHA256SUMS
           cat SHA256SUMS
       - name: Render Homebrew, Scoop, and winget files
         shell: bash
@@ -415,6 +458,19 @@ jobs:
           cp dist/* SHA256SUMS rendered/yardmaster.rb rendered/yardmaster-app.rb \
              rendered/yardmaster.json rendered/winget-manifests.zip upload/
           ls -la upload
+      - name: Write latest.json for in-app updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sigs=(apps/Yardmaster-*.sig)
+          if [ "${#sigs[@]}" -eq 0 ] && [ "$DRY_RUN" = true ]; then
+            echo "No updater signatures in this dry run: no latest.json."
+            exit 0
+          fi
+          packaging/updater-json.sh "$VERSION" apps > upload/latest.json
+          jq -e '.version and (.platforms | length == 8)' upload/latest.json
+          cat upload/latest.json
       - name: Attach to the draft release
         if: env.DRY_RUN == 'false'
         shell: bash

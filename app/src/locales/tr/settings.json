@@ -348,5 +348,20 @@
   "keychain.shared": "Claude Code ve Cursor ortak kullanır.",
   "codex.windowsNote": "Codex'in 5 saatlik ve haftalık pencereleri kendi oturum dosyalarından gelir; ayar gerektirmez.",
   "notices.title": "Alan Kazan bildirimleri",
-  "menubar.dragHint": "Sürükleyin ya da tutamağa odaklanıp ok tuşlarını kullanın"
+  "menubar.dragHint": "Sürükleyin ya da tutamağa odaklanıp ok tuşlarını kullanın",
+  "updates.title": "Güncellemeler",
+  "updates.auto": "Güncellemeleri otomatik denetle",
+  "updates.autoHint": "Günde bir kez, Yardmaster'ın GitHub sürümlerinden. Hakkınızda hiçbir şey gönderilmez ve siz tıklamadan hiçbir şey kurulmaz.",
+  "updates.checking": "Güncellemeler denetleniyor…",
+  "updates.available": "Yardmaster {{version}} hazır (sizde {{current}} var)",
+  "updates.upToDate": "Güncel ({{current}}) · {{when}} denetlendi",
+  "updates.version": "Sürüm {{current}}",
+  "updates.check": "Şimdi denetle",
+  "updates.install": "Yükle ve yeniden başlat",
+  "updates.downloading": "İndiriliyor… %{{percent}}",
+  "updates.installing": "Yükleniyor…",
+  "updates.whatsNew": "Yenilikler",
+  "updates.download": "İndir",
+  "updates.manualNote": "Bu kopya kendini güncelleyemez; yeni sürümü bunu kurduğunuz yolla kurun.",
+  "updates.macNote": "Bu derleme bir Apple Developer ID ile imzalı olmadığından macOS, güncellemeden sonra klasör erişimini yeniden sorabilir."
 }

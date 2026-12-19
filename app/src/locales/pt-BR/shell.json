@@ -138,5 +138,9 @@
   "stepper.smaller": "",
   "stepper.larger": "",
   "dialog.working": "",
-  "dialog.confirmAgain": ""
+  "dialog.confirmAgain": "",
+  "update.available": "",
+  "update.install": "",
+  "update.download": "",
+  "update.dismiss": ""
 }

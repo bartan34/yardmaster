@@ -42,6 +42,7 @@ pub mod space_cache;
 pub mod space_view;
 pub mod spotlight_view;
 pub mod tray;
+pub mod updater;
 pub mod usage_page;
 pub mod usage_view;
 pub mod util;
@@ -69,6 +70,7 @@ fn setup(
     claude_fetch::spawn(Arc::clone(shared));
     vendor_fetch::spawn(Arc::clone(shared));
     pricing_view::spawn(app.handle().clone());
+    updater::spawn(app.handle().clone());
     spotlight_view::spawn(Arc::clone(shared));
     hygiene_schedule::spawn(app.handle().clone(), Arc::clone(shared));
     // A view that saw `scanning: true` reloads when the scan ends.
@@ -114,6 +116,8 @@ pub fn run() {
         // The macOS launcher defaults to a LaunchAgent; `macos_launcher` exists only
         // in the plugin's macOS build, so it is not called here.
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        // Checks and installs only through `updater`'s commands (no JS permission).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::clone(&shared))
         .manage(dashboard::PendingTab::default())
         .manage(reclaim::PendingPlan::default())
@@ -125,6 +129,7 @@ pub fn run() {
         .manage(activity)
         .manage(risks)
         .manage(Arc::new(pricing_view::Prices::default()))
+        .manage(Arc::new(updater::Updates::default()))
         .invoke_handler(handlers())
         .setup(move |app| setup(app, &shared, space))
         .on_window_event(|window, event| {
@@ -171,6 +176,10 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::hide_window,
         commands::quit_app,
         commands::app_version,
+        updater::update_status,
+        updater::check_for_update,
+        updater::install_update,
+        updater::open_release_page,
         commands::set_pinned,
         commands::reveal_cwd,
         commands::stop_port,

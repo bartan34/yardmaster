@@ -9,6 +9,7 @@ import { LimitsPanel } from "./components/LimitsPanel";
 import { NowPopover } from "./components/NowPopover";
 import { PopoverCustomize } from "./components/PopoverCustomize";
 import { Icon } from "./components/icons";
+import { UpdateBanner } from "./components/Updates";
 import { TokensPanel } from "./components/TokensPanel";
 import { PortRowItem } from "./components/PortRow";
 import { Settings } from "./components/Settings";
@@ -475,6 +476,7 @@ function PortsView({ ports, config }: PortsViewProps) {
           <>
             {error && <Notice tone="destructive" className="rise mx-3 mb-1.5">{error}</Notice>}
             {config.error && <Notice tone="warning" className="rise mx-3 mb-1.5">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
+            <UpdateBanner />
             {command && onPorts && (
               <Notice tone="primary" className="rise mx-3 mb-1.5" icon={<span className="tnum font-mono">↩</span>}>
                 {rich(

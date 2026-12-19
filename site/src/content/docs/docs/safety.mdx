@@ -21,11 +21,11 @@ product. This page lists them. Each one is a rule in the code, not a preference.
   the value.
 - **No edits to vendor configuration outside the vendor's own CLI.** The one exception is a
   single value in Claude Code's settings that you set up by clicking.
-- **No network unless a feature below is on.** One source is on by default in the app:
-  the Claude Code limits source, set to `Auto`. Every other network feature is off until
-  you turn it on or ask for it. All of them are listed in
+- **No network unless a feature below is on.** Two are on by default in the app: the
+  Claude Code limits source, set to `Auto`, and the daily update check. Every other
+  network feature is off until you turn it on or ask for it. All of them are listed in
   [Network calls you can turn on](#network-calls-you-can-turn-on) below, with how to turn
-  the Claude Code source off.
+  each default off.
 - **No stopping a process by skipping the safe-stop engine.** The MCP server also has no
   write tools: its 17 tools read, and the only one that acts is `kill_port`, which goes
   through the safe-stop engine.
@@ -204,10 +204,12 @@ A relay you added by hand is never removed.
 ## Network calls you can turn on
 
 Yardmaster makes no network call except the ones below. The Claude Code limits rows
-run by default (the source starts in `Auto`); every other row is off
-until you choose them in Settings or ask for them with a click or a command. They go through the system `curl`
-with the URL and headers on stdin (never on the command line), `https` only, no redirects.
-After a 429, the source waits before asking again.
+and the update check run by default (the limits source starts in `Auto`); every other row
+is off until you choose them in Settings or ask for them with a click or a command. Except
+for updates, they go through the system `curl` with the URL and headers on stdin (never on
+the command line), `https` only, no redirects. After a 429, the source waits before asking
+again. The update check uses the updater built into the app, with the system's TLS and
+proxy settings.
 
 | Feature | Host | When it runs | What is sent | Default |
 |---|---|---|---|---|
@@ -223,12 +225,17 @@ After a 429, the source waits before asking again.
 | Skill search | `api.github.com` | After you type at least 2 characters in Add a skill and pause | The text you typed, no token | Only when you type |
 | Skill install and update | GitHub (`git clone`) | When you install or update a skill | Nothing beyond the clone | Only when you ask |
 | Remote MCP health check | The server's own host | Only on a click or command; stops within 10 s | No credentials | Only when you ask |
+| Update check | `github.com` (the newest release's `latest.json`, then the download it names) | A few minutes after launch, then at most once a day while on; on Check now. The download only when you click Install | Nothing: a plain GET with no credentials. A download installs only when its signature matches Yardmaster's public key | On (in the app) |
 | Price estimates | `raw.githubusercontent.com` (LiteLLM's public price list) | When you turn prices on, when you click Update prices, and at most once a day while on, never under Manual | Nothing: a plain GET with no credentials and no usage data | Off |
 
 To turn the Claude Code source off, open <UiPath path={["Settings", "General", "Limits"]} />
 and choose **Status line only** under **Claude Code source** (CLI: `yardmaster settings set
 claude_limits_source off`). The status line relay keeps working. The CLI and the MCP server
 never fetch limits; they only read stored readings.
+
+To turn the update check off, open <UiPath path={["Settings", "General", "Updates"]} />
+and clear **Check for updates automatically**. **Check now** still works, and nothing is
+ever installed without a click.
 
 Stored readings keep percentages, counts, and dates, never a dollar amount or a token.
 Turning a source off removes its reading. On macOS, reading the Keychain is its own

@@ -44,6 +44,7 @@ Set `YARDMASTER_DATA_DIR` to use another folder. Inside it:
 | `hygiene/scans.json` | The record of past credential scans: fingerprint, kind, confidence, label, and counts. Never a value, preview, key name, or path. |
 | `rule-backups/` | A backup of a rule file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) before an edit, and of `~/.claude/settings.json` before the status line change. |
 | `skill-sources.json`, `skill-backups/` | Where a skill was installed from, and the old folder of a skill after an update (a move, never a delete). |
+| `updates/state.json` | When the app last looked for a new release, and the last version it announced, so a restart neither asks again within a day nor repeats the notice. |
 | `claude-probe/`, `gemini-probe/` | Working folders for the Claude Code `/usage` probe and the `agy` probe (see [Usage and limits](/docs/features/usage/)). |
 | `logs/app.log` | The tray app's log. It carries no secrets. |
 

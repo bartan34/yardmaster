@@ -641,6 +641,11 @@ pub struct AppSettings {
     /// most once a day in the background unless refreshes are Manual). Off by default;
     /// nothing about the user's usage is sent.
     pub prices_enabled: bool,
+    /// Look for a new Yardmaster release in the background: one GET of the signed
+    /// `latest.json` on GitHub a few minutes after launch and then at most once a day.
+    /// On by default; when off, the app checks only when the user clicks "Check for
+    /// updates". Nothing about the user is sent, and nothing installs without a click.
+    pub update_check: bool,
     /// Tools in the order the user arranged their limits cards, by agent id
     /// (`claude-code`, `codex`, `cursor`, …). Unknown ids are ignored; tools not listed
     /// keep their default order after the listed ones.
@@ -768,6 +773,7 @@ impl Default for AppSettings {
             gemini_web_limits: false,
             gemini_cli_limits: false,
             prices_enabled: false,
+            update_check: true,
             limits_order: Vec::new(),
             limits_hidden: Vec::new(),
             limits_windows_order: Vec::new(),
@@ -1352,6 +1358,15 @@ mod tests {
         assert!(!old.app.prices_enabled);
         let on: Config = serde_json::from_str(r#"{"app":{"prices_enabled":true}}"#).unwrap();
         assert!(on.app.prices_enabled);
+    }
+
+    #[test]
+    fn update_check_is_on_by_default_and_kept_when_off() {
+        assert!(AppSettings::default().update_check);
+        let old: Config = serde_json::from_str(r#"{"app":{}}"#).unwrap();
+        assert!(old.app.update_check);
+        let off: Config = serde_json::from_str(r#"{"app":{"update_check":false}}"#).unwrap();
+        assert!(!off.app.update_check);
     }
 
     #[test]

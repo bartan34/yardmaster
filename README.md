@@ -98,10 +98,11 @@ Yardmaster shows which AI coding agents are running on your machine, what they h
 how many tokens they used, and what they left behind. It reads the files the agents
 already keep on disk. It comes as a tray app (menu-bar popover and main window), a CLI
 (`yardmaster`, every command takes `--json`), and an MCP server your agents can ask.
-It is MIT licensed, has no telemetry and no accounts. The app's only request on its own
-is reading Claude Code's plan limits with Claude Code's own sign-in (Settings → General →
-Limits, "Status line only" turns it off); every other network feature is off until you
-turn it on.
+It is MIT licensed, has no telemetry and no accounts. The app makes two requests on its
+own: reading Claude Code's plan limits with Claude Code's own sign-in (Settings → General →
+Limits, "Status line only" turns it off), and looking for a new Yardmaster release on
+GitHub once a day (Settings → General → Updates; nothing installs until you click). Every
+other network feature is off until you turn it on.
 
 > **Unsigned builds.** v0.1 is not yet signed by Apple or Microsoft, so your system asks
 > you to confirm the app's first launch ([how](#install)). The CLI and MCP server installed
@@ -240,7 +241,9 @@ cannot change configuration, install skills, edit rules, or move or delete files
   preview. The value never leaves it.
 - **No telemetry, no accounts.** The app reads Claude Code's plan limits from
   Anthropic with Claude Code's own sign-in unless you choose "Status line only" in
-  Settings. Every other request is opt-in: Cursor limits, Codex reset credits, Gemini
+  Settings, and looks for a new release on GitHub once a day unless you turn that off
+  (an update is signed, verified, and installed only on your click). Every other
+  request is opt-in: Cursor limits, Codex reset credits, Gemini
   limits, GitHub skill search and install, the health check of a remote MCP server, and
   price estimates (one download of LiteLLM's public price list from
   `raw.githubusercontent.com`; nothing about your usage is sent).
