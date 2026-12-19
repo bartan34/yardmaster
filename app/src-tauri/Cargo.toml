@@ -1,6 +1,6 @@
 [package]
 name = "yardmaster-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tray app that shows what is listening on localhost and lets you stop it safely"
 edition.workspace = true
 rust-version.workspace = true
