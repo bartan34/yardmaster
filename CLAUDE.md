@@ -378,11 +378,12 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   an MCP health check of a remote server, fetching or searching skills on GitHub, the
   vendor limits sources, and the price table (opt-in, off by default: one GET of
   LiteLLM's public JSON from `raw.githubusercontent.com`, nothing sent; Prices policy
-  above) (later an update check). All of them start from a click or
-  a Settings choice, with one default: the Claude Code limits source starts in Auto,
-  so the app reads Claude Code's plan limits from Anthropic (and, in Auto only, through
-  Claude Desktop's sign-in) without the user turning it on; "Off (status line only)"
-  stops it. Cursor, Codex reset credits, and Gemini stay off until turned on. Every
+  above), and the app's update check (Update policy below). All of them start from a
+  click or a Settings choice, with two defaults: the Claude Code limits source starts in
+  Auto, so the app reads Claude Code's plan limits from Anthropic (and, in Auto only,
+  through Claude Desktop's sign-in) without the user turning it on; "Off (status line
+  only)" stops it. The update check is on by default (Settings → Updates turns it off).
+  Cursor, Codex reset credits, and Gemini stay off until turned on. Every
   user-facing privacy claim (README, SECURITY.md, the site) must say so. "Ask" and "Search" on a port row (`app/src-tauri/src/explain.rs`) send
   nothing themselves: on a click they open the default browser at the chosen assistant
   or search engine with the row's description in the URL (command line masked with
@@ -397,6 +398,19 @@ Ubuntu, macOS, and Windows. Anything that fails CI is not done.
   10 s timeout). Results are names, descriptions, and star counts; choosing one only
   fills the source box. A 403 or 429 shows GitHub's rate-limit message and nothing is
   retried. Tests use a fake `Http`.
+- **Update policy** (`app/src-tauri/src/updater.rs`, app only, through
+  `tauri-plugin-updater`). The app reads `latest.json` from the newest published GitHub
+  release (`plugins.updater.endpoints`): a plain GET with no credentials and nothing about
+  the user, at most once a day in the background while `update_check` is on (the default),
+  first a few minutes after launch, never in debug builds, and on "Check now". A download
+  starts only from the user's "Install and restart" and installs only when its minisign
+  signature matches `plugins.updater.pubkey` and names the announced version
+  (`requireSignedVersion`); nothing installs in the background. The plugin gets no
+  JavaScript permission; only the `updater` commands reach it. Packages a manager owns
+  (`.deb`, `.rpm`, MSI) and a translocated macOS app only open the release page. The CLI
+  and the MCP server never check or update. `data_dir()/updates/state.json` keeps the
+  last check time and the last announced version only. The private key lives only in
+  the repository secrets and the maintainer's password manager, never in the tree.
 - Keep the core crate free of Tauri, tokio-heavy, or UI dependencies.
 - **One config file.** Labels, pins, hidden ports, extra protected names, and app
   settings live in `yardmaster_core::Config` (OS config dir, `YARDMASTER_CONFIG_DIR` overrides

@@ -348,5 +348,20 @@
   "keychain.shared": "Shared by Claude Code and Cursor.",
   "codex.windowsNote": "Codex's 5-hour and weekly windows come from its own session files and need no setting.",
   "notices.title": "Reclaim notices",
-  "menubar.dragHint": "Drag, or focus a grip and use the arrow keys"
+  "menubar.dragHint": "Drag, or focus a grip and use the arrow keys",
+  "updates.title": "Updates",
+  "updates.auto": "Check for updates automatically",
+  "updates.autoHint": "Once a day, from Yardmaster's releases on GitHub. Nothing about you is sent, and nothing installs until you click.",
+  "updates.checking": "Checking for updates…",
+  "updates.available": "Yardmaster {{version}} is available (you have {{current}})",
+  "updates.upToDate": "Up to date ({{current}}) · checked {{when}}",
+  "updates.version": "Version {{current}}",
+  "updates.check": "Check now",
+  "updates.install": "Install and restart",
+  "updates.downloading": "Downloading… {{percent}}%",
+  "updates.installing": "Installing…",
+  "updates.whatsNew": "What's new",
+  "updates.download": "Download",
+  "updates.manualNote": "This copy can't update itself; install the new version the same way you installed this one.",
+  "updates.macNote": "macOS may ask again for access to folders after the update, because this build isn't signed with an Apple Developer ID."
 }

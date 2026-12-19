@@ -136,5 +136,9 @@
   "stepper.smaller": "{{label}}: küçült",
   "stepper.larger": "{{label}}: büyüt",
   "dialog.working": "Çalışıyor…",
-  "dialog.confirmAgain": "Onaylamak için yeniden tıklayın"
+  "dialog.confirmAgain": "Onaylamak için yeniden tıklayın",
+  "update.available": "Yardmaster {{version}} hazır.",
+  "update.install": "Yükle",
+  "update.download": "İndir",
+  "update.dismiss": "Şimdi değil"
 }

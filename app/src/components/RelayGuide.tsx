@@ -12,6 +12,8 @@ import { Button, Segmented } from "./ui";
 
 type Path = "new" | "script";
 
+/** True in a macOS WebView (the user agent names it, like `IS_WINDOWS`). */
+export const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent);
 /** True in a Windows WebView (no platform command exists; the user agent names it). */
 export const IS_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
 

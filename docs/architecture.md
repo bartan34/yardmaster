@@ -1015,6 +1015,8 @@ Prices (`pricing_view` module, opt-in): `price_status` returns `PriceStatus { en
 
 The poller's cadence follows `Shared::is_watched()` (popover visible *or* main window open); notifications still key off the popover alone (`is_visible()`).
 
+Updates (`updater` module, `tauri-plugin-updater` with native TLS and the system proxy): `update_status` returns `UpdateStatus { current, auto_check, install: "in_app" | "download", checking, installing, downloaded_bytes, total_bytes, available: Option<Available { version, date_ms, release_url }>, error, checked_ms }`; `check_for_update` asks now (a click: no notification); `install_update` downloads, verifies, installs, and restarts (`app.request_restart()`), only in `in_app` mode and only the version the last check found; `open_release_page {version}` opens the release page (a tag of at most 64 letters, digits, `.`, `-`, else `/latest`). The plugin reads `latest.json` from the newest published release (`plugins.updater.endpoints` in `tauri.conf.json`) and accepts a bundle only when its minisign signature matches `plugins.updater.pubkey` and names the version (`requireSignedVersion`); the plugin has no JavaScript permission, so only these commands reach it. `mode_for` picks `in_app` for a macOS `.app` (unless it runs translocated), the NSIS installer, and an AppImage, `download` (open the release page) for `.deb`, `.rpm`, MSI, and debug builds. A worker thread (`yardmaster-updates`, release builds only) checks 3 minutes after launch and then every 30 minutes whether `update_check` (on by default) is on and a day has passed since the last check (`due`); a background check that finds a version not announced before sends one notification. `data_dir()/updates/state.json` (0600, atomic) keeps the last check time and the last announced version, nothing else. A failed check keeps what the last one found and reports a short message; nothing retries. Every change emits `updates://changed`. Settings → General → Updates has the switch, Check now, Install and restart with progress, What's new, and a note on macOS that an unsigned update may ask again for folder access; the popover shows a banner for a new version until dismissed for that version.
+
 Main window: one bundle, two windows. `main.tsx` renders `Dashboard` when the WebView's
 window label is `dashboard`, else the popover `App`. The Dashboard owns the window's
 single port subscription (`usePorts`) and single session scan (`useSessions`, on mount
@@ -1136,7 +1138,11 @@ tray-app bundles for three OSes via `tauri-action` (macOS universal DMG, Windows
 NSIS, Linux deb + AppImage), all attached to a draft GitHub Release together with
 rendered Homebrew files from `packaging/homebrew/`. `scripts/bump-version.sh` keeps the
 four version fields in sync. Apple signing/notarization is driven by repository secrets
-and skipped when absent. Details and the pre-launch checklist: `docs/release.md`.
+and skipped when absent. With the updater key (`TAURI_SIGNING_PRIVATE_KEY`), the app
+builds also sign updater bundles (`app/src-tauri/tauri.updater.conf.json`, CI only) and
+the attach job writes `latest.json` from their signatures with
+`packaging/updater-json.sh`; the app's `updater` module reads it. Details and the
+pre-launch checklist: `docs/release.md`.
 
 `app/src-tauri/Info.plist` sets `LSUIElement` so the bundled app never shows a Dock
 icon; the runtime `ActivationPolicy::Accessory` covers `tauri dev`. It also carries the

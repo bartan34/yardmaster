@@ -1,6 +1,6 @@
 [package]
 name = "yardmaster-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tray app that shows what is listening on localhost and lets you stop it safely"
 edition.workspace = true
 rust-version.workspace = true
@@ -35,6 +35,11 @@ tauri-plugin-global-shortcut = "2.3"
 tauri-plugin-autostart = "2.5"
 # The Spotlight page's "Choose…" folder picker, used from Rust only (no JS permission).
 tauri-plugin-dialog = "2"
+# In-app updates (Settings → Updates): reads the signed `latest.json` of the newest
+# GitHub release, verifies each download with the minisign key in tauri.conf.json, and
+# installs it. Apache-2.0 OR MIT, maintained by the Tauri working group. Native TLS (the
+# OS's own stack) instead of the default rustls, which would add ring and webpki roots.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 # Both already in the dependency tree through Tauri (MIT OR Apache-2.0, actively
 # maintained): `base64` turns app icons into `data:` URLs, `percent-encoding` builds
 # the "ask / search" URLs.

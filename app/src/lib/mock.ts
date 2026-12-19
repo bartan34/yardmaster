@@ -11,6 +11,7 @@ import type {
   NowHour,
   NowUsage,
   PriceStatus,
+  UpdateStatus,
   PriceView,
   Freed,
   MakeRoom,
@@ -368,6 +369,7 @@ const config: Config = {
   gemini_web_limits: false,
   gemini_cli_limits: false,
   prices_enabled: false,
+  update_check: true,
   limits_order: [],
   limits_hidden: [],
   limits_windows_order: [],
@@ -1136,6 +1138,25 @@ function shareRows(rows: ShareInput[], total: number, agentOf?: (key: string) =>
     .filter((r) => r.tokens > 0)
     .sort((a, b) => b.tokens - a.tokens)
     .map(({ tokens: _, ...row }) => row);
+}
+
+const MOCK_RELEASE_MS = Date.parse("2026-12-15T10:00:00Z");
+let mockUpdate: UpdateStatus = {
+  current: "0.1.0",
+  auto_check: true,
+  install: "in_app",
+  checking: false,
+  installing: false,
+  downloaded_bytes: 0,
+  total_bytes: null,
+  available: { version: "0.2.0", date_ms: MOCK_RELEASE_MS, release_url: "https://github.com/bartan34/yardmaster/releases/tag/v0.2.0" },
+  error: null,
+  checked_ms: MOCK_RELEASE_MS + 3_600_000,
+};
+const mockUpdateListeners = new Set<() => void>();
+function setMockUpdate(patch: Partial<UpdateStatus>) {
+  mockUpdate = { ...mockUpdate, ...patch };
+  mockUpdateListeners.forEach((h) => h());
 }
 
 let mockPricesFetched: number | null = null;
@@ -5308,6 +5329,44 @@ export const mockBackend = {
   },
   onPricesChanged(_handler: () => void): Promise<() => void> {
     return Promise.resolve(() => {});
+  },
+  updateStatus(): Promise<UpdateStatus> {
+    return later({ ...mockUpdate, auto_check: config.app.update_check }, 80);
+  },
+  checkForUpdate(): Promise<UpdateStatus> {
+    setMockUpdate({ checking: true, error: null });
+    return new Promise((resolve) =>
+      setTimeout(() => {
+        setMockUpdate({ checking: false, checked_ms: Date.now() });
+        resolve({ ...mockUpdate });
+      }, 700),
+    );
+  },
+  installUpdate(): Promise<void> {
+    const total = 40_000_000;
+    setMockUpdate({ installing: true, downloaded_bytes: 0, total_bytes: total, error: null });
+    return new Promise((resolve) => {
+      let done = 0;
+      const timer = setInterval(() => {
+        done += total / 8;
+        if (done >= total) {
+          clearInterval(timer);
+          setMockUpdate({ installing: false, downloaded_bytes: 0, total_bytes: null });
+          resolve();
+        } else {
+          setMockUpdate({ downloaded_bytes: done });
+        }
+      }, 300);
+    });
+  },
+  openReleasePage(_version: string | null): Promise<void> {
+    return Promise.resolve();
+  },
+  onUpdatesChanged(handler: () => void): Promise<() => void> {
+    mockUpdateListeners.add(handler);
+    return Promise.resolve(() => {
+      mockUpdateListeners.delete(handler);
+    });
   },
   planStatusline(undo: boolean): Promise<WritePreview> {
     return later(statuslinePreview(undo), 300);

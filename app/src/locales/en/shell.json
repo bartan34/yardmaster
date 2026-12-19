@@ -136,5 +136,9 @@
   "stepper.smaller": "{{label}}: smaller",
   "stepper.larger": "{{label}}: larger",
   "dialog.working": "Working…",
-  "dialog.confirmAgain": "Click again to confirm"
+  "dialog.confirmAgain": "Click again to confirm",
+  "update.available": "Yardmaster {{version}} is available.",
+  "update.install": "Install",
+  "update.download": "Download",
+  "update.dismiss": "Not now"
 }

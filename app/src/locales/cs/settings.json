@@ -352,5 +352,20 @@
   "keychain.shared": "",
   "codex.windowsNote": "",
   "notices.title": "",
-  "menubar.dragHint": ""
+  "menubar.dragHint": "",
+  "updates.title": "",
+  "updates.auto": "",
+  "updates.autoHint": "",
+  "updates.checking": "",
+  "updates.available": "",
+  "updates.upToDate": "",
+  "updates.version": "",
+  "updates.check": "",
+  "updates.install": "",
+  "updates.downloading": "",
+  "updates.installing": "",
+  "updates.whatsNew": "",
+  "updates.download": "",
+  "updates.manualNote": "",
+  "updates.macNote": ""
 }

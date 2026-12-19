@@ -6,6 +6,7 @@ import { keyCap } from "../lib/keys";
 import { ViewHeader } from "../views/ViewHeader";
 import { IS_WINDOWS } from "./RelayGuide";
 import { StatusLineSetup } from "./StatusLineSetup";
+import { UpdatesSettings } from "./Updates";
 import { fetchedLabel, usePriceStatus } from "./PricesSheet";
 import {
   appVersion,
@@ -312,6 +313,10 @@ function General({ settings, save }: TabProps) {
       <ReclaimSettings settings={settings} save={save} />
 
       <PricesSettings />
+
+      <Group title={t("settings.updates.title")} icon={<Icon.Download />}>
+        <UpdatesSettings settings={settings} save={save} />
+      </Group>
 
       {build && (
         <p className="px-1 pt-1 text-center text-meta text-muted-foreground">

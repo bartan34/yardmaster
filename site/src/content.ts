@@ -365,7 +365,7 @@ export const SAFETY = {
     },
     {
       title: "No telemetry, no account",
-      body: "The app reads Claude Code's plan limits with Claude Code's own sign-in, unless you choose Status line only in Settings. Every other network feature stays off until you turn it on or ask for it.",
+      body: "The app reads Claude Code's plan limits with Claude Code's own sign-in, unless you choose Status line only in Settings, and looks for a new release on GitHub once a day, unless you turn that off; updates install only when you click. Every other network feature stays off until you turn it on or ask for it.",
     },
   ],
   /** A crop of the Hygiene capture beside the rules. */

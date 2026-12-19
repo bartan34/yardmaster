@@ -342,6 +342,8 @@ export interface AppSettings {
   gemini_cli_limits: boolean;
   /** Show estimated API list prices in Usage from LiteLLM's public table; off by default. */
   prices_enabled: boolean;
+  /** Look for a new Yardmaster release once a day on GitHub; nothing installs until the user clicks. */
+  update_check: boolean;
   /** Agent ids in the order the user arranged the limits cards; the rest follow. */
   limits_order: string[];
   /** Agent ids whose limits card the user hid. */
@@ -3217,4 +3219,36 @@ export interface SpotlightAddResult {
   /** Null when it was added; else why not (nothing changed). */
   refused: SpotlightForbidden | null;
   report: SpotlightReport;
+}
+
+/* --- updates (app `updater.rs`) ------------------------------------------------------- */
+
+/** Mirrors `updater::InstallMode`: how this copy takes a new version. */
+export type InstallMode = "in_app" | "download";
+
+/** Mirrors `updater::AvailableUpdate`: a newer release than the running one. */
+export interface AvailableUpdate {
+  version: string;
+  /** Release date, ms since epoch, when GitHub says. */
+  date_ms: number | null;
+  /** The release page on GitHub. */
+  release_url: string;
+}
+
+/** Mirrors `updater::UpdateStatus`. */
+export interface UpdateStatus {
+  /** The running version. */
+  current: string;
+  /** Mirrors `settings.update_check`. */
+  auto_check: boolean;
+  /** `in_app`: download, verify, install, restart; `download`: open the release page instead. */
+  install: InstallMode;
+  checking: boolean;
+  installing: boolean;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  available: AvailableUpdate | null;
+  error: string | null;
+  /** When the last check ended, ms since epoch. */
+  checked_ms: number | null;
 }

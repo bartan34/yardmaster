@@ -134,5 +134,9 @@
   "stepper.smaller": "{{label}}: 작게",
   "stepper.larger": "{{label}}: 크게",
   "dialog.working": "",
-  "dialog.confirmAgain": ""
+  "dialog.confirmAgain": "",
+  "update.available": "",
+  "update.install": "",
+  "update.download": "",
+  "update.dismiss": ""
 }

@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+We rebuilt the app with a Studio redesign of every screen and added signed in-app updates.
+
+### Added
+
+- **In-app updates.** Yardmaster checks daily by default. Turn checks off or check now in Settings → General → Updates. On supported installs, click **Install and restart** to download the update and verify its signature before installation.
+- **Spotlight on macOS.** Choose which development folders to exclude from indexing and see how Spotlight CPU use changes.
+- **Price estimates.** Opt in to see estimated API costs and cache savings over time.
+- **Simulator cleanup.** Review and remove selected simulator runtimes in Reclaim. Yardmaster flags runtimes Xcode no longer lists and leaves them in place.
+
+### Changed
+
+- Now shows hourly token usage, running sessions and plan limits together.
+- Reclaim lets you move eligible items to the Trash after reviewing a warning that they may still be in use.
+
+### Fixed
+
+- Refreshed stale Codex limits and stopped counting Claude replies twice in resumed or forked sessions.
+- Fixed issues with restoring items from the Trash, stopping processes safely and keeping credentials out of output.
+
 ## [0.1.0] - 2026-12-06
 
 First public release: the tray app (macOS, Windows, Linux), the `yardmaster` CLI, and
@@ -236,5 +257,6 @@ the `yardmaster-mcp` MCP server. Builds are not yet signed by Apple or Microsoft
   written as one word is now reported as the token it is (high confidence, with its
   key) instead of a medium-confidence key and value.
 
-[Unreleased]: https://github.com/bartan34/yardmaster/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bartan34/yardmaster/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bartan34/yardmaster/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bartan34/yardmaster/releases/tag/v0.1.0

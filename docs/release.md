@@ -60,6 +60,9 @@ skips pre-releases.
       The crates are `yardmaster-core`, `yardmaster-space`, `yardmaster-agents`,
       `yardmaster-mcp`, `yardmaster-cli` (the app crate is `publish = false`; the name
       `yardmaster` on crates.io belongs to someone else).
+- [ ] **Updater key** (required for a release, section 11): `TAURI_SIGNING_PRIVATE_KEY` and
+      `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Without them the release run stops, because
+      the app would offer its users no next version.
 - [ ] **Apple signing secrets** (optional, section 7). Without them the app is signed
       ad hoc and the cask's caveat explains the one-time "Open Anyway".
 - [ ] **Windows signing** is not wired up. The NSIS installer is unsigned, so
@@ -130,7 +133,8 @@ A tag with `-` (`v0.2.0-rc.1`) makes a pre-release.
 
 1. Open the draft under Releases. Check the asset list (five CLI archives and their
    `.sha256`, the versioned and the stable-name installers, `SHA256SUMS`, the two `.rb`
-   files, `yardmaster.json`, `winget-manifests.zip`). Install the DMG or the installer
+   files, `yardmaster.json`, `winget-manifests.zip`, and for in-app updates
+   `Yardmaster-macOS-universal.app.tar.gz`, three `.sig` files, and `latest.json`). Install the DMG or the installer
    for your OS once.
 2. Paste the CHANGELOG section into the body.
 3. Publish it yourself, in the web UI or with `gh release edit vX.Y.Z --draft=false`.
@@ -273,7 +277,55 @@ the way to show the popover itself.
 - [ ] LICENSE holder name spelled as intended.
 - [ ] `CHANGELOG.md` has a dated section.
 - [ ] Apple secrets configured, or the Gatekeeper caveat accepted for v0.x.
+- [ ] Updater key in the repository secrets and in a password manager (section 11).
 - [ ] README GIF recorded.
+
+## 11. In-app updates
+
+The app checks `https://github.com/bartan34/yardmaster/releases/latest/download/latest.json`
+(once a day while Settings → General → Updates → "Check automatically" is on, the
+default, and on "Check now"), shows the new version in Settings and the popover, and
+installs it on a click: in place on macOS, Windows (NSIS), and a Linux AppImage; a `.deb`
+or a translocated app opens the release page instead (`app/src-tauri/src/updater.rs`).
+GitHub serves `releases/latest` only from the newest published release that is not a
+pre-release, so a draft or an `-rc` reaches no one.
+
+**How a release gets there.** With the updater key, each app build signs an updater
+bundle (`app/src-tauri/tauri.updater.conf.json` turns them on; local builds leave them
+off): the macOS `.app.tar.gz`, the Windows `-setup.exe`, the AppImage, each with a
+minisign `.sig` that also records the version it was built for. The app job copies them
+under stable names; `attach` writes `latest.json` from the three signatures with
+`packaging/updater-json.sh` (one writer, after all builds, so no entry is lost) and
+attaches it to the draft. The app accepts a download only when its signature matches the
+public key in `tauri.conf.json` (`plugins.updater.pubkey`) and names the announced
+version (`requireSignedVersion`).
+
+**The key.** Made once with `pnpm --dir app tauri signer generate -w <file>` (a
+password is asked). The public half is in `tauri.conf.json`; the private half and its
+password are the secrets `TAURI_SIGNING_PRIVATE_KEY` (the key file's one line) and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`:
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo bartan34/yardmaster < <key file>
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo bartan34/yardmaster   # paste it
+```
+
+Keep both in a password manager. **Losing the private key strands every installed copy:**
+none of them can accept an update signed by a new key, so their users would have to
+download the next version by hand once. A leaked key lets anyone who can also serve
+`latest.json` from this repository's releases ship an update; rotate it (new key pair,
+new public key in `tauri.conf.json`, a release signed with the old key that carries the
+new public key, then only the new key).
+
+**Package managers.** The Homebrew cask says `auto_updates true`, so `brew upgrade`
+leaves the app to update itself (`brew upgrade --greedy` still replaces it). winget runs
+the same per-user NSIS installer, so an in-app update is what winget would install. Scoop
+and npm carry only the CLI and the MCP server, which never update themselves.
+
+**macOS without a Developer ID.** An update replaces the `.app` in place and is not
+quarantined, so Gatekeeper does not ask again; but an ad-hoc signature changes with every
+build, so macOS may ask again for the folder access the app was granted. Settings says
+so next to "Install and restart". A Developer ID (section 7) ends that.
 
 ## Website
 

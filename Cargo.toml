@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/core", "crates/space", "crates/agents", "crates/cli", "crates/mcp", "app/src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/bartan34/yardmaster"
@@ -15,10 +15,10 @@ rust-version = "1.85"
 # `version` is what crates.io records (`path` is for the workspace). The crates are
 # published together, so each pins the others exactly; scripts/bump-version.sh keeps
 # these in step with [workspace.package].version.
-yardmaster-core = { path = "crates/core", version = "=0.1.0" }
-yardmaster-space = { path = "crates/space", version = "=0.1.0" }
-yardmaster-agents = { path = "crates/agents", version = "=0.1.0" }
-yardmaster-mcp = { path = "crates/mcp", version = "=0.1.0" }
+yardmaster-core = { path = "crates/core", version = "=0.2.0" }
+yardmaster-space = { path = "crates/space", version = "=0.2.0" }
+yardmaster-agents = { path = "crates/agents", version = "=0.2.0" }
+yardmaster-mcp = { path = "crates/mcp", version = "=0.2.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
