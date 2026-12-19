@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist-mono";
+/* Hubot Sans with its width axis: figures use font-stretch 105 % (`numeral`). */
+@import "@fontsource-variable/hubot-sans/wdth.css";
 
 /*
   Design tokens ("Studio"). Role names follow shadcn so its primitives read them as they
@@ -35,9 +37,21 @@
   --s1-l: 56%;
   --text-scale: 1;
   --w-regular: 400;
-  --w-medium: 500;
-  --w-strong: 600;
-  --w-figure: 600;
+  --w-medium: 550;
+  --w-strong: 650;
+  --w-figure: 650;
+
+  /* layout */
+  --row-h: 46px;
+  --pad: 16px;
+  --gap: 14px;
+  --sidebar-w: 220px;
+  --rail-w: 56px;
+  --view-header-h: 64px;
+  --view-pad: 22px;
+
+  /* motion */
+  --dur: 200ms;
 
   /* surfaces */
   --background: oklch(96.4% calc(var(--tint-c) * 0.8) var(--accent-h));
@@ -262,28 +276,28 @@
 
 :root[data-weight="light"] {
   --w-regular: 400;
-  --w-medium: 400;
-  --w-strong: 500;
-  --w-figure: 500;
+  --w-medium: 450;
+  --w-strong: 550;
+  --w-figure: 550;
 }
 :root[data-weight="bold"] {
   --w-regular: 400;
   --w-medium: 600;
-  --w-strong: 700;
-  --w-figure: 700;
+  --w-strong: 750;
+  --w-figure: 750;
 }
 
 /* Type ramp, weights, radii as Tailwind utilities (text-port, font-medium, rounded-md, …).
    Not inline, so the generated CSS references the variables and the scale can change at
    runtime. */
 @theme {
-  --text-hero: calc(34px * var(--text-scale));
-  --text-figure: calc(22px * var(--text-scale));
-  --text-view: calc(15px * var(--text-scale));
+  --text-hero: calc(36px * var(--text-scale));
+  --text-figure: calc(24px * var(--text-scale));
+  --text-view: calc(20px * var(--text-scale));
   --text-port: calc(15px * var(--text-scale));
-  --text-title: calc(13px * var(--text-scale));
-  --text-body: calc(12.5px * var(--text-scale));
-  --text-ui: calc(12px * var(--text-scale));
+  --text-title: calc(14px * var(--text-scale));
+  --text-body: calc(13px * var(--text-scale));
+  --text-ui: calc(12.5px * var(--text-scale));
   --text-meta: calc(12px * var(--text-scale));
   --text-fine: calc(11.5px * var(--text-scale));
   --text-badge: calc(11px * var(--text-scale));
@@ -302,8 +316,9 @@
 
 @theme inline {
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
-    system-ui, sans-serif;
+    "Hubot Sans Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text",
+    "Segoe UI", system-ui, sans-serif;
+  --font-display: "Hubot Sans Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --color-background: var(--background);
@@ -375,7 +390,7 @@
   --shadow-md: var(--elev-md);
   --shadow-lg: var(--elev-lg);
 
-  --ease-out-quick: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out-quick: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
 html,
@@ -389,7 +404,7 @@ body,
 
 body {
   font-family: var(--font-sans);
-  font-size: var(--text-title);
+  font-size: var(--text-body);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -398,14 +413,27 @@ body {
   cursor: default;
 }
 
-/* Popover chrome: the window is transparent; this is the visible panel. */
+/*
+  Glass: the popover window, menus, tooltips, toasts, the palette, dialogs. Translucent
+  `popover` (its alpha follows the popover-opacity setting), a hairline inside, the large
+  shadow, and a blur of what lies under it.
+*/
 .glass {
   background: var(--popover);
   box-shadow:
     inset 0 0 0 1px var(--popover-border),
     var(--elev-lg);
-  backdrop-filter: blur(28px) saturate(1.3);
-  -webkit-backdrop-filter: blur(28px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+}
+/* The same glass with the medium shadow, for small floating things (tooltips, menus). */
+.glass-sm {
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px var(--popover-border),
+    var(--elev-md);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
 }
 
 /* Arrow pointing at the tray icon. `--arrow-x` is set by the app from the Rust side. */
@@ -424,6 +452,95 @@ body {
 /* Tabular figures everywhere numbers line up. */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* A figure in the display voice: Hubot Sans a step wide, tight, at the figure weight
+   (hero numbers, KPI values, tile figures). Tables keep `font-mono`. */
+@utility numeral {
+  font-family: var(--font-display);
+  font-stretch: 105%;
+  letter-spacing: -0.02em;
+  font-weight: var(--w-figure);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Card: the floating surface. A hover lift for cards that are buttons. */
+.card {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--elev-md),
+    0 0 0 1px var(--card-border);
+}
+.card-flat {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--elev-sm),
+    0 0 0 1px var(--card-border);
+}
+.lift {
+  transition:
+    transform var(--dur) var(--ease-out-quick),
+    box-shadow var(--dur) var(--ease-out-quick);
+}
+.lift:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    var(--elev-lg),
+    0 0 0 1px var(--card-border);
+}
+.lift:active {
+  transform: translateY(0);
+}
+/* The chosen card: a primary edge and a soft halo. */
+.card-chosen {
+  box-shadow:
+    var(--elev-md),
+    0 0 0 1px color-mix(in oklab, var(--primary) 60%, transparent),
+    0 0 0 4px color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+/* Filled buttons carry a top highlight and a coloured shadow; secondary sits on a card. */
+.btn-primary {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.3),
+    0 1px 2px oklch(0% 0 0 / 0.25),
+    0 4px 12px -4px color-mix(in oklab, var(--primary) 60%, transparent);
+}
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 90%, var(--foreground));
+}
+.btn-destructive {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.22),
+    0 4px 12px -4px color-mix(in oklab, var(--destructive) 60%, transparent);
+}
+.btn-destructive:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--destructive) 88%, black);
+}
+.btn-secondary {
+  box-shadow:
+    var(--elev-sm),
+    inset 0 0 0 1px var(--card-border);
+}
+
+/* A text field: recessed, a hairline, a primary ring while focused. */
+.field {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--input);
+  transition: box-shadow var(--dur) var(--ease-out-quick);
+}
+.field:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.field[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--destructive-ink);
+}
+.field:focus-within :focus-visible {
+  outline: none;
 }
 
 /* Thin, unobtrusive scrollbar. */
@@ -449,34 +566,34 @@ input::-webkit-search-cancel-button {
   -webkit-appearance: none;
 }
 
-/* Range slider in the accent colour, with a small knob on a hairline track. */
+/* Range slider in the primary colour, with a round knob on a soft track. */
 input[type="range"].slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 16px;
+  height: 18px;
   background: transparent;
 }
 input[type="range"].slider::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 2px;
+  height: 4px;
+  border-radius: 99px;
   background: linear-gradient(
     to right,
     var(--primary) 0 var(--slider-fill, 50%),
-    var(--accent) var(--slider-fill, 50%) 100%
+    var(--track) var(--slider-fill, 50%) 100%
   );
 }
 input[type="range"].slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 13px;
-  height: 13px;
-  margin-top: -5px;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
   border-radius: 50%;
   background: white;
   box-shadow:
-    0 0 0 1px oklch(0% 0 0 / 0.15),
+    0 0 0 1px oklch(0% 0 0 / 0.12),
     0 1px 3px oklch(0% 0 0 / 0.3);
-  transition: transform 150ms var(--ease-out-quick);
+  transition: transform var(--dur) var(--ease-out-quick);
 }
 input[type="range"].slider:active::-webkit-slider-thumb {
   transform: scale(1.1);
@@ -494,14 +611,15 @@ input.stepper {
 }
 
 /*
-  Option switches (`components/Segmented.tsx`). The track is recessed (muted and a
-  hairline), the chosen option sits on a raised thumb that slides; tabs slide a 2 px
-  primary rule instead. The thumb is `card` with a hairline and a small shadow, which is
-  what tells it apart in dark mode.
+  Option switches (`components/Segmented.tsx`). A pill track on `muted`; the chosen
+  option sits on a raised pill that slides (`card` and the small shadow in light, white
+  12 % in dark). Tabs slide a 2.5 px primary rule instead.
 */
 .seg-track,
 .seg-menu {
   background: var(--muted);
+}
+.seg-menu {
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .seg-menu:hover {
@@ -510,20 +628,19 @@ input.stepper {
 .seg-thumb {
   background: var(--card);
   box-shadow:
-    0 0 0 0.5px oklch(0% 0 0 / 0.14),
-    0 1px 2px oklch(0% 0 0 / 0.16),
-    0 1px 1px oklch(0% 0 0 / 0.05);
+    var(--elev-sm),
+    inset 0 0 0 1px var(--card-border);
 }
 :root[data-theme="dark"] .seg-thumb {
+  background: oklch(100% 0 0 / 0.12);
   box-shadow:
     inset 0 0.5px 0 oklch(100% 0 0 / 0.14),
-    0 0 0 0.5px oklch(0% 0 0 / 0.5),
-    0 1px 3px oklch(0% 0 0 / 0.45);
+    0 1px 3px oklch(0% 0 0 / 0.4);
 }
 .seg-slide {
   transition:
-    transform 200ms var(--ease-out-quick),
-    width 200ms var(--ease-out-quick);
+    transform var(--dur) var(--ease-out-quick),
+    width var(--dur) var(--ease-out-quick);
 }
 /* A row that does not fit scrolls sideways without a bar (arrow keys bring the
    chosen option into view). */
@@ -557,6 +674,21 @@ input.stepper {
   animation: rise 180ms var(--ease-out-quick);
 }
 
+/* Floating things open with a short scale from their anchor side. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 140ms var(--ease-out-quick);
+}
+
 @keyframes shimmer {
   from {
     opacity: 0.35;
@@ -569,26 +701,48 @@ input.stepper {
   animation: shimmer 900ms ease-in-out infinite alternate;
 }
 
+/* Skeleton bar: a soft light passing over `muted`. */
+@keyframes skel-pass {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.skel {
+  background: linear-gradient(
+    90deg,
+    var(--muted) 0%,
+    color-mix(in oklab, var(--muted) 100%, var(--foreground) 7%) 50%,
+    var(--muted) 100%
+  );
+  background-size: 200% 100%;
+  animation: skel-pass 1.4s linear infinite;
+}
+
 /* A refresh that is running: its arrow turns until the work ends. */
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
-/* Treemap block: a tint of its group colour (`--tile-color`) with a solid top edge. */
-.treemap-tile {
-  background: color-mix(in oklab, var(--tile-color) 26%, var(--background));
-  box-shadow: inset 0 2px 0 var(--tile-color);
-  transition: background-color 150ms var(--ease-out-quick, ease-out);
-}
-.group:hover > .treemap-tile,
-.group:focus-visible > .treemap-tile {
-  background: color-mix(in oklab, var(--tile-color) 44%, var(--background));
-}
-
 .spin {
   display: inline-flex;
   animation: spin 900ms linear infinite;
+}
+
+/* Treemap block: a tint of its group colour (`--tile-color`) on the card, a soft top light. */
+.treemap-tile {
+  background: color-mix(in oklab, var(--tile-color) 30%, var(--card));
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.08),
+    inset 0 2px 0 color-mix(in oklab, var(--tile-color) 70%, transparent);
+  transition: background-color var(--dur) var(--ease-out-quick);
+}
+.group:hover > .treemap-tile,
+.group:focus-visible > .treemap-tile {
+  background: color-mix(in oklab, var(--tile-color) 44%, var(--card));
 }
 
 /* Agent tiles: the glyph wears the vendor colour unless the setting asks for mono. */
@@ -629,23 +783,29 @@ input.stepper {
   animation: tray-pulse 600ms ease-in-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rise,
-  .spin,
-  .shimmer,
-  .working-pulse,
-  .tray-pulse {
-    animation: none;
+/* A dialog: a floating card that rises a little into place over a dimmed, blurred page. */
+@keyframes sheet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
   }
-  .seg-slide {
-    transition: none;
-  }
-  * {
-    transition-duration: 0ms !important;
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
-
-/* A modal sheet drops from the top edge of the window (Spotlight sheets). */
+.sheet-rise {
+  animation: sheet-rise 220ms var(--ease-out-quick);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fade-in 160ms var(--ease-out-quick);
+}
+/* Kept for sheets not yet on `Dialog` (Spotlight, Prices): they drop from the top edge. */
 @keyframes sheet-drop {
   from {
     opacity: 0;
@@ -659,8 +819,43 @@ input.stepper {
 .sheet-drop {
   animation: sheet-drop 220ms var(--ease-out-quick);
 }
+
+/* Toasts come up from the bottom edge. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.toast-in {
+  animation: toast-in 200ms var(--ease-out-quick);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sheet-drop {
+  .rise,
+  .pop-in,
+  .spin,
+  .shimmer,
+  .skel,
+  .working-pulse,
+  .tray-pulse,
+  .sheet-rise,
+  .sheet-drop,
+  .fade-in,
+  .toast-in {
     animation: none;
+  }
+  .seg-slide {
+    transition: none;
+  }
+  .lift:hover {
+    transform: none;
+  }
+  * {
+    transition-duration: 1ms !important;
   }
 }
