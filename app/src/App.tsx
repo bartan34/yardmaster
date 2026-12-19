@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentsSection, agentsMatching, EndedSection, endedMatching } from "./components/AgentsSection";
 import { ContextMenu } from "./components/ContextMenu";
 import { DiskTab } from "./components/DiskTab";
@@ -12,7 +12,7 @@ import { Icon } from "./components/icons";
 import { TokensPanel } from "./components/TokensPanel";
 import { PortRowItem } from "./components/PortRow";
 import { Settings } from "./components/Settings";
-import { Button, Notice, SectionLabel, SkeletonRows, TabBar } from "./components/ui";
+import { Button, Notice, SkeletonRows, TabBar } from "./components/ui";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
 import { prefetchPopoverUsage, refreshPopoverUsage } from "./hooks/usePopoverUsage";
@@ -83,7 +83,7 @@ export function App() {
   const config = useConfig(ports.config);
   useAppearance(config.config.app);
   useLanguage(config.config.app.language);
-  return <PortsView ports={ports} config={config} mode="popover" />;
+  return <PortsView ports={ports} config={config} />;
 }
 
 function refreshView() {
@@ -94,28 +94,13 @@ function refreshView() {
 interface PortsViewProps {
   ports: ReturnType<typeof usePorts>;
   config: ConfigPayload;
-  /**
-   * `popover`: translucent panel with arrow, pin, settings, quit; Escape hides it.
-   * `window`: the main window's Now tab; chrome, settings, and quit belong to the window.
-   */
-  mode: "popover" | "window";
-  /** Window mode: open the window's Settings tab (gear button, ⌘,). */
-  onOpenSettings?: () => void;
-  /**
-   * Window mode: the Now board. Gets the sessions and ports lists, built here (filter,
-   * selection, and row actions live in this view), and lays them out with its tiles.
-   */
-  layout?: (lists: { sessions: ReactNode; ports: ReactNode }) => ReactNode;
-  /** Window mode: buttons at the left of the header's own (the Now Customize menu). */
-  headerActions?: ReactNode;
 }
 
-/** Port list, filter, detail, and footer. Shared by the popover and the main window. */
-export function PortsView({ ports, config, mode, onOpenSettings, layout, headerActions }: PortsViewProps) {
+/** The tray popover's panel: tabs, port list, filter, and footer. */
+function PortsView({ ports, config }: PortsViewProps) {
   const { t, rich } = useT();
   const { rows, takenAtMs, error, ready, anchor, navigate, clearNavigate, agents, limits } = ports;
   const settings = config.config.app;
-  const popover = mode === "popover";
   const [query, setQuery] = useState("");
   const [showAllOverride, setShowAllOverride] = useState<boolean | null>(null);
   const [pinned, setPinnedState] = useState(false);
@@ -124,23 +109,23 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   const [view, setView] = useState<"list" | "settings">("list");
   // Popover only; kept while the app runs, not saved. With the Now tab pinned it opens first.
   const [chosen, setTab] = useState<PopoverTab>(settings.popover_now ? "now" : "limits");
-  const nowTab = popover && settings.popover_now;
+  const nowTab = settings.popover_now;
   const tab: PopoverTab = chosen === "now" && !nowTab ? "limits" : chosen;
   const popoverTabs = nowTab ? (["now", ...POPOVER_TABS] as PopoverTab[]) : POPOVER_TABS;
   // The setting arrives after the first render and may be switched on later: the first
   // time it is on, the popover shows Now.
   const nowSeeded = useRef(settings.popover_now);
   useEffect(() => {
-    if (popover && settings.popover_now && !nowSeeded.current) {
+    if (settings.popover_now && !nowSeeded.current) {
       nowSeeded.current = true;
       setTab("now");
     }
-  }, [popover, settings.popover_now]);
+  }, [settings.popover_now]);
   // Tokens today is read before the Now tab is first shown, so it opens with a figure.
   useEffect(() => {
     if (nowTab) prefetchPopoverUsage();
   }, [nowTab]);
-  const onPorts = !popover || tab === "ports";
+  const onPorts = tab === "ports";
   const [flash, setFlash] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -171,18 +156,17 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
       .catch(() => setOpeners([]));
   }, []);
 
-  // Tray "Settings…" targets the popover; the main window has its own Settings tab.
+  // Tray "Settings…" targets the popover.
   useEffect(() => {
-    if (navigate && popover) {
+    if (navigate) {
       setView(navigate.view);
       clearNavigate();
     }
-  }, [navigate, clearNavigate, popover]);
+  }, [navigate, clearNavigate]);
 
   const toggleSettings = useCallback(() => {
-    if (onOpenSettings) onOpenSettings();
-    else setView((v) => (v === "settings" ? "list" : "settings"));
-  }, [onOpenSettings]);
+    setView((v) => (v === "settings" ? "list" : "settings"));
+  }, []);
 
   useEffect(() => {
     if (selected && !visible.some((r) => rowId(r.key) === selected)) {
@@ -305,7 +289,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         else if (view === "settings") setView("list");
         else if (expanded) setExpanded(null);
         else if (query) setQuery("");
-        else if (popover) void hideWindow();
+        else void hideWindow();
         return;
       }
       if (mod && e.key === ",") {
@@ -313,7 +297,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         toggleSettings();
         return;
       }
-      if (popover && mod && !e.shiftKey && e.key.toLowerCase() === "k") {
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette(true);
         return;
@@ -325,13 +309,13 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
       }
       if (mod && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        if (popover && NO_SEARCH.includes(tab)) setTab("ports");
+        if (NO_SEARCH.includes(tab)) setTab("ports");
         requestAnimationFrame(() =>
           (document.querySelector('input[type="search"]') as HTMLInputElement | null)?.focus(),
         );
         return;
       }
-      const tabIndex = popover && mod && !e.shiftKey ? ["1", "2", "3", "4", "5", "6"].indexOf(e.key) : -1;
+      const tabIndex = mod && !e.shiftKey ? ["1", "2", "3", "4", "5", "6"].indexOf(e.key) : -1;
       const nextTab = popoverTabs[tabIndex];
       if (nextTab) {
         e.preventDefault();
@@ -373,11 +357,11 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [query, selected, expanded, view, visible, move, command, runCommand, menu, palette, stopAll, stoppable.length, popover, toggleSettings, tab, onPorts, popoverTabs, t]);
+  }, [query, selected, expanded, view, visible, move, command, runCommand, menu, palette, stopAll, stoppable.length, toggleSettings, tab, onPorts, popoverTabs, t]);
 
   let pinnedHeaderShown = false;
   let restHeaderShown = false;
-  const arrowX = popover ? anchor.arrow_x : null;
+  const arrowX = anchor.arrow_x;
   const emptyHint = query
     ? t("shell.ports.hintQuery")
     : hiddenCount > 0
@@ -386,14 +370,6 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
 
   const portsList = !ready ? (
     <SkeletonRows />
-  ) : visible.length === 0 && !popover ? (
-    // The window's ports column sits beside the sessions: a quiet line, not a hero.
-    <>
-      <SectionLabel>{t("shell.ports.listening")}</SectionLabel>
-      <p className="px-2.5 pt-1 text-meta text-muted-foreground [text-wrap:pretty]">
-        {query ? t("shell.ports.noMatch") : t("shell.ports.nothingListening", { hint: emptyHint })}
-      </p>
-    </>
   ) : visible.length === 0 ? (
     <EmptyState title={query ? t("shell.ports.noMatchesTitle") : t("shell.ports.emptyTitle")} hint={emptyHint} />
   ) : (
@@ -404,7 +380,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         if (pinnedCount > 0 && row.display.pinned && !pinnedHeaderShown) {
           pinnedHeaderShown = true;
           header = t("shell.ports.pinned");
-        } else if ((pinnedCount > 0 || !popover) && !row.display.pinned && !restHeaderShown) {
+        } else if (pinnedCount > 0 && !row.display.pinned && !restHeaderShown) {
           restHeaderShown = true;
           header = t("shell.ports.listening");
         }
@@ -430,34 +406,17 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
     </ul>
   );
 
-  const sessionsList = !agents ? (
-    <SkeletonRows count={2} />
-  ) : sessionsShown === 0 ? (
-    <>
-      <SectionLabel>{t("shell.sessions.label")}</SectionLabel>
-      <p className="px-2.5 pt-1 pb-3 text-meta text-muted-foreground">
-        {query ? t("shell.sessions.noMatch") : t("shell.sessions.none")}
-      </p>
-    </>
-  ) : (
-    <>
-      <AgentsSection agents={agents} query={query} />
-      <EndedSection agents={agents} query={query} />
-    </>
-  );
-
   return (
-    <div className={`relative h-full ${popover ? "pt-2" : ""}`}>
+    <div className="relative h-full pt-2">
       {arrowX !== null && (
         <span className="glass-arrow" style={{ "--arrow-x": `${arrowX}px` } as React.CSSProperties} aria-hidden />
       )}
-      <div className={`flex h-full flex-col overflow-hidden text-foreground ${popover ? "glass rounded-xl" : ""}`}>
+      <div className="glass flex h-full flex-col overflow-hidden rounded-xl text-foreground">
         <Header
-          name={popover ? APP_NAME : t("shell.nav.now")}
-          brand={popover}
-          count={popover ? undefined : visible.length}
+          name={APP_NAME}
+          brand
           tabs={
-            popover && view === "list" ? (
+            view === "list" ? (
               <TabBar
                 variant="pills"
                 label={t("shell.tabs.show")}
@@ -490,25 +449,24 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
               />
             ) : undefined
           }
-          search={!popover || !NO_SEARCH.includes(tab) || view === "settings"}
-          placeholder={popover && tab === "sessions" ? t("shell.header.placeholderSessions") : undefined}
+          search={!NO_SEARCH.includes(tab) || view === "settings"}
+          placeholder={tab === "sessions" ? t("shell.header.placeholderSessions") : undefined}
           query={query}
           onQuery={(q) => {
             setQuery(q);
             setView("list");
-            if (popover && COMMAND.test(q)) setTab("ports");
+            if (COMMAND.test(q)) setTab("ports");
           }}
           showAll={showAll}
           hiddenCount={hiddenCount}
           onToggleShowAll={onPorts ? () => setShowAllOverride(!showAll) : undefined}
           pinned={pinned}
-          onTogglePin={popover ? togglePinWindow : undefined}
+          onTogglePin={togglePinWindow}
           onRescan={refreshView}
-          onOpenPalette={popover ? () => setPalette(true) : undefined}
-          onOpenWindow={popover ? () => void openDashboard() : undefined}
+          onOpenPalette={() => setPalette(true)}
+          onOpenWindow={() => void openDashboard()}
           settingsOpen={view === "settings"}
-          onToggleSettings={popover ? toggleSettings : undefined}
-          actions={popover ? undefined : headerActions}
+          onToggleSettings={toggleSettings}
         />
 
         {view === "settings" ? (
@@ -526,7 +484,6 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
               </Notice>
             )}
 
-            {popover ? (
               <main className="scroll flex-1 overflow-y-auto px-1.5 pb-1.5">
                 {!onPorts ? (
                   tab === "now" ? (
@@ -559,14 +516,6 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   portsList
                 )}
               </main>
-            ) : (
-              // Window: the Now board lays the lists out beside or under its tiles. The page
-              // scrolls as one; from `lg` the list columns fill what is left of a tall window
-              // (never less than their minimum) and scroll on their own.
-              <main className="scroll flex-1 overflow-y-auto px-3 pb-1.5 lg:flex lg:flex-col">
-                {layout?.({ sessions: sessionsList, ports: portsList })}
-              </main>
-            )}
 
             <footer className="flex h-10 shrink-0 items-center gap-2 bg-muted/55 px-3 text-fine text-muted-foreground">
               {!onPorts ? (
@@ -608,11 +557,9 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                       {t("shell.footer.stopAll")}
                     </Button>
                   )}
-                  {popover && (
-                    <Button size="sm" onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
-                      {t("common.quit")}
-                    </Button>
-                  )}
+                  <Button size="sm" onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
+                    {t("common.quit")}
+                  </Button>
                 </>
               ) : (
                 <div className="rise flex w-full items-center gap-2">
@@ -639,7 +586,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
         )}
       </div>
 
-      {popover && palette && <CommandPalette context={paletteContext} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette context={paletteContext} onClose={() => setPalette(false)} />}
 
       {menu && (
         <ContextMenu
@@ -667,7 +614,8 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   );
 }
 
-function UpdatedAgo({ at }: { at: number }) {
+/** Seconds since the last scan, ticking; shared with the Now tab. */
+export function UpdatedAgo({ at }: { at: number }) {
   const { t } = useT();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {

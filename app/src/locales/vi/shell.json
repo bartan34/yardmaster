@@ -44,9 +44,6 @@
   "ports.hintQuery": "",
   "ports.hintHidden_other": "",
   "ports.hintNone": "",
-  "sessions.label": "",
-  "sessions.noMatch": "",
-  "sessions.none": "",
   "sessions.emptyTitle": "",
   "sessions.hintQuery": "",
   "sessions.hintNone": "",
@@ -137,6 +134,5 @@
   "stepper.smaller": "",
   "stepper.larger": "",
   "dialog.working": "",
-  "dialog.confirmAgain": "",
-  "toast.dismiss": ""
+  "dialog.confirmAgain": ""
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isShown } from "../../App";
+import { isShown, UpdatedAgo } from "../../App";
 import { useT } from "../../i18n";
 import { refreshPopoverUsage } from "../../hooks/usePopoverUsage";
 import type { usePorts } from "../../hooks/usePorts";
@@ -638,22 +638,5 @@ export function NowView({
         />
       )}
     </div>
-  );
-}
-
-function UpdatedAgo({ at }: { at: number }) {
-  const { t } = useT();
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  if (!at) return <span />;
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  return (
-    <span className="tnum inline-flex items-center gap-1">
-      <span className="h-1.5 w-1.5 rounded-full bg-success/80" aria-hidden />
-      {s < 2 ? t("common.live") : t("common.ago.seconds", { count: s })}
-    </span>
   );
 }

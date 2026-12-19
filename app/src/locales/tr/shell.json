@@ -45,9 +45,6 @@
   "ports.hintHidden_one": "{{count}} sistem veya gizli port kenarda duruyor. Göstermek için göz simgesini kullan.",
   "ports.hintHidden_other": "{{count}} sistem veya gizli port kenarda duruyor. Göstermek için göz simgesini kullan.",
   "ports.hintNone": "Bir geliştirme sunucusu başlat, birkaç saniye içinde burada görünür.",
-  "sessions.label": "Ajanlar",
-  "sessions.noMatch": "Eşleşen oturum yok.",
-  "sessions.none": "Çalışan ajan yok. Bir kodlama ajanı başlat, burada görünür.",
   "sessions.emptyTitle": "Ajan oturumu yok",
   "sessions.hintQuery": "Bir başlık, proje ya da ajan adı dene.",
   "sessions.hintNone": "Bir kodlama ajanı başlat, burada görünür.",
@@ -139,6 +136,5 @@
   "stepper.smaller": "{{label}}: küçült",
   "stepper.larger": "{{label}}: büyüt",
   "dialog.working": "Çalışıyor…",
-  "dialog.confirmAgain": "Onaylamak için yeniden tıklayın",
-  "toast.dismiss": "Kapat"
+  "dialog.confirmAgain": "Onaylamak için yeniden tıklayın"
 }
