@@ -165,7 +165,9 @@ export function UpdateBanner() {
     }
     setDismissed(available.version);
   };
-  const error = installError ?? status.error;
+  // Only an install failure replaces the message: a failed later check keeps offering
+  // the version already found (Settings shows check errors).
+  const error = installError;
   return (
     <Notice
       tone="primary"

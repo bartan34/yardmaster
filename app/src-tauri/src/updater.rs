@@ -267,6 +267,9 @@ impl Updates {
         match result {
             Ok(()) => {
                 lifecycle::record(&format!("update {} installed; restarting", update.version));
+                // Not busy any more, in case the restart is slow or does not happen.
+                self.update(|s| s.installing = false);
+                changed(app);
                 app.request_restart();
                 Ok(())
             }
