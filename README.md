@@ -33,7 +33,7 @@ Windows (Scoop), Linux, and direct downloads: [Install](#install).
 </div>
 
 <p align="center">
-  <img alt="A full disk, then Yardmaster: the agent session behind port 3000 stopped, transcripts and caches moved to the Trash, keys found in transcripts shown masked, and the same answers from the CLI" src="docs/images/demo.gif" width="900">
+  <img alt="Yardmaster tour showing a live session, disk cleanup suggestions, session history, token usage, MCP health checks, and credential scan results" src="docs/images/demo.gif" width="900">
 </p>
 
 <details>
@@ -62,25 +62,25 @@ Windows (Scoop), Linux, and direct downloads: [Install](#install).
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/reclaim-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/reclaim-light.webp">
-  <img alt="Reclaim: what development left on the disk, with a preview before anything moves to the Trash" src="docs/images/reclaim-light.webp" width="900">
+  <img alt="Reclaim: disk space by category, safe cleanup suggestions, and items to review" src="docs/images/reclaim-light.webp" width="900">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/usage-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/usage-light.webp">
-  <img alt="Usage: tokens per day, project, and model" src="docs/images/usage-light.webp" width="900">
+  <img alt="Usage: daily tokens by agent, cache hit rate, and plan limits" src="docs/images/usage-light.webp" width="900">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hygiene-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hygiene-light.webp">
-  <img alt="Hygiene: credentials found in transcripts and config files, shown masked" src="docs/images/hygiene-light.webp" width="900">
+  <img alt="Hygiene: scan results with credential fingerprints, confidence levels, and affected sessions" src="docs/images/hygiene-light.webp" width="900">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/config-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/config-light.webp">
-  <img alt="Config: what each agent loads" src="docs/images/config-light.webp" width="900">
+  <img alt="Config: skills linked, missing, or different across agents" src="docs/images/config-light.webp" width="900">
 </picture>
 
 <picture>

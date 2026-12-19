@@ -17,7 +17,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 const CHROME =
   process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const APP = process.env.APP_URL ?? "http://localhost:1420";
-const OUT = new URL("../public/shots/", import.meta.url);
 const HELPERS = await readFile(new URL("./shot-steps.js", import.meta.url), "utf8");
 const PORT = 9333;
 
@@ -134,7 +133,18 @@ const DOCS = [
 ];
 
 const [set = "all", ...only] = process.argv.slice(2);
+// `pnpm shots readme` captures both themes, with room for all popover controls.
+const OUT = new URL(set === "readme" ? "../../docs/images/" : "../public/shots/", import.meta.url);
+const README = [
+  { name: "now", ...tab("now"), height: 768, steps: ["click('Add a health check endpoint')", "blur()"] },
+  { name: "pop-now", ...POP, width: 424, height: 840 },
+  { name: "pop-disk", ...POP, width: 424, height: 840, steps: ["click('Disk')"] },
+  ...["reclaim", "history", "usage"].map((name) => ({ name, ...tab(name) })),
+  { name: "config", ...tab("config"), height: 800, steps: ["click('Skills')"] },
+  { name: "hygiene", ...tab("hygiene"), steps: SCAN },
+];
 const jobs = [
+  ...(set === "readme" ? README.map((s) => ({ ...s, format: "webp", dir: "" })) : []),
   ...(set === "all" || set === "landing" ? LANDING.map((s) => ({ format: "webp", ...s, dir: "" })) : []),
   ...(set === "all" || set === "docs" ? DOCS.map((s) => ({ ...s, dir: "docs/", format: "webp" })) : []),
 ].filter((s) => only.length === 0 || only.includes(s.name));
@@ -245,7 +255,7 @@ async function capture(shot, scheme) {
 
 const failed = [];
 try {
-  await mkdir(new URL("docs/", OUT), { recursive: true });
+  await mkdir(set === "readme" ? OUT : new URL("docs/", OUT), { recursive: true });
   await waitForChrome();
   for (const shot of jobs) {
     for (const scheme of shot.schemes ?? ["dark", "light"]) {

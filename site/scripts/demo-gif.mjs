@@ -1,16 +1,17 @@
-// Records docs/demo.gif from the real app UI (app `pnpm dev` with fixture data on
+// Records docs/images/demo.gif from the real app UI (app `pnpm dev` with fixture data on
 // :1420): one main window, walked through its tabs with the app's own ⌘1…⌘6 shortcuts.
 // Headless Chrome over the DevTools protocol, like shots.mjs; the GIF is encoded inside
 // the page (canvas decodes the PNG captures), so there is no image dependency and no
 // ffmpeg. Run `pnpm --dir ../app dev` first, then `pnpm demo-gif`. Node 22+.
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const CHROME =
   process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const APP = process.env.APP_URL ?? "http://localhost:1420";
-const OUT = new URL("../../docs/demo.gif", import.meta.url);
+const OUT = new URL("../../docs/images/demo.gif", import.meta.url);
+const HELPERS = await readFile(new URL("./shot-steps.js", import.meta.url), "utf8");
 const PORT = 9334;
 const WIDTH = 1120;
 const HEIGHT = 720;
@@ -19,7 +20,7 @@ const SCHEME = process.env.SCHEME ?? "dark";
 // Tab shortcut digit, optional buttons (by their text) to press in order once the tab is up, and
 // how long the frame stays on screen, in hundredths of a second.
 const STEPS = [
-  { key: "1", delay: 260 }, // Now
+  { key: "1", click: ["Add a health check endpoint"], delay: 260 }, // Now
   { key: "2", delay: 220 }, // Reclaim
   { key: "3", delay: 220 }, // History
   { key: "4", delay: 220 }, // Usage
@@ -96,17 +97,6 @@ async function openTab() {
     method: "PUT",
   }).then((r) => r.json());
   return Cdp.connect(target.webSocketDebuggerUrl);
-}
-
-async function clickButton(cdp, text) {
-  const found = await cdp.evaluate(`(() => {
-    const button = [...document.querySelectorAll("button")].find(
-      (b) => b.offsetParent !== null && b.textContent.trim() === ${JSON.stringify(text)},
-    );
-    button?.click();
-    return Boolean(button);
-  })()`);
-  if (!found) throw new Error(`no visible button "${text}"`);
 }
 
 async function pressMeta(cdp, key) {
@@ -296,12 +286,13 @@ try {
   await cdp.send("Page.navigate", { url: `${APP}/?window=dashboard&tab=now` });
   await sleep(2500); // first scan + skeleton settle in the mock backend
 
+  await cdp.evaluate(HELPERS);
   const frames = [];
   for (const step of STEPS) {
     await pressMeta(cdp, step.key);
     await sleep(1200);
     for (const text of step.click ?? []) {
-      await clickButton(cdp, text);
+      await cdp.evaluate(`window.__shot.click(${JSON.stringify(text)})`);
       await sleep(3000); // the fixture check-all answers after 2.2 s
     }
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
