@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BarStrip, ChartTip, Curves, StackedColumns, type StackPart, type TipContent, type TipRow } from "../components/charts";
 import { PricesConsent, fetchedLabel, usePriceStatus } from "../components/PricesSheet";
-import { Segmented } from "../components/Segmented";
 import { Section } from "../components/UsageSection";
-import { HERO } from "../components/UsageKpis";
-import { Button, SkeletonRows, vendorColor } from "../components/ui";
+import { Button, Chip, Notice, Segmented, SkeletonRows, vendorColor } from "../components/ui";
 import { useT, type TKey } from "../i18n";
 import { bucketLabel, fmtChange, fmtPct, fmtTok, fmtUsd, fmtUsdAxis } from "../lib/format";
 import { getPriceView, refreshPrices } from "../lib/ipc";
@@ -61,7 +59,7 @@ function Est({ usd, big = false }: { usd: number; big?: boolean }) {
   const { lang } = useT();
   return (
     <span>
-      <span className={`mr-[0.18em] font-normal text-muted-foreground ${big ? "align-[0.28em] text-figure" : ""}`}>≈</span>
+      <span className={`mr-[0.18em] text-muted-foreground ${big ? "align-[0.22em] text-heading" : ""}`}>≈</span>
       {fmtUsd(usd, lang)}
     </span>
   );
@@ -107,7 +105,7 @@ function QuietButton({
 }
 
 /**
- * Usage → Estimated prices: what the agents' tokens would cost at API list price over
+ * Usage → Estimated prices (Studio cards, no rail): what the agents' tokens would cost at API list price over
  * 7, 30, or 90 days (7 days also by hour). Three figures, the period as stacked bars
  * with the period before as ticks, the running total against the period before beside
  * the cache savings band, one strip per agent (a click shows only that agent), and the
@@ -168,8 +166,8 @@ export function UsagePrices({
   const working = updating || (status?.refreshing ?? false);
 
   const header = (
-    <header className="flex items-start gap-3 px-5 pt-4 pb-2">
-      <nav className="flex min-w-0 flex-1 items-baseline gap-2 text-port font-semibold tracking-[-0.02em]">
+    <header className="flex min-h-[var(--view-header-h)] shrink-0 items-center gap-3 px-[var(--view-pad)] pt-3 pb-2">
+      <nav aria-label={t("usage.prices.trail")} className="flex min-w-0 flex-1 items-baseline gap-2 font-display text-view font-strong tracking-[-0.02em]">
         <button type="button" onClick={onBack} title={t("usage.prices.back")} className="rounded-sm text-muted-foreground transition-colors hover:text-foreground">
           {t("usage.view.title")}
         </button>
@@ -192,7 +190,7 @@ export function UsagePrices({
 
   const ratesLine =
     status && enabled ? (
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 pb-0.5 text-fine text-muted-foreground">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[var(--view-pad)] pb-1 text-fine text-muted-foreground">
         <span className="font-semibold text-foreground">{t("usage.prices.estimated")}</span>
         <span>{t("usage.prices.notWhatYouPay")}</span>
         <span className="flex-1" />
@@ -214,7 +212,7 @@ export function UsagePrices({
         </button>
       </div>
     ) : status && status.fetched_ms === null ? (
-      <p className="px-5 pb-0.5 text-fine text-muted-foreground">{t("usage.prices.off.rates")}</p>
+      <p className="px-[var(--view-pad)] pb-1 text-fine text-muted-foreground">{t("usage.prices.off.rates")}</p>
     ) : null;
 
   const problem = error ?? downloadError ?? statusError;
@@ -226,7 +224,7 @@ export function UsagePrices({
   if (!status) body = problem ? null : <SkeletonRows count={5} />;
   else if (!enabled) body = <OffPage onTurnOn={() => setConsent(true)} />;
   else if (!view) body = problem ? null : <SkeletonRows count={5} />;
-  else if (!view.has_rates) body = <p className="pt-4 text-body text-muted-foreground">{working ? t("usage.prices.downloading") : t("usage.prices.noRates")}</p>;
+  else if (!view.has_rates) body = <p className="card-flat p-4 text-body text-muted-foreground">{working ? t("usage.prices.downloading") : t("usage.prices.noRates")}</p>;
   else
     body = (
       <PriceBody
@@ -245,14 +243,19 @@ export function UsagePrices({
     <div className="flex h-full flex-col">
       {header}
       {ratesLine}
-      <main className="scroll @container flex-1 overflow-y-auto px-5 pt-2 pb-6">
+      <main className="scroll @container flex-1 overflow-y-auto px-[var(--view-pad)] pt-2 pb-6">
         {problem && enabled && (
-          <div className="mb-2 flex items-center gap-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">
-            <span className="mr-auto [text-wrap:pretty]">{problem}</span>
-            <Button size="sm" onClick={retryProblem} disabled={retryDownload && working}>
-              {t("common.retry")}
-            </Button>
-          </div>
+          <Notice
+            tone="destructive"
+            className="mb-3"
+            action={
+              <Button size="sm" variant="secondary" onClick={retryProblem} busy={retryDownload && working}>
+                {t("common.retry")}
+              </Button>
+            }
+          >
+            {problem}
+          </Notice>
         )}
         <div className={`transition-opacity duration-150 ${view && view.range === range && (view.hourly === (hourly && range === "7d")) ? "" : "opacity-60"}`}>{body}</div>
       </main>
@@ -303,17 +306,9 @@ function PriceBody({
   const prevRange = prev ? { from: day(prev.from_ms), to: day(prev.to_ms - 1) } : null;
 
   return (
-    <>
-      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
-        <span className="mr-1 text-fine text-muted-foreground">{t("usage.page.controls.agents")}</span>
-        {view.agents.map((a) => (
-          <PriceChip key={agentId(a.agent)} agent={a} onToggle={() => toggle(agentId(a.agent))} />
-        ))}
-        <span className="flex-1" />
-        {hidden.length > 0 && <QuietButton onClick={() => setHidden([])}>{t("usage.prices.showAll")}</QuietButton>}
-      </div>
-
-      <div className="mt-[26px] grid max-w-[900px] grid-cols-1 gap-x-7 gap-y-[18px] @2xl:grid-cols-3">
+    <div className="flex flex-col gap-4">
+      <section aria-label={t("usage.prices.title")} className="card min-w-0 p-5">
+      <div className="grid grid-cols-1 gap-x-7 gap-y-[18px] @2xl:grid-cols-3">
         <Kpi
           label={t("usage.prices.kpi.period")}
           figure={<Est usd={view.total_usd} big />}
@@ -344,10 +339,18 @@ function PriceBody({
           }
         />
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label={t("usage.page.controls.agents")}>
+        {view.agents.map((a) => (
+          <PriceChip key={agentId(a.agent)} agent={a} onToggle={() => toggle(agentId(a.agent))} />
+        ))}
+        <span className="flex-1" />
+        {hidden.length > 0 && <QuietButton onClick={() => setHidden([])}>{t("usage.prices.showAll")}</QuietButton>}
+      </div>
+      </section>
 
       <Bars view={view} split={split} setSplit={setSplit} compare={compare} setCompare={setCompare} setHourly={setHourly} />
 
-      <div className="grid grid-cols-1 gap-x-14 @4xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
         <Section title={t("usage.prices.running.title")} sub={view.hourly ? t("usage.prices.running.subHour") : t("usage.prices.running.subDay")}>
           <Running view={view} />
         </Section>
@@ -388,39 +391,31 @@ function PriceBody({
         <UnpricedBlock view={view} />
       </Section>
 
-      <div className="mt-11 pt-[11px] text-fine text-muted-foreground shadow-[inset_0_1px_0_var(--border)]">
-        <p className="max-w-[86ch] [text-wrap:pretty]">{t("usage.prices.footnote")}</p>
-      </div>
-    </>
+      <p className="max-w-[86ch] px-1 text-fine text-muted-foreground [text-wrap:pretty]">{t("usage.prices.footnote")}</p>
+    </div>
   );
 }
 
 function PriceChip({ agent, onToggle }: { agent: PriceAgent; onToggle: () => void }) {
   const { t, lang } = useT();
-  const on = !agent.hidden;
-  const color = vendorColor(agentId(agent.agent));
   return (
-    <button
-      type="button"
-      aria-pressed={on}
+    <Chip
+      on={!agent.hidden}
       onClick={onToggle}
+      dot={vendorColor(agentId(agent.agent))}
       title={agent.unpriced_tokens > 0 ? t("usage.prices.tokensUnpriced", { tokens: fmtTok(agent.unpriced_tokens, lang) }) : undefined}
-      className={`inline-flex items-center gap-1.5 rounded-sm px-[7px] py-[3px] text-fine text-soft-foreground transition-opacity hover:bg-muted ${on ? "" : "opacity-40"}`}
+      count={agent.tokens === 0 ? "—" : agent.cost_usd !== null ? `≈ ${fmtUsd(agent.cost_usd, lang)}` : t("usage.prices.unpriced")}
     >
-      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={on ? { background: color } : { boxShadow: "inset 0 0 0 1.5px var(--muted-foreground)" }} />
       {agent.label}
-      <span className="tnum font-mono text-muted-foreground">
-        {agent.tokens === 0 ? "—" : agent.cost_usd !== null ? `≈ ${fmtUsd(agent.cost_usd, lang)}` : t("usage.prices.unpriced")}
-      </span>
-    </button>
+    </Chip>
   );
 }
 
 function Kpi({ label, figure, detail }: { label: string; figure: ReactNode; detail: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 pt-2.5 shadow-[inset_0_1px_0_var(--border)]">
-      <span className="truncate text-fine text-soft-foreground">{label}</span>
-      <span className={`${HERO} mt-0.5 mb-px leading-[1.1] text-foreground`}>{figure}</span>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="truncate text-meta text-muted-foreground">{label}</span>
+      <span className="numeral mt-0.5 mb-px whitespace-nowrap text-hero leading-[1.05] text-foreground">{figure}</span>
       <span className="text-fine text-pretty text-muted-foreground">{detail}</span>
     </div>
   );
@@ -719,7 +714,7 @@ function UnpricedBlock({ view }: { view: PriceView }) {
   return (
     <div className="grid grid-cols-1 gap-x-10 gap-y-2.5 @2xl:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
       <div>
-        <div className="tnum font-mono text-hero leading-[1.1] tracking-[-0.045em] text-soft-foreground">{fmtTok(view.unpriced_tokens, lang)}</div>
+        <div className="numeral text-figure leading-[1.1] text-soft-foreground">{fmtTok(view.unpriced_tokens, lang)}</div>
         <p className="mt-1 max-w-[46ch] text-fine text-muted-foreground [text-wrap:pretty]">
           {t("usage.prices.unpricedBlock.body", { share: fmtPct(view.unpriced_share, lang) })}
         </p>
@@ -728,7 +723,7 @@ function UnpricedBlock({ view }: { view: PriceView }) {
         {view.unpriced.map((m, i) => (
           <div
             key={m.key}
-            className={`grid grid-cols-[minmax(0,1fr)_auto_70px] items-baseline gap-3 border-b border-border pb-[7px] text-ui ${i === 0 ? "" : "pt-[7px]"}`}
+            className={`grid grid-cols-[minmax(0,1fr)_auto_70px] items-baseline gap-3 pb-[7px] text-ui ${i === 0 ? "" : "border-t border-border pt-[7px]"}`}
           >
             <span className={`flex min-w-0 items-center gap-1.5 ${m.model ? "text-foreground" : "text-muted-foreground"}`}>
               {m.agents.map((a) => (
@@ -757,18 +752,18 @@ function UnpricedBlock({ view }: { view: PriceView }) {
 function OffPage({ onTurnOn }: { onTurnOn: () => void }) {
   const { t } = useT();
   return (
-    <div className="mt-[26px] max-w-[520px] pt-3 shadow-[inset_0_1px_0_var(--muted-foreground)]">
-      <p className="text-ui font-semibold text-foreground">{t("usage.prices.off.label")}</p>
-      <div className={`${HERO} mt-3.5 mb-3 leading-none text-muted-foreground`}>
-        <span className="mr-[0.18em] align-[0.28em] text-figure">≈</span>$ —
+    <section className="card max-w-[560px] p-5">
+      <p className="text-title font-strong text-foreground">{t("usage.prices.off.label")}</p>
+      <div className="numeral mt-3 mb-3 text-hero leading-none text-muted-foreground">
+        <span className="mr-[0.18em] align-[0.22em] text-heading">≈</span>$ —
       </div>
       <p className="max-w-[56ch] text-body leading-[1.55] text-soft-foreground [text-wrap:pretty]">{t("usage.prices.off.body")}</p>
       <div className="mt-[18px] flex flex-wrap items-center gap-3">
-        <Button variant="soft" onClick={onTurnOn}>
+        <Button variant="primary" onClick={onTurnOn}>
           {t("usage.prices.off.turnOn")}
         </Button>
         <span className="text-fine text-muted-foreground">{t("usage.prices.off.settings")}</span>
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/icons";
-import { Badge, IconButton, Kbd, Segmented, SectionLabel, SkeletonRows, VendorDot } from "../components/ui";
+import { PillMenu, type PillOption } from "../components/usage/PillMenu";
+import { Badge, IconButton, Kbd, Segmented, SectionLabel, SkeletonRows, TextInput, VendorDot, vendorColor } from "../components/ui";
 import { useT } from "../i18n";
 import { copyText, listCommands, listFiles, listPrompts } from "../lib/ipc";
 import { keys } from "../lib/keys";
@@ -133,26 +134,17 @@ export function ActivityPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-5 pb-2">
-        <label className="group relative block">
-          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-soft-foreground">
-            <Icon.Search />
-          </span>
-          <input
-            ref={input}
-            type="search"
-            value={filters.query}
-            onChange={(e) => set({ query: e.target.value })}
-            placeholder={placeholder}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            className="h-8 w-full rounded-sm bg-muted pr-9 pl-8 text-body text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
-          />
-          <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
-            <Kbd>{keys("⌘F")}</Kbd>
-          </span>
-        </label>
+      <div className="px-[var(--view-pad)] pt-3 pb-2.5">
+        <TextInput
+          type="search"
+          value={filters.query}
+          onChange={(query) => set({ query })}
+          label={placeholder}
+          placeholder={placeholder}
+          icon={<Icon.Search />}
+          trailing={<Kbd>{keys("⌘F")}</Kbd>}
+          inputRef={input}
+        />
       </div>
       {kind === "prompts" ? (
         <PromptsList {...common} onCopy={copy} />
@@ -196,13 +188,14 @@ function FilterBar({
     { value: "0", label: t("history.all"), title: t("history.activity.allTime") },
   ];
   return (
-    <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
+    <div className="flex flex-wrap items-center gap-1.5 px-[var(--view-pad)] pb-2">
       <Picker
         label={t("history.agent")}
         value={filters.agent}
         onChange={(agent) => set({ agent })}
         all={t("history.activity.allAgents")}
         facets={agents}
+        dots
       />
       <Picker
         label={t("history.activity.project")}
@@ -213,41 +206,46 @@ function FilterBar({
       />
       {children}
       <span className="flex-1" />
-      <Segmented<string> label={t("history.activity.window")} value={filters.days} onChange={(days) => set({ days })} options={dayOptions} />
+      <Segmented<string> label={t("history.activity.window")} size="sm" value={filters.days} onChange={(days) => set({ days })} options={dayOptions} />
     </div>
   );
 }
 
-/** Native select in the field style; keeps a chosen value listed even when it has no rows. */
+/**
+ * Single-choice pill menu over the facets Rust lists for the current filters (facets carry
+ * no counts, so none are shown); a chosen value stays listed even when it has no rows.
+ */
 function Picker({
   label,
   value,
   onChange,
   all,
   facets,
+  dots = false,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
   all: string;
   facets: Facet[];
+  /** Facet values are agent ids: show each vendor's dot. */
+  dots?: boolean;
 }) {
-  const listed = value === ALL || facets.some((f) => f.value === value);
+  const chosen = facets.find((f) => f.value === value);
+  const options: PillOption[] = [
+    ...(value !== ALL && !chosen ? [{ value, label: value }] : []),
+    ...facets.map((f) => ({ value: f.value, label: f.label, detail: f.detail ?? undefined, dot: dots ? vendorColor(f.value) : undefined })),
+  ];
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-7 max-w-[180px] truncate rounded-sm bg-muted px-2 text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 hover:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
-    >
-      <option value={ALL}>{all}</option>
-      {!listed && <option value={value}>{value}</option>}
-      {facets.map((f) => (
-        <option key={f.value} value={f.value} title={f.detail ?? undefined}>
-          {f.label}
-        </option>
-      ))}
-    </select>
+    <PillMenu
+      label={label}
+      summary={value === ALL ? null : (chosen?.label ?? value)}
+      options={options}
+      selected={value === ALL ? [] : [value]}
+      onChange={(next) => onChange(next[0] ?? ALL)}
+      allLabel={all}
+      width={260}
+    />
   );
 }
 
@@ -302,7 +300,7 @@ function PromptsList({ filters, set, scannedAt, onOpenSession, onSummary, flash,
   return (
     <>
       <FilterBar filters={filters} set={set} agents={data?.agents ?? []} projects={data?.projects ?? []} />
-      <main className="scroll flex-1 overflow-y-auto px-4 pt-1 pb-4">
+      <main className="scroll flex-1 overflow-y-auto px-[var(--view-pad)] pt-1 pb-4">
         <Status error={error} flash={flash} />
         {!data ? (
           <SkeletonRows count={6} />
@@ -398,7 +396,7 @@ function CommandsList({ filters, set, scannedAt, onOpenSession, onSummary, flash
           ]}
         />
       </FilterBar>
-      <main className="scroll flex-1 overflow-y-auto px-4 pt-1 pb-4">
+      <main className="scroll flex-1 overflow-y-auto px-[var(--view-pad)] pt-1 pb-4">
         <Status error={error} flash={flash} />
         {!data ? (
           <SkeletonRows count={6} />
@@ -481,7 +479,7 @@ function FilesList({ filters, set, scannedAt, onOpenSession, onSummary, flash }:
   return (
     <>
       <FilterBar filters={filters} set={set} agents={data?.agents ?? []} projects={data?.projects_filter ?? []} />
-      <main className="scroll flex-1 overflow-y-auto px-4 pt-1 pb-4">
+      <main className="scroll flex-1 overflow-y-auto px-[var(--view-pad)] pt-1 pb-4">
         <Status error={error} flash={flash} />
         {!data ? (
           <SkeletonRows count={6} />

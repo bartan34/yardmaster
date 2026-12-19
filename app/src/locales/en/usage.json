@@ -291,5 +291,12 @@
   "page.table.cacheHit": "Cache hit",
   "page.table.tokens": "Tokens",
   "page.table.empty": "Nothing in this period.",
-  "page.table.foot": "A token kind that Count leaves out shows —; Tokens adds up the rest. Reasoning is part of output where the agent records it."
+  "page.table.foot": "A token kind that Count leaves out shows —; Tokens adds up the rest. Reasoning is part of output where the agent records it.",
+  "page.hero.label": "Overview",
+  "page.hero.chart": "Chart",
+  "page.hero.perHour": "Per hour",
+  "page.hero.perDay": "Per day",
+  "page.hero.perMonth": "Per month",
+  "page.hero.aria": "Counted tokens per bucket, stacked by agent",
+  "prices.trail": "Breadcrumb"
 }
