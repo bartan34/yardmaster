@@ -15,10 +15,10 @@ export function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function Empty({ title, hint }: { title: string; hint: string }) {
+export function Empty({ title, hint, action }: { title: string; hint: string; action?: ReactNode }) {
   return (
-    <div className="h-48">
-      <EmptyState title={title} hint={hint} />
+    <div className={action ? "h-60" : "h-48"}>
+      <EmptyState title={title} hint={hint} action={action} />
     </div>
   );
 }

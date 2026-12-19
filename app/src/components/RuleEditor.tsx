@@ -1,17 +1,22 @@
+import { useRef } from "react";
 import { useT } from "../i18n";
+import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
-import { Frame } from "./WritePreview";
+import { WriteSteps } from "./WritePreview";
 import { Button } from "./ui";
 import type { RuleDocument } from "../types";
 
 /**
- * A rule file being edited. Plain text in a textarea: nothing is written from here.
- * "Preview changes" asks Rust for a line diff (`planRuleEdit`); saving is the same
- * preview and apply flow as every other change to what agents load.
+ * A rule file being edited, in the write sheet. Plain text in a textarea: nothing is
+ * written from here. "Preview changes" asks Rust for a line diff (`planRuleEdit`); saving
+ * is the same dry run and apply flow as every other change to what agents load. With
+ * unsaved text, Escape and the backdrop do nothing: only Cancel throws the edit away.
  */
 export type EditorState =
   | { phase: "loading"; file: string }
   | { phase: "editing"; doc: RuleDocument; text: string };
+
+const keep = () => {};
 
 export function RuleEditor({
   editor,
@@ -27,40 +32,52 @@ export function RuleEditor({
   onClose: () => void;
 }) {
   const { t } = useT();
+  const area = useRef<HTMLTextAreaElement>(null);
   if (editor.phase === "loading") {
+    const label = t("config.ruleEditor.opening", { file: editor.file });
     return (
-      <Frame label={t("config.ruleEditor.opening", { file: editor.file })}>
-        <p className="shimmer px-0.5 text-soft-foreground" role="status">
-          {t("config.ruleEditor.opening", { file: editor.file })}
+      <Dialog title={label} size="lg" onClose={onClose} footer={<Button onClick={onClose}>{t("config.ruleEditor.cancel")}</Button>}>
+        <WriteSteps state="compose" />
+        <p className="shimmer text-meta text-soft-foreground" role="status">
+          {label}
         </p>
-      </Frame>
+      </Dialog>
     );
   }
   const { doc, text } = editor;
   const changed = text !== doc.text;
   return (
-    <Frame label={t("config.ruleEditor.editLabel", { file: doc.file })}>
-      <p className="px-0.5 text-ui font-medium text-foreground">{t("config.ruleEditor.edit", { kind: doc.kind })}</p>
-      <p className="truncate px-0.5 text-meta text-muted-foreground" title={doc.path}>
-        <span className="font-mono text-soft-foreground">{doc.file}</span> · {doc.readers}
-      </p>
+    <Dialog
+      title={t("config.ruleEditor.edit", { kind: doc.kind })}
+      description={
+        <span className="block truncate" title={doc.path}>
+          <span className="font-mono text-soft-foreground">{doc.file}</span> · {doc.readers}
+        </span>
+      }
+      size="lg"
+      onClose={changed ? keep : onClose}
+      initialFocus={area}
+      note={t("config.ruleEditor.note")}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("config.ruleEditor.cancel")}</Button>
+          <Button variant="primary" icon={<Icon.Check />} disabled={!changed || busy} onClick={onPreview}>
+            {t("config.ruleEditor.preview")}
+          </Button>
+        </>
+      }
+    >
+      <WriteSteps state="compose" />
       <textarea
         aria-label={t("config.ruleEditor.textOf", { file: doc.file })}
         value={text}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        autoFocus
+        ref={area}
         onChange={(e) => onText(e.target.value)}
-        className="scroll mt-1.5 h-[36vh] w-full resize-y rounded-md bg-muted p-2 font-mono text-fine leading-relaxed whitespace-pre text-foreground outline-none transition-[background-color,box-shadow] duration-150 focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
+        className="scroll h-[44vh] min-h-40 w-full resize-y rounded-md bg-muted p-2.5 font-mono text-fine leading-relaxed whitespace-pre text-foreground outline-none transition-[background-color,box-shadow] duration-150 focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
       />
-      <div className="mt-2 flex items-center justify-end gap-1.5">
-        <span className="mr-auto truncate px-0.5 text-fine text-muted-foreground">{t("config.ruleEditor.note")}</span>
-        <Button onClick={onClose}>{t("config.ruleEditor.cancel")}</Button>
-        <Button variant="soft" icon={<Icon.Check />} disabled={!changed || busy} onClick={onPreview}>
-          {t("config.ruleEditor.preview")}
-        </Button>
-      </div>
-    </Frame>
+    </Dialog>
   );
 }

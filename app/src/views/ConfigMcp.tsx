@@ -2,9 +2,8 @@ import { ConfigBox, ConfigSection } from "../components/ConfigBox";
 import { Icon } from "../components/icons";
 import { t, useT } from "../i18n";
 import { Button, VendorDot } from "../components/ui";
-import { agentId, type Agent, type ConfigMcp, type ConfigMcpUsage, type ConfigUsage, type HealthOutcome, type HealthRow, type McpCopyRequest } from "../types";
+import { agentId, type ConfigMcp, type ConfigMcpUsage, type ConfigUsage, type HealthOutcome, type HealthRow, type McpCopyRequest } from "../types";
 import { Chevron, Empty, RowActions, usageNote, UsageBar, useOpenSet } from "./ConfigParts";
-import { YardmasterMcp } from "./ConfigYardmasterMcp";
 
 export function checkNote(): string {
   return t("config.mcp.checkNote");
@@ -52,9 +51,7 @@ export function McpList({
   onCount,
   onCheck,
   onCopy,
-  reload,
-  onConnectSelf,
-  onDisconnectSelf,
+  onConnectTab,
 }: {
   rows: ConfigMcp[];
   busy: boolean;
@@ -65,31 +62,30 @@ export function McpList({
   onCount: () => void;
   onCheck: (identities: string[]) => void;
   onCopy: (request: McpCopyRequest) => void;
-  /** Bumped after a change, so Yardmaster's own panel reads the agents again. */
-  reload: number;
-  onConnectSelf: (to: Agent[]) => void;
-  onDisconnectSelf: (to: Agent[]) => void;
+  /** Opens the Connect tab, where Yardmaster's own server is added to the agents. */
+  onConnectTab: () => void;
 }) {
   const { t } = useT();
   const [open, toggle] = useOpenSet();
-  const own = <YardmasterMcp busy={busy} reload={reload} onConnect={onConnectSelf} onDisconnect={onDisconnectSelf} />;
   if (rows.length === 0)
     return (
-      <div>
-        {own}
-        <ConfigSection title={t("config.mcp.others")}>
-          <Empty title={t("config.mcp.emptyTitle")} hint={t("config.mcp.emptyHint")} />
-        </ConfigSection>
-      </div>
+      <Empty
+        title={t("config.mcp.emptyTitle")}
+        hint={t("config.mcp.emptyHint")}
+        action={
+          <Button variant="secondary" onClick={onConnectTab}>
+            {t("config.mcp.connectSelf")}
+          </Button>
+        }
+      />
     );
   const pending = rows.filter((m) => checkable(m) && !checking.has(m.identity)).map((m) => m.identity);
   const running = rows.some((m) => checking.has(m.identity));
   const use = (m: ConfigMcp): ConfigMcpUsage | undefined => usage?.mcp_groups.find((u) => u.identity === m.identity);
   return (
     <div className="pb-3">
-      {own}
       <ConfigSection
-        title={t("config.mcp.others")}
+        title={t("config.section.mcp")}
         count={rows.length}
         trailing={
           <>
