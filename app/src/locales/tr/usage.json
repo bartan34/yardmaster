@@ -291,5 +291,12 @@
   "page.table.cacheHit": "Önbellek isabeti",
   "page.table.tokens": "Token",
   "page.table.empty": "Bu dönemde bir şey yok.",
-  "page.table.foot": "Sayım'ın dışarıda bıraktığı token türü — gösterir; Token sütunu geri kalanını toplar. Akıl yürütme, ajanın kaydettiği yerde çıktıya dahildir."
+  "page.table.foot": "Sayım'ın dışarıda bıraktığı token türü — gösterir; Token sütunu geri kalanını toplar. Akıl yürütme, ajanın kaydettiği yerde çıktıya dahildir.",
+  "page.hero.label": "Genel bakış",
+  "page.hero.chart": "Grafik",
+  "page.hero.perHour": "Saatlik",
+  "page.hero.perDay": "Günlük",
+  "page.hero.perMonth": "Aylık",
+  "page.hero.aria": "Dilim başına sayılan token, ajana göre üst üste",
+  "prices.trail": "Konum"
 }
