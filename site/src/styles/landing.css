@@ -4,8 +4,11 @@
 
 /* The landing page. Dark only (the app's own captures are the pictures, and they are
    dark); the docs keep their own light and dark themes in docs.css.
-   Radius rule: controls 6px, surfaces 12px. One accent (amber). Nothing here uses a
-   Tailwind utility: the import is for its reset. */
+   Radius rule: controls 6px, surfaces 12px, a popover capture 14px (the corner of the
+   tray panel it shows). Nested boxes stay concentric: 4px for a box inside a control
+   (Copy in a command box, a tab's number), 10px for the row that holds tabs with 4px
+   of padding. One accent (amber). Nothing here uses a Tailwind utility: the import is
+   for its reset. */
 :root {
   color-scheme: dark;
   --bg: #0d0c0b;
@@ -24,6 +27,7 @@
   --wrap: 1280px;
   --r-ctl: 6px;
   --r-surf: 12px;
+  --r-pop: 14px;
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
@@ -417,7 +421,7 @@ h3 {
   width: 27%;
   overflow: hidden;
   border: 1px solid var(--line-2);
-  border-radius: 16px;
+  border-radius: var(--r-pop);
   box-shadow: 0 30px 70px -20px #000;
 }
 /* The popover captures start with the strip under the menu bar; it is cut off. */
@@ -650,7 +654,7 @@ section.blk {
 .pops div {
   overflow: hidden;
   border: 1px solid var(--line-2);
-  border-radius: 14px;
+  border-radius: var(--r-pop);
   box-shadow: 0 24px 60px -24px #000;
 }
 .pops div + div {
