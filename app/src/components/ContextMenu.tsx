@@ -1,21 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { MenuList, useDismiss, type MenuItem } from "./Floating";
 
-export interface MenuEntry {
-  id: string;
-  label: string;
-  /** A shorter label where the context already says the verb (`Cursor` for "Open in Cursor"). */
-  short?: string;
-  icon?: ReactNode;
-  shortcut?: string;
-  danger?: boolean;
-  disabled?: boolean;
-  onSelect: () => void;
-}
+export type { MenuEntry, MenuHeading, MenuItem } from "./Floating";
 
-export type MenuItem = MenuEntry | "separator";
-
-/** Small floating menu anchored at a point, clamped to the window. */
+/**
+ * Small glass menu at a point (the pointer of a right click), clamped to the window.
+ * Arrow keys move between actions, Escape, a click outside, and the window losing focus
+ * close it. The rows are `MenuList`, shared with `Menu`.
+ */
 export function ContextMenu({
   x,
   y,
@@ -39,57 +31,17 @@ export function ContextMenu({
     setPos({ x: Math.max(8, Math.min(x, maxX)), y: Math.max(8, Math.min(y, maxY)) });
   }, [x, y]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [onClose]);
+  useDismiss(ref, onClose);
 
   return (
     <div
       ref={ref}
       role="menu"
-      className="panel rise fixed z-50 min-w-[190px] rounded-[10px] p-1"
+      className="glass pop-in fixed z-50 min-w-[200px] rounded-lg"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {items.map((item, i) =>
-        item === "separator" ? (
-          <div key={`sep-${i}`} className="my-1 h-px bg-line" />
-        ) : (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            onClick={() => {
-              onClose();
-              item.onSelect();
-            }}
-            className={`flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui transition-colors disabled:opacity-40 ${
-              item.danger ? "text-danger hover:bg-danger/10" : "text-ink hover:bg-accent/15"
-            }`}
-          >
-            {item.icon && <span className="shrink-0 opacity-75">{item.icon}</span>}
-            <span className="flex-1 truncate">{item.label}</span>
-            {item.shortcut && <span className="font-mono text-badge text-ink-3">{item.shortcut}</span>}
-          </button>
-        ),
-      )}
+      <MenuList items={items} onClose={onClose} />
     </div>
   );
 }

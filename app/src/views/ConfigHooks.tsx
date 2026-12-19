@@ -12,32 +12,32 @@ export function Hooks({ rows }: { rows: ConfigHook[] }) {
   if (rows.length === 0) return <Empty title={t("config.hooks.emptyTitle")} hint={t("config.hooks.emptyHint")} />;
   return (
     <div className="pt-2">
-      <p className="px-2.5 pb-1 text-meta text-ink-3 [text-wrap:pretty]">{t("config.hooks.note")}</p>
+      <p className="px-2.5 pb-1 text-meta text-muted-foreground [text-wrap:pretty]">{t("config.hooks.note")}</p>
       <ul className="flex flex-col gap-px">
         {rows.map((h) => (
           <Row key={h.key} focusKey={h.key}>
             <div className="flex min-w-0 items-baseline gap-2">
-              <span className="min-w-0 truncate text-title font-title text-ink" title={`${h.event}${h.matcher ? ` · ${h.matcher}` : ""}`}>
+              <span className="min-w-0 truncate text-title font-medium text-foreground" title={`${h.event}${h.matcher ? ` · ${h.matcher}` : ""}`}>
                 {h.when}
               </span>
               {h.matcher && (
-                <span className="shrink-0 font-mono text-meta text-ink-2" title={t("config.hooks.matcher")}>
+                <span className="shrink-0 font-mono text-meta text-soft-foreground" title={t("config.hooks.matcher")}>
                   {h.matcher}
                 </span>
               )}
-              <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 self-center text-meta text-ink-2">
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 self-center text-meta text-soft-foreground">
                 <VendorDot agent={agentId(h.agent_id)} />
                 {h.agent}
               </span>
             </div>
             {h.command ? (
-              <div className="truncate font-mono text-meta text-ink-2" title={`${h.command}\n${h.file}`}>
+              <div className="truncate font-mono text-meta text-soft-foreground" title={`${h.command}\n${h.file}`}>
                 {h.command}
               </div>
             ) : (
-              <div className="text-meta text-ink-3">{t("config.hooks.noCommand", { kind: h.kind })}</div>
+              <div className="text-meta text-muted-foreground">{t("config.hooks.noCommand", { kind: h.kind })}</div>
             )}
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-meta text-ink-3">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-meta text-muted-foreground">
               <span className="truncate" title={h.path}>
                 {h.scope_label}
               </span>
@@ -49,7 +49,7 @@ export function Hooks({ rows }: { rows: ConfigHook[] }) {
                 {h.flags.map((f) => (
                   <li key={f.kind} className="flex min-w-0 items-center gap-1.5 text-meta" title={f.label}>
                     <WarnMark />
-                    <span className="min-w-0 truncate text-ink-2">{f.reason}</span>
+                    <span className="min-w-0 truncate text-soft-foreground">{f.reason}</span>
                   </li>
                 ))}
               </ul>

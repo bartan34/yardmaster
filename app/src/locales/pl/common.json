@@ -1,18 +1,10 @@
 {
   "cancel": "",
   "close": "",
-  "copy": "",
-  "copied": "",
   "retry": "",
-  "save": "",
   "done": "",
-  "loading": "",
   "quit": "",
   "refresh": "",
   "live": "",
-  "ago.now": "",
-  "ago.seconds": "",
-  "ago.minutes": "",
-  "ago.hours": "",
-  "ago.days": ""
+  "ago.seconds": ""
 }

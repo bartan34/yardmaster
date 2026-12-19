@@ -47,7 +47,7 @@ export function sparkSlots(impact: SpotlightImpact, metric: SparkMetric, limit =
 
 function Stripes({ children, label }: { children?: React.ReactNode; label: string }) {
   return (
-    <div role="img" aria-label={label} className="mt-2 flex h-[46px] items-end justify-end border-b border-line">
+    <div role="img" aria-label={label} className="mt-2 flex h-[46px] items-end justify-end border-b border-border">
       {children}
     </div>
   );
@@ -106,28 +106,28 @@ export function SpotlightSpark({
                     : t("spotlight.impact.sparkTitle", { when: when.format(s.at), before: fmt(s.would), now: fmt(s.now) })
             }
           >
-            {!s.kept && <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-ink-3/35" style={{ height: pctOf(s.now, max) }} />}
+            {!s.kept && <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-muted-foreground/35" style={{ height: pctOf(s.now, max) }} />}
             {s.kept && s.would !== null && (
-              <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-ink-3/35" style={{ height: pctOf(s.would, max) }} />
+              <i className="absolute inset-x-px bottom-0 rounded-t-[1.5px] bg-muted-foreground/35" style={{ height: pctOf(s.would, max) }} />
             )}
             {s.kept && (
               <i
-                className={`absolute inset-x-px bottom-0 rounded-t-[1.5px] ${s.settling ? "bg-series-1/40" : "bg-series-1"}`}
+                className={`absolute inset-x-px bottom-0 rounded-t-[1.5px] ${s.settling ? "bg-chart-1/40" : "bg-chart-1"}`}
                 style={{ height: pctOf(s.now, max) }}
               />
             )}
           </span>
         ))}
       </Stripes>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 whitespace-nowrap text-fine text-ink-3" aria-hidden>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 whitespace-nowrap text-fine text-muted-foreground" aria-hidden>
         {before !== null && (
           <span className="flex items-center gap-1">
-            <i className="size-1.5 rounded-full bg-ink-3/45" />
+            <i className="size-1.5 rounded-full bg-muted-foreground/45" />
             {t("spotlight.impact.sparkBefore", { value: before })}
           </span>
         )}
         <span className="flex items-center gap-1">
-          <i className="size-1.5 rounded-full bg-series-1" />
+          <i className="size-1.5 rounded-full bg-chart-1" />
           {t(average ? "spotlight.impact.sparkAvg" : "spotlight.impact.sparkNow", { value: now })}
         </span>
       </div>
@@ -156,10 +156,10 @@ export function SpotlightSavedSpark({ impact }: { impact: SpotlightImpact }) {
   const step = W / (running.length - 1);
   const pts = running.map((r, i) => `${(i * step).toFixed(2)},${(H - 2 - (r.total / top) * (H - 4)).toFixed(2)}`);
   return (
-    <div role="img" aria-label={t("spotlight.impact.savedAria", { hours: hours(top), count: running.length })} className="mt-2 border-b border-line">
+    <div role="img" aria-label={t("spotlight.impact.savedAria", { hours: hours(top), count: running.length })} className="mt-2 border-b border-border">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-[46px] w-full">
-        <polygon points={`0,${H} ${pts.join(" ")} ${W},${H}`} className="fill-series-1/15" />
-        <polyline points={pts.join(" ")} fill="none" className="stroke-series-1" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <polygon points={`0,${H} ${pts.join(" ")} ${W},${H}`} className="fill-chart-1/15" />
+        <polyline points={pts.join(" ")} fill="none" className="stroke-chart-1" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         {running.map((r, i) => (
           <rect key={r.at} x={Math.max(0, i * step - step / 2)} y={0} width={step} height={H} fill="transparent">
             <title>{t("spotlight.impact.savedTitle", { when: when.format(r.at), hours: hours(r.total) })}</title>

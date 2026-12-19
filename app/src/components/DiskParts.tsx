@@ -4,7 +4,8 @@ import { useT } from "../i18n";
 import { openReclaimTarget, revealTrash } from "../lib/ipc";
 import type { GrowthPayload, StartHere, TrashBatchRow } from "../types";
 import { fastestGrowing, stripBars } from "./diskMath";
-import { Button } from "./ui";
+import { Icon } from "./icons";
+import { Button, Card } from "./ui";
 
 /** What the last clean did: the sentence Rust gave, and the Trash batch it made when it could be found (Undo puts that batch back). */
 export interface CleanDone {
@@ -28,14 +29,14 @@ export function CleanDoneLine({
 }) {
   const { t } = useT();
   return (
-    <div className="rise flex items-center gap-1 rounded-control bg-wash py-0.5 pr-0.5 pl-2 text-meta">
-      <span className={`mr-auto min-w-0 [text-wrap:pretty] ${done.plain ? "text-ink-2" : "text-live"}`}>{done.text}</span>
+    <div className="rise flex items-center gap-1 rounded-md bg-muted py-1 pr-1 pl-2.5 text-meta">
+      <span className={`mr-auto min-w-0 [text-wrap:pretty] ${done.plain ? "text-soft-foreground" : "text-success-ink"}`}>{done.text}</span>
       {done.batch?.restorable && !done.plain && (
-        <Button size="sm" onClick={onUndo} disabled={busy} title={t("now.diskParts.undoTitle")}>
+        <Button size="xs" variant="secondary" onClick={onUndo} busy={busy} title={t("now.diskParts.undoTitle")}>
           {t("now.diskParts.undo")}
         </Button>
       )}
-      <Button size="sm" onClick={onDismiss}>
+      <Button size="xs" onClick={onDismiss}>
         {t("now.diskParts.dismiss")}
       </Button>
     </div>
@@ -50,9 +51,9 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
   if (bars.length === 0) return null;
   const rows = fastestGrowing(growth.fastest);
   return (
-    <section aria-label={t("now.diskParts.whatGrew")} className="flex flex-col gap-1 px-1.5">
+    <section aria-label={t("now.diskParts.whatGrew")} className="flex flex-col gap-1.5 px-1.5 pt-1">
       {/* No span label here: the bars cover 7 days, the deltas the payload's span, which the summary line names. */}
-      <h3 className="text-meta font-semibold text-ink">{t("now.diskParts.whatGrew")}</h3>
+      <h3 className="text-fine font-medium text-muted-foreground">{t("now.diskParts.whatGrew")}</h3>
       <div className="flex items-stretch gap-3">
         <div
           role="img"
@@ -63,7 +64,7 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
             <span
               key={b.key}
               title={b.title}
-              className={`block min-w-0 flex-1 rounded-[1px] ${b.height === null ? "bg-track" : b.current ? "bg-accent" : "bg-ink-3/60"}`}
+              className={`block min-w-0 flex-1 rounded-[1px] ${b.height === null ? "bg-track" : b.current ? "bg-primary" : "bg-muted-foreground/60"}`}
               style={{ height: `${b.height ?? 18}%` }}
             />
           ))}
@@ -72,16 +73,16 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
           <ul className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
             {rows.map((r) => (
               <li key={r.id} className="flex items-baseline gap-2 text-meta">
-                <span className="min-w-0 flex-1 truncate text-ink-2" title={r.name}>
+                <span className="min-w-0 flex-1 truncate text-soft-foreground" title={r.name}>
                   {r.name}
                 </span>
-                <span className="tnum shrink-0 font-mono text-ink">{r.delta}</span>
+                <span className="tnum shrink-0 font-mono text-foreground">{r.delta}</span>
               </li>
             ))}
           </ul>
         )}
       </div>
-      {rows.length > 0 && growth.summary && <p className="text-fine text-ink-3">{growth.summary}</p>}
+      {rows.length > 0 && growth.summary && <p className="text-fine text-muted-foreground">{growth.summary}</p>}
     </section>
   );
 }
@@ -91,13 +92,16 @@ export function TrashLine({ label }: { label: string }) {
   const { t, rich } = useT();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-0.5 px-1.5">
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-meta text-ink-2">
-          {rich("now.diskParts.trashLine", { label }, { v: (s) => <span className="tnum font-mono text-ink">{s}</span> })}
+    <div className="flex flex-col gap-0.5 px-1.5 pt-1">
+      <div className="flex items-center gap-1.5">
+        <span aria-hidden className="shrink-0 text-muted-foreground">
+          <Icon.Trash />
+        </span>
+        <span className="min-w-0 flex-1 text-fine text-soft-foreground">
+          {rich("now.diskParts.trashLine", { label }, { v: (s) => <span className="tnum font-mono text-foreground">{s}</span> })}
         </span>
         <Button
-          size="sm"
+          size="xs"
           title={t("now.diskParts.showTrashTitle")}
           onClick={() => {
             setError(null);
@@ -107,7 +111,7 @@ export function TrashLine({ label }: { label: string }) {
           {t("now.diskParts.showTrash")}
         </Button>
       </div>
-      {error && <span className="text-fine text-ink-3">{error}</span>}
+      {error && <span className="text-fine text-muted-foreground">{error}</span>}
     </div>
   );
 }
@@ -117,24 +121,26 @@ export function StartHereCard({ start, onMove }: { start: StartHere; onMove: () 
   const { t } = useT();
   const target = start.target;
   return (
-    <section aria-label={t("now.diskParts.startHere")} className="mx-1.5 flex flex-col gap-1 rounded-row bg-wash px-2 py-1.5">
-      <div className="flex items-baseline gap-2">
-        <span className="shrink-0 text-fine text-ink-3">{t("now.diskParts.startHere")}</span>
-        <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink" title={target.name}>
-          {target.name}
+    <Card flat padding="none" aria-label={t("now.diskParts.startHere")} className="flex flex-col gap-1.5 p-3">
+      <span className="text-fine font-medium text-muted-foreground">{t("now.diskParts.startHere")}</span>
+      <div className="flex items-start gap-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-ui font-medium text-foreground" title={target.name}>
+            {target.name}
+          </span>
+          {start.why && <span className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">{start.why}</span>}
         </span>
         <ClassTag cls={target.class} label={target.class_label} />
-        <span className="tnum shrink-0 font-mono text-meta text-ink">{target.size}</span>
+        <span className="tnum shrink-0 font-mono text-meta font-medium text-foreground">{target.size}</span>
       </div>
-      {start.why && <p className="text-fine leading-snug text-ink-3 [text-wrap:pretty]">{start.why}</p>}
       <div className="flex items-center gap-1">
-        <Button size="sm" onClick={() => void openReclaimTarget(target.id)} title={t("now.diskParts.showTitle")}>
+        <Button size="xs" icon={<Icon.Folder />} onClick={() => void openReclaimTarget(target.id)} title={t("now.diskParts.showTitle")}>
           {t("now.diskParts.show")}
         </Button>
-        <Button size="sm" variant="accent" onClick={onMove} title={t("now.diskParts.moveTitle")}>
+        <Button size="xs" variant="secondary" icon={<Icon.Trash />} onClick={onMove} title={t("now.diskParts.moveTitle")}>
           {t("now.diskParts.move")}
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }

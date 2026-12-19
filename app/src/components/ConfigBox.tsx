@@ -18,14 +18,14 @@ export function ConfigSection({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-2 px-2.5 pt-4" aria-label={title}>
+    <section className="flex flex-col gap-2 pt-5 first:pt-0" aria-label={title}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="flex items-baseline gap-1.5 text-title font-title text-ink">
+        <h3 className="flex items-baseline gap-1.5 text-title font-medium text-foreground">
           {title}
-          {count !== undefined && <span className="tnum text-meta font-normal text-ink-3">{count}</span>}
+          {count !== undefined && <span className="tnum text-meta font-normal text-muted-foreground">{count}</span>}
         </h3>
         {hint && (
-          <span className="min-w-0 truncate text-fine text-ink-3" title={hint}>
+          <span className="min-w-0 truncate text-fine text-muted-foreground" title={hint}>
             {hint}
           </span>
         )}
@@ -48,7 +48,7 @@ export function ConfigBox({
 }) {
   return (
     <Tag
-      className={`group/row flex min-w-0 flex-col gap-1 rounded-row bg-wash px-3 py-2 transition-colors duration-150 hover:bg-wash-2 ${className}`}
+      className={`group/row flex min-w-0 flex-col gap-1 rounded-md bg-muted px-3 py-2 transition-colors duration-150 hover:bg-accent ${className}`}
     >
       {children}
     </Tag>

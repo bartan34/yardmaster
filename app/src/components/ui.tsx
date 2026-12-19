@@ -1,66 +1,130 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useT } from "../i18n";
 import type { Level, Pace } from "../types";
 import { useSlidingIndicator } from "./Segmented";
 
 export { MENU_AFTER, Segmented, type SegmentOption } from "./Segmented";
 
-/* Primitives shared by every view. Keep them dumb: no port logic, no IPC. */
+/*
+  Primitives shared by every view (Studio, see docs/design.md). Keep
+  them dumb: no port logic, no IPC. Floating things live beside them: `Dialog.tsx`
+  (dialogs and confirm sheets), `Floating.tsx` (popover, menu, tooltip).
+*/
 
-type ButtonVariant = "ghost" | "tint" | "danger" | "accent";
+export type ButtonVariant = "ghost" | "secondary" | "soft" | "primary" | "destructive" | "destructive-solid";
+export type ControlSize = "xs" | "sm" | "md";
 
+const BUTTON_TONE: Record<ButtonVariant, string> = {
+  ghost: "text-soft-foreground hover:bg-accent hover:text-foreground",
+  secondary: "btn-secondary bg-secondary text-secondary-foreground hover:bg-accent",
+  soft: "bg-primary/14 text-primary-ink hover:bg-primary/22",
+  primary: "btn-primary bg-primary text-primary-foreground",
+  destructive: "bg-destructive/10 text-destructive-ink hover:bg-destructive/18",
+  "destructive-solid": "btn-destructive bg-destructive text-destructive-foreground",
+};
+
+const BUTTON_SIZE: Record<ControlSize, string> = {
+  xs: "h-6 rounded-sm px-2 text-meta gap-1",
+  sm: "h-7 rounded-sm px-2.5 text-ui gap-1.5",
+  md: "h-8 rounded-md px-3.5 text-ui gap-1.5",
+};
+
+/**
+ * Text button. `primary` is the one filled action of a place (dialogs, empty states);
+ * `soft` a tinted action, `secondary` a raised neutral one, `ghost` a quiet one;
+ * `destructive` a soft red action, `destructive-solid` the filled red confirm.
+ */
 export function Button({
   children,
   onClick,
   variant = "ghost",
   icon,
+  trailing,
   title,
   "aria-label": ariaLabel,
   disabled = false,
+  busy = false,
   autoFocus = false,
   size = "md",
+  type = "button",
+  className = "",
+  buttonRef,
 }: {
   children: ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
   variant?: ButtonVariant;
   icon?: ReactNode;
+  /** After the label (a chevron, a count, a Kbd). */
+  trailing?: ReactNode;
   title?: string | undefined;
   "aria-label"?: string | undefined;
   disabled?: boolean;
+  /**
+   * Work it started is running: a spinner replaces the icon, clicks rest, and screen
+   * readers hear it. Colours stay at full strength (no dimming), so the label keeps its
+   * contrast ("Applying…" on a primary button).
+   */
+  busy?: boolean;
   autoFocus?: boolean;
-  size?: "sm" | "md";
+  size?: ControlSize;
+  type?: "button" | "submit";
+  /** Layout only (`w-full`, `ml-auto`), never colour or size. */
+  className?: string;
+  buttonRef?: Ref<HTMLButtonElement> | undefined;
 }) {
-  const tone: Record<ButtonVariant, string> = {
-    ghost: "text-ink-2 hover:bg-wash hover:text-ink",
-    tint: "bg-wash text-ink hover:bg-wash-2",
-    danger: "text-danger hover:bg-danger/10",
-    accent: "bg-accent/15 text-accent-ink hover:bg-accent/22",
-  };
   return (
     <button
-      type="button"
+      ref={buttonRef}
+      type={type}
       title={title}
       aria-label={ariaLabel}
-      disabled={disabled}
+      aria-busy={busy || undefined}
+      disabled={disabled || busy}
       autoFocus={autoFocus}
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control font-medium transition-[background-color,color,transform] duration-150 ease-out-quick active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100 ${
-        size === "sm" ? "h-6 px-1.5 text-fine" : "h-7 px-2 text-ui"
-      } ${tone[variant]}`}
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out-quick active:translate-y-px disabled:active:translate-y-0 ${
+        busy ? "cursor-progress" : "disabled:cursor-default disabled:opacity-45"
+      } ${BUTTON_SIZE[size]} ${BUTTON_TONE[variant]} ${className}`}
     >
-      {icon && <span className="-ml-0.5 shrink-0 opacity-80">{icon}</span>}
+      {busy ? (
+        <span className="-ml-0.5 inline-flex shrink-0">
+          <Spinner />
+        </span>
+      ) : (
+        icon && <span className="-ml-0.5 inline-flex shrink-0 opacity-85">{icon}</span>
+      )}
       {children}
+      {trailing && <span className="-mr-0.5 inline-flex shrink-0">{trailing}</span>}
     </button>
   );
 }
 
+/** A 14 px ring with a turning arc in the current colour (a busy button, a running step). */
+export function Spinner() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="spin">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.28" strokeWidth="2" />
+      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const ICON_SIZE: Record<ControlSize, string> = {
+  xs: "h-6 w-6 rounded-sm",
+  sm: "h-7 w-7 rounded-sm",
+  md: "h-8 w-8 rounded-md",
+};
+
+/** Square icon button; `label` is its tooltip and spoken name. */
 export function IconButton({
   label,
   active = false,
   busy = false,
   disabled = false,
+  size = "sm",
   onClick,
   children,
+  buttonRef,
 }: {
   label: string;
   active?: boolean;
@@ -68,12 +132,16 @@ export function IconButton({
   busy?: boolean;
   /** Nothing to do (the end of a scrolling row): rests like `busy`, without saying it works. */
   disabled?: boolean;
+  /** `sm` 28 px (default, rows and headers), `md` 32 px (view header), `xs` 24 px. */
+  size?: ControlSize;
   onClick: () => void;
   children: ReactNode;
+  buttonRef?: Ref<HTMLButtonElement> | undefined;
 }) {
   const rest = busy || disabled;
   return (
     <button
+      ref={buttonRef}
       type="button"
       title={label}
       aria-label={label}
@@ -81,43 +149,153 @@ export function IconButton({
       aria-busy={busy || undefined}
       disabled={rest}
       onClick={onClick}
-      className={`grid h-7 w-7 place-items-center rounded-control transition-[background-color,color,transform] duration-150 ease-out-quick ${
-        rest ? "cursor-default text-ink-3" : "hover:bg-wash active:scale-95"
-      } ${rest ? (disabled ? "opacity-50" : "") : active ? "bg-accent/15 text-accent-ink" : "text-ink-2 hover:text-ink"}`}
+      className={`grid shrink-0 place-items-center transition-[background-color,color,transform] duration-200 ease-out-quick ${ICON_SIZE[size]} ${
+        rest ? "cursor-default text-muted-foreground" : "hover:bg-accent active:scale-95"
+      } ${rest ? (disabled ? "opacity-50" : "") : active ? "bg-selected text-primary-ink" : "text-muted-foreground hover:text-foreground"}`}
     >
       {children}
     </button>
   );
 }
 
-type BadgeTone = "neutral" | "accent" | "ghost" | "danger";
+export type BadgeTone = "neutral" | "primary" | "outline" | "destructive" | "success" | "warning";
 
+const BADGE_TONE: Record<BadgeTone, string> = {
+  neutral: "bg-muted text-soft-foreground",
+  primary: "bg-primary/16 text-primary-ink",
+  outline: "bg-transparent text-soft-foreground shadow-[inset_0_0_0_1px_var(--input)]",
+  destructive: "bg-destructive/12 text-destructive-ink",
+  success: "bg-success/14 text-success-ink",
+  warning: "bg-warning/16 text-warning-ink",
+};
+
+/** A pill label: state, kind, or a count. `dot` puts a data colour before the words. */
 export function Badge({
   children,
   tone = "neutral",
   title,
   mono = false,
+  dot,
 }: {
   children: ReactNode;
   tone?: BadgeTone;
-  title?: string;
+  title?: string | undefined;
   mono?: boolean;
+  /** A data token for a 6 px dot before the words: `var(--vendor-claude)`. */
+  dot?: string | undefined;
 }) {
-  const tones: Record<BadgeTone, string> = {
-    neutral: "bg-wash-2 text-ink-2",
-    accent: "bg-accent/18 text-accent-ink",
-    ghost: "bg-transparent text-ink-3 shadow-[inset_0_0_0_1px_var(--line)]",
-    danger: "bg-danger/12 text-danger",
-  };
   return (
     <span
       title={title}
-      className={`inline-flex h-[18px] shrink-0 items-center rounded-badge px-1.5 text-badge font-medium leading-none ${
+      className={`inline-flex h-[19px] shrink-0 items-center gap-[5px] rounded-full px-2 text-badge font-strong leading-none whitespace-nowrap ${
         mono ? "font-mono tnum" : ""
-      } ${tones[tone]}`}
+      } ${BADGE_TONE[tone]}`}
     >
+      {dot && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot }} />}
       {children}
     </span>
+  );
+}
+
+/**
+ * Filter chip: a pill that is on or off (`aria-pressed`). Off chips keep a hairline and
+ * a hollow dot, so the state never rests on colour alone.
+ */
+export function Chip({
+  children,
+  on,
+  onClick,
+  count,
+  dot,
+  title,
+}: {
+  children: ReactNode;
+  on: boolean;
+  onClick: () => void;
+  count?: number | string | undefined;
+  /** A data token for the dot: `var(--vendor-codex)`. */
+  dot?: string | undefined;
+  title?: string | undefined;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={title}
+      onClick={onClick}
+      className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-[11px] text-meta whitespace-nowrap transition-[background-color,color,box-shadow] duration-200 ease-out-quick ${
+        on ? "bg-muted text-foreground hover:bg-accent" : "text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] hover:text-foreground"
+      }`}
+    >
+      {dot && (
+        <span
+          aria-hidden
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={on ? { background: dot } : { boxShadow: `inset 0 0 0 1.5px ${dot}` }}
+        />
+      )}
+      {children}
+      {count !== undefined && <span className="tnum font-mono text-fine text-muted-foreground">{count}</span>}
+    </button>
+  );
+}
+
+/**
+ * The floating surface: `card` on the page, the medium shadow and a hairline, radius
+ * `lg`. With `onClick` the whole card is a button that lifts on hover. `chosen` adds the
+ * primary edge and halo (the card whose detail is open). `flat` uses the small shadow
+ * (cards inside a card's neighbourhood, dense grids).
+ */
+export function Card({
+  children,
+  onClick,
+  title,
+  chosen = false,
+  flat = false,
+  padding = "md",
+  as = "section",
+  className = "",
+  "aria-label": ariaLabel,
+}: {
+  children: ReactNode;
+  onClick?: (() => void) | undefined;
+  title?: string | undefined;
+  chosen?: boolean;
+  flat?: boolean;
+  /** `none` for lists that run to the edge, `sm` 10 px, `md` 16 px (default). */
+  padding?: "none" | "sm" | "md";
+  as?: "section" | "div" | "article" | "li";
+  /** Layout only (grid placement, `min-h-*`, flex). */
+  className?: string;
+  "aria-label"?: string | undefined;
+}) {
+  const pad = padding === "none" ? "" : padding === "sm" ? "p-2.5" : "p-4";
+  const shape = `${flat ? "card-flat" : "card"} ${chosen ? "card-chosen" : ""} min-w-0 ${pad} ${className}`;
+  if (onClick) {
+    return (
+      <button type="button" title={title} aria-label={ariaLabel} aria-pressed={chosen || undefined} onClick={onClick} className={`lift block text-left ${shape}`}>
+        {children}
+      </button>
+    );
+  }
+  const Tag = as;
+  return (
+    <Tag title={title} aria-label={ariaLabel} className={shape}>
+      {children}
+    </Tag>
+  );
+}
+
+/** A card's title row: title (and a muted line) on the left, actions on the right. */
+export function CardHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-3 flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-title font-strong tracking-[-0.01em] text-foreground">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-meta text-muted-foreground [text-wrap:pretty]">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+    </div>
   );
 }
 
@@ -138,20 +316,20 @@ export function Field({
 }) {
   return (
     <div
-      className={`flex gap-4 py-1 ${stack ? "flex-col gap-1.5" : "items-start justify-between"} ${
+      className={`flex gap-4 py-1.5 ${stack ? "flex-col gap-2" : "items-start justify-between"} ${
         disabled ? "opacity-50" : ""
       }`}
     >
       <div className="min-w-0">
-        <div className="text-body leading-snug text-ink">{label}</div>
-        {hint && <div className="mt-0.5 text-fine leading-snug text-ink-3 [text-wrap:pretty]">{hint}</div>}
+        <div className="text-body leading-snug text-foreground">{label}</div>
+        {hint && <div className="mt-0.5 text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{hint}</div>}
       </div>
       <div className={stack ? "" : "mt-0.5 shrink-0"}>{children}</div>
     </div>
   );
 }
 
-/** macOS-proportioned switch: 26×16 track, 12px knob, 10px travel. */
+/** A switch in a settings row: `Field` with a `SwitchButton`. */
 export function Switch({
   label,
   hint,
@@ -172,7 +350,7 @@ export function Switch({
   );
 }
 
-/** The bare switch (no label row), for table rows; `Switch` wraps it in a `Field`. */
+/** The bare switch (no label row), for table rows: 34×20 track, 16 px knob, 14 px travel. */
 export function SwitchButton({
   label,
   title,
@@ -195,17 +373,195 @@ export function SwitchButton({
       title={title}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative block h-4 w-[26px] shrink-0 rounded-full transition-colors duration-150 ease-out-quick disabled:opacity-40 ${
-        checked ? "bg-accent" : "bg-ink-3/40"
+      className={`relative block h-5 w-[34px] shrink-0 rounded-full transition-[background-color,box-shadow] duration-200 ease-out-quick disabled:opacity-45 ${
+        checked ? "bg-primary" : "bg-track shadow-[inset_0_0_0_1px_var(--input)]"
       }`}
     >
       <span
         aria-hidden
-        className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/0.35)] transition-transform duration-150 ease-out-quick ${
-          checked ? "translate-x-[10px]" : "translate-x-0"
+        className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/0.3),0_0_0_0.5px_oklch(0%_0_0/0.08)] transition-transform duration-200 ease-out-quick ${
+          checked ? "translate-x-[14px]" : "translate-x-0"
         }`}
       />
     </button>
+  );
+}
+
+/**
+ * Checkbox: 16 px, radius 5. `checked="mixed"` draws a dash (some of a group). With
+ * `children` it is a label row; without, `label` is its spoken name.
+ */
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  children,
+}: {
+  checked: boolean | "mixed";
+  onChange: (next: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  const on = checked !== false;
+  const box = (
+    <span
+      aria-hidden
+      className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] text-primary-foreground transition-[background-color,box-shadow] duration-200 ease-out-quick ${
+        on ? "bg-primary" : "bg-muted shadow-[inset_0_0_0_1px_var(--input)]"
+      }`}
+    >
+      {checked === "mixed" ? (
+        <span className="h-0.5 w-2 rounded-full bg-primary-foreground" />
+      ) : checked ? (
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 5.2 4.2 7.3 8 2.8" />
+        </svg>
+      ) : null}
+    </span>
+  );
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked === "mixed" ? "mixed" : checked}
+      aria-label={children ? undefined : label}
+      disabled={disabled}
+      onClick={() => onChange(checked !== true)}
+      className={`inline-flex min-w-0 items-center gap-2 text-left text-body text-foreground disabled:opacity-45 ${children ? "rounded-sm py-0.5" : "rounded-[5px]"}`}
+    >
+      {box}
+      {children && <span className="min-w-0">{children}</span>}
+    </button>
+  );
+}
+
+/**
+ * Text field: recessed, radius `md`, a primary ring while focused. `icon` sits inside on
+ * the left, `trailing` on the right (a Kbd, a clear button). Keys other than Enter and
+ * Escape stay in the field (views listen for arrows and letters).
+ */
+export function TextInput({
+  value,
+  onChange,
+  label,
+  placeholder,
+  icon,
+  trailing,
+  size = "md",
+  type = "text",
+  mono = false,
+  invalid = false,
+  disabled = false,
+  autoFocus = false,
+  inputRef,
+  onKeyDown,
+  onBlur,
+  className = "",
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  /** Spoken name (the field has no visible label of its own). */
+  label: string;
+  placeholder?: string | undefined;
+  icon?: ReactNode;
+  trailing?: ReactNode;
+  /** `md` 32 px (default), `sm` 28 px. */
+  size?: "sm" | "md";
+  type?: "text" | "search" | "url";
+  mono?: boolean;
+  invalid?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  inputRef?: Ref<HTMLInputElement> | undefined;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onBlur?: () => void;
+  /** Layout only (`w-full`, `flex-1`, `w-[220px]`). */
+  className?: string;
+}) {
+  return (
+    <label
+      data-invalid={invalid || undefined}
+      className={`field group inline-flex items-center gap-2 pr-1.5 pl-2.5 text-muted-foreground ${
+        size === "sm" ? "h-7 rounded-sm" : "h-8 rounded-md"
+      } ${disabled ? "opacity-50" : ""} ${className}`}
+    >
+      {icon && <span className="inline-flex shrink-0 transition-colors group-focus-within:text-soft-foreground">{icon}</span>}
+      <input
+        ref={inputRef}
+        type={type}
+        value={value}
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation();
+          onKeyDown?.(e);
+        }}
+        onBlur={onBlur}
+        className={`h-full min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground ${mono ? "font-mono text-fine" : "text-ui"}`}
+      />
+      {trailing && <span className="inline-flex shrink-0 items-center">{trailing}</span>}
+    </label>
+  );
+}
+
+/**
+ * A short list as a field-shaped native select (the platform draws the menu, the
+ * keyboard and screen reader come with it). For a choice among two to seven, prefer
+ * `Segmented`.
+ */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  size = "md",
+  disabled = false,
+  className = "",
+}: {
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (next: T) => void;
+  label: string;
+  size?: "sm" | "md";
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`field relative inline-flex items-center gap-1.5 pr-2 pl-2.5 ${size === "sm" ? "h-7 rounded-sm" : "h-8 rounded-md"} ${
+        disabled ? "opacity-50" : ""
+      } ${className}`}
+    >
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => {
+          const next = options.find((o) => o.value === e.target.value);
+          if (next) onChange(next.value);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="h-full min-w-0 flex-1 cursor-default appearance-none bg-transparent pr-4 text-ui text-foreground outline-none"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="pointer-events-none absolute right-2.5 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2.5 4 5 6.5 7.5 4" />
+      </svg>
+    </span>
   );
 }
 
@@ -218,8 +574,10 @@ export interface TabOption<T extends string> {
 }
 
 /**
- * Text tabs with a 2 px accent rule that slides under the active one (no pills). Arrow
- * keys, Home, and End move between tabs; the parent owns any shortcuts (⌘1…).
+ * Text tabs. `underline` (default): a 2.5 px primary rule slides under the active one, on
+ * a hairline. `pills` (the popover): the active tab sits on a `selected` pill, its count
+ * in primary ink. Arrow keys, Home, and End move between tabs; the parent owns any
+ * shortcuts (⌘1…).
  */
 export function TabBar<T extends string>({
   value,
@@ -227,6 +585,7 @@ export function TabBar<T extends string>({
   onChange,
   label,
   trailing,
+  variant = "underline",
 }: {
   value: T;
   tabs: TabOption<T>[];
@@ -234,10 +593,12 @@ export function TabBar<T extends string>({
   label: string;
   /** Controls at the row's right end, outside the tab order (the popover Now tab's Customize). */
   trailing?: ReactNode;
+  variant?: "underline" | "pills";
 }) {
   const index = tabs.findIndex((t) => t.value === value);
   const { row, ref, place } = useSlidingIndicator(index);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const pills = variant === "pills";
   const go = (to: number) => {
     const next = tabs[to];
     if (!next) return;
@@ -245,7 +606,19 @@ export function TabBar<T extends string>({
     onChange(next.value);
   };
   return (
-    <div ref={row} role="tablist" aria-label={label} className="relative flex items-stretch gap-4 border-b border-line">
+    <div
+      ref={row}
+      role="tablist"
+      aria-label={label}
+      className={`relative flex items-stretch ${pills ? "gap-0.5" : "gap-[18px] border-b border-border"}`}
+    >
+      {pills && place && (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute inset-y-0 left-0 rounded-full bg-selected ${place.slide ? "seg-slide" : ""}`}
+          style={{ width: place.w, transform: `translateX(${place.x}px)` }}
+        />
+      )}
       {tabs.map((t, i) => {
         const active = i === index;
         return (
@@ -270,20 +643,22 @@ export function TabBar<T extends string>({
               e.stopPropagation();
               go(to);
             }}
-            className={`relative -mb-px inline-flex h-7 items-center gap-1.5 text-meta font-medium outline-none transition-colors duration-150 ease-out-quick focus-visible:text-ink ${
-              active ? "text-ink" : "text-ink-3 hover:text-ink-2"
-            }`}
+            className={`relative inline-flex items-center gap-1.5 text-meta font-medium outline-none transition-colors duration-200 ease-out-quick focus-visible:text-foreground ${
+              pills ? "z-[1] h-7 rounded-full px-2.5 focus-visible:shadow-[0_0_0_2px_var(--ring)]" : "-mb-px h-8"
+            } ${active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             {t.label}
-            {t.count !== undefined && <span className="tnum font-mono text-fine text-ink-3">{t.count}</span>}
+            {t.count !== undefined && (
+              <span className={`tnum font-mono text-fine ${pills && active ? "text-primary-ink" : "text-muted-foreground"}`}>{t.count}</span>
+            )}
           </button>
         );
       })}
       {trailing && <div className="ml-auto flex shrink-0 items-center self-center">{trailing}</div>}
-      {place && (
+      {!pills && place && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-accent ${place.slide ? "seg-slide" : ""}`}
+          className={`pointer-events-none absolute -bottom-px left-0 h-[2.5px] rounded-full bg-primary ${place.slide ? "seg-slide" : ""}`}
           style={{ width: place.w, transform: `translateX(${place.x}px)` }}
         />
       )}
@@ -304,7 +679,7 @@ export function Swatches<T extends string>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex items-center gap-1.5">
+    <div role="radiogroup" aria-label={label} className="flex items-center gap-2">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -316,8 +691,8 @@ export function Swatches<T extends string>({
             aria-label={o.title}
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={`grid h-5 w-5 place-items-center rounded-full transition-transform duration-150 ease-out-quick hover:scale-110 ${
-              active ? "shadow-[0_0_0_1.5px_var(--panel),0_0_0_3px_var(--ink)]" : ""
+            className={`grid h-[22px] w-[22px] place-items-center rounded-full transition-transform duration-200 ease-out-quick hover:scale-110 ${
+              active ? "shadow-[0_0_0_2px_var(--background),0_0_0_3.5px_var(--foreground)]" : "shadow-[inset_0_0_0_1px_oklch(0%_0_0/0.12)]"
             }`}
             style={{ background: o.color }}
           >
@@ -352,10 +727,10 @@ export function Slider({
 }) {
   const fill = `${((value - min) / (max - min)) * 100}%`;
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2.5">
       <input
         type="range"
-        className="slider w-[120px]"
+        className="slider w-[128px]"
         aria-label={label}
         min={min}
         max={max}
@@ -366,7 +741,7 @@ export function Slider({
         onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
         onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
       />
-      <span className="tnum w-9 text-right font-mono text-fine text-ink-2">{format(value)}</span>
+      <span className="tnum w-9 text-right font-mono text-fine text-soft-foreground">{format(value)}</span>
     </span>
   );
 }
@@ -393,15 +768,15 @@ export function Stepper({
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v)));
   const bump = (delta: number) => onChange(clamp(value + delta));
   const side =
-    "grid h-6 w-6 place-items-center text-ink-2 transition-colors hover:bg-wash-2 hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent";
+    "grid h-7 w-7 place-items-center text-soft-foreground transition-colors duration-200 hover:bg-accent hover:text-foreground disabled:opacity-35 disabled:hover:bg-transparent";
   return (
-    <span className="inline-flex h-6 items-stretch overflow-hidden rounded-control bg-wash">
+    <span className="field inline-flex h-7 items-stretch overflow-hidden rounded-sm">
       <button type="button" className={side} aria-label={t("shell.stepper.smaller", { label })} disabled={value <= min} onClick={() => bump(-step)}>
         −
       </button>
       <input
         type="number"
-        className="stepper tnum w-[46px] bg-transparent text-center font-mono text-fine text-ink outline-none"
+        className="stepper tnum w-[46px] bg-transparent text-center font-mono text-fine text-foreground outline-none"
         aria-label={label}
         min={min}
         max={max}
@@ -420,7 +795,7 @@ export function Stepper({
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
       />
-      {unit && <span className="self-center pr-1.5 text-badge text-ink-3">{unit}</span>}
+      {unit && <span className="self-center pr-1.5 text-badge text-muted-foreground">{unit}</span>}
       <button type="button" className={side} aria-label={t("shell.stepper.larger", { label })} disabled={value >= max} onClick={() => bump(step)}>
         +
       </button>
@@ -430,23 +805,93 @@ export function Stepper({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-badge bg-wash px-1 font-mono text-badge text-ink-2 shadow-[inset_0_-1px_0_var(--line)]">
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-muted px-1 font-mono text-badge leading-none text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
       {children}
     </kbd>
   );
 }
 
+/** A group's heading inside a view or card: the title, optional controls on the right. */
 export function SectionLabel({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 px-2.5 pt-3 pb-1">
-      <h3 className="min-w-0 text-meta font-semibold text-ink">{children}</h3>
+    <div className="flex items-baseline justify-between gap-2 px-2.5 pt-3 pb-1.5">
+      <h3 className="min-w-0 text-meta font-strong text-foreground">{children}</h3>
       {trailing}
     </div>
   );
 }
 
 export function Hairline() {
-  return <div className="h-px bg-line" />;
+  return <div className="h-px bg-border" />;
+}
+
+export type NoticeTone = "info" | "warning" | "destructive" | "primary";
+
+const NOTICE_TONE: Record<NoticeTone, { box: string; icon: string }> = {
+  info: { box: "bg-info/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--info)_22%,transparent)]", icon: "text-info" },
+  warning: { box: "bg-warning/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_24%,transparent)]", icon: "text-warning-ink" },
+  destructive: { box: "bg-destructive/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_26%,transparent)]", icon: "text-destructive-ink" },
+  primary: { box: "bg-primary/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_24%,transparent)]", icon: "text-primary-ink" },
+};
+
+/**
+ * An inline message in the flow of a view: a tone, an icon (a default per tone), a bold
+ * lead when `title` is set, the words, and an action on the right. Never the only place
+ * an error is said aloud: `role="alert"` for `destructive`, `status` otherwise.
+ */
+export function Notice({
+  tone = "info",
+  title,
+  icon,
+  action,
+  children,
+  className = "",
+}: {
+  tone?: NoticeTone;
+  title?: ReactNode;
+  icon?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+  /** Layout only (margins). */
+  className?: string;
+}) {
+  const style = NOTICE_TONE[tone];
+  return (
+    <div
+      role={tone === "destructive" ? "alert" : "status"}
+      className={`flex items-start gap-2.5 rounded-md px-3 py-2.5 text-ui text-soft-foreground ${style.box} ${className}`}
+    >
+      <span aria-hidden className={`mt-px inline-flex shrink-0 ${style.icon}`}>
+        {icon ?? <NoticeIcon tone={tone} />}
+      </span>
+      <div className="min-w-0 flex-1 [text-wrap:pretty]">
+        {title && <span className="font-medium text-foreground">{title} </span>}
+        {children}
+      </div>
+      {action && <div className="-my-1 flex shrink-0 items-center gap-1">{action}</div>}
+    </div>
+  );
+}
+
+function NoticeIcon({ tone }: { tone: NoticeTone }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {tone === "info" || tone === "primary" ? (
+        <>
+          <circle cx="8" cy="8" r="6.2" />
+          <path d="M8 7.2v3.6M8 5.1v.1" />
+        </>
+      ) : (
+        <path d="M8 2.5 14 13H2L8 2.5ZM8 6.5v3M8 11.3v.1" />
+      )}
+    </svg>
+  );
+}
+
+/** One skeleton bar; size it with `className` (`h-3 w-24`). */
+export function Skeleton({ className = "h-2.5 w-full", round = false }: { className?: string; round?: boolean }) {
+  const radius = /\brounded/.test(className) ? "" : round ? "rounded-full" : "rounded-[4px]";
+  return <span aria-hidden className={`skel block ${radius} ${className}`} />;
 }
 
 export function SkeletonRows({ count = 4 }: { count?: number }) {
@@ -454,13 +899,12 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
     <ul className="flex flex-col gap-1 pt-1" aria-hidden>
       {Array.from({ length: count }, (_, i) => (
         <li key={i} className="flex items-center gap-2.5 px-2.5 py-2">
-          <span className="shimmer h-6 w-6 rounded-control bg-wash-2" style={{ animationDelay: `${i * 80}ms` }} />
-          <span className="shimmer h-3.5 w-10 rounded bg-wash-2" style={{ animationDelay: `${i * 80}ms` }} />
+          <Skeleton className="h-7 w-7 rounded-sm" />
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="shimmer h-3 w-[55%] rounded bg-wash-2" style={{ animationDelay: `${i * 80}ms` }} />
-            <span className="shimmer h-2.5 w-[38%] rounded bg-wash" style={{ animationDelay: `${i * 80}ms` }} />
+            <Skeleton className="h-2.5 w-[55%]" />
+            <Skeleton className="h-2 w-[38%]" />
           </span>
-          <span className="shimmer h-2.5 w-9 rounded bg-wash" style={{ animationDelay: `${i * 80}ms` }} />
+          <Skeleton className="h-2.5 w-10" />
         </li>
       ))}
     </ul>
@@ -495,7 +939,7 @@ const VENDOR_COLOR: Record<string, string> = {
 
 /** The vendor's data colour, or a neutral for agents without one. Never for text. */
 export function vendorColor(agent: string): string {
-  return VENDOR_COLOR[agent] ?? "var(--ink-3)";
+  return VENDOR_COLOR[agent] ?? "var(--muted-foreground)";
 }
 
 /** 8px dot in the vendor's colour; always placed beside the vendor's name. */
@@ -506,7 +950,7 @@ export function VendorDot({ agent }: { agent: string }) {
 /** Small warning mark that goes with a level's words, so a level never rests on colour. */
 export function LevelNote({ level, children }: { level: Level; children: ReactNode }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-fine font-medium text-ink">
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-fine font-medium text-foreground">
       <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden fill="none" stroke={LEVEL_COLOR[level]} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M8 2.5 14 13H2L8 2.5ZM8 6.5v3M8 11.6v.1" />
       </svg>
@@ -521,7 +965,7 @@ export function LevelNote({ level, children }: { level: Level; children: ReactNo
  */
 export function PaceLine({ pace, className = "" }: { pace: Pace; className?: string }) {
   return (
-    <p className={`text-fine ${pace.deficit ? "text-level-warn" : "text-ink-3"} ${className}`}>
+    <p className={`text-fine ${pace.deficit ? "text-level-warn" : "text-muted-foreground"} ${className}`}>
       {/* Each half stays whole, so a narrow gauge breaks between them, never inside one. */}
       <span className="whitespace-nowrap">{pace.label}</span>
       {" · "}
@@ -531,9 +975,9 @@ export function PaceLine({ pace, className = "" }: { pace: Pace; className?: str
 }
 
 /**
- * Ring gauge: 52 px, 6 px stroke from 12 o'clock, the value in mono inside, a caption
+ * Ring gauge: 64 px, 7 px stroke from 12 o'clock (`size="sm"`: 52 / 6), the value in mono inside, a caption
  * and a detail line under it. The arc takes the level's colour; `levelLabel` adds the
- * words. `dim` draws the arc in the track colour (a window that reset since).
+ * words. `overlay` draws the arc in the track colour (a window that reset since).
  */
 export function Ring({
   percent,
@@ -547,6 +991,7 @@ export function Ring({
   label,
   marker,
   pace,
+  size: ringSize = "md",
 }: {
   percent: number;
   /** `13%`; drawn inside the ring. */
@@ -564,9 +1009,11 @@ export function Ring({
   marker?: number | undefined;
   /** The pace line under the caption. */
   pace?: Pace | null | undefined;
+  /** `md` 64 px (default), `sm` 52 px for dense rows. */
+  size?: "sm" | "md";
 }) {
-  const size = 52;
-  const stroke = 6;
+  const size = ringSize === "sm" ? 52 : 64;
+  const stroke = ringSize === "sm" ? 6 : 7;
   const r = (size - stroke) / 2;
   const length = 2 * Math.PI * r;
   const p = Math.min(100, Math.max(0, percent));
@@ -592,7 +1039,7 @@ export function Ring({
               cy={size / 2}
               r={r}
               fill="none"
-              stroke={dim ? "var(--ink-3)" : LEVEL_COLOR[level]}
+              stroke={dim ? "var(--muted-foreground)" : LEVEL_COLOR[level]}
               strokeOpacity={dim ? 0.4 : 1}
               strokeWidth={stroke}
               strokeLinecap="round"
@@ -602,11 +1049,11 @@ export function Ring({
           )}
           {marker !== undefined && <RingTick percent={marker} size={size} stroke={stroke} r={r} />}
         </svg>
-        <span className={`tnum relative font-mono text-meta font-semibold ${dim ? "text-ink-3" : "text-ink"}`}>{value}</span>
+        <span className={`tnum relative font-mono text-meta font-strong ${dim ? "text-muted-foreground" : "text-foreground"}`}>{value}</span>
       </span>
       <figcaption className="flex flex-col items-center gap-0.5">
-        <span className="text-meta text-ink-2">{caption}</span>
-        {levelLabel ? <LevelNote level={level}>{levelLabel}</LevelNote> : detail && <span className="text-fine text-ink-3">{detail}</span>}
+        <span className="text-meta text-soft-foreground">{caption}</span>
+        {levelLabel ? <LevelNote level={level}>{levelLabel}</LevelNote> : detail && <span className="text-fine text-muted-foreground">{detail}</span>}
         {pace && <PaceLine pace={pace} className="max-w-[9.5rem] text-balance" />}
       </figcaption>
     </figure>
@@ -624,7 +1071,7 @@ function RingTick({ percent, size, stroke, r }: { percent: number; size: number;
       y1={c + inner * Math.sin(a)}
       x2={c + outer * Math.cos(a)}
       y2={c + outer * Math.sin(a)}
-      stroke="var(--ink-2)"
+      stroke="var(--soft-foreground)"
       strokeWidth={1.5}
       strokeLinecap="round"
     />
@@ -633,8 +1080,9 @@ function RingTick({ percent, size, stroke, r }: { percent: number; size: number;
 
 /**
  * Thin meter in the Claude manner: label on the left, value and note (reset time) on
- * the right of one line, a 4 px bar, then the level's words when there are any. The track is a light step of the fill's own colour
- * so the level reads across the whole bar.
+ * the right of one line, a 4 px bar with round ends, then the level's words when there are
+ * any. The track is a light step of the fill's own colour so the level reads across the
+ * whole bar.
  */
 export function Meter({
   label,
@@ -664,14 +1112,14 @@ export function Meter({
   /** The pace line under the bar. */
   pace?: Pace | null | undefined;
 }) {
-  const color = dim ? "var(--ink-3)" : LEVEL_COLOR[level];
+  const color = dim ? "var(--muted-foreground)" : LEVEL_COLOR[level];
   const p = Math.min(100, Math.max(0, percent));
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-meta text-ink-2">{label}</span>
-        <span className={`tnum shrink-0 font-mono text-meta ${dim ? "text-ink-3" : "text-ink"}`}>{value}</span>
-        {note && <span className="max-w-[55%] shrink truncate text-fine text-ink-3">· {note}</span>}
+        <span className="min-w-0 flex-1 truncate text-meta text-soft-foreground">{label}</span>
+        <span className={`tnum shrink-0 font-mono text-meta ${dim ? "text-muted-foreground" : "text-foreground"}`}>{value}</span>
+        {note && <span className="max-w-[55%] shrink truncate text-fine text-muted-foreground">· {note}</span>}
         {actions}
       </div>
       <div
@@ -681,14 +1129,14 @@ export function Meter({
         aria-valuemax={100}
         aria-valuenow={Math.round(p)}
         aria-valuetext={[value, levelLabel, pace?.label, note].filter(Boolean).join(", ")}
-        className="relative h-1 rounded-[2px]"
+        className="relative h-1 rounded-full"
         style={{ background: dim ? "var(--track)" : `color-mix(in oklch, ${color} 22%, transparent)` }}
       >
-        {p > 0 && <div className="h-full rounded-[2px]" style={{ width: `${Math.max(p, 1.5)}%`, background: color }} />}
+        {p > 0 && <div className="h-full rounded-full" style={{ width: `${Math.max(p, 1.5)}%`, background: color }} />}
         {marker !== undefined && (
           <span
             aria-hidden
-            className="absolute -top-0.5 -bottom-0.5 w-[1.5px] -translate-x-1/2 rounded-full bg-ink-2"
+            className="absolute -top-0.5 -bottom-0.5 w-[1.5px] -translate-x-1/2 rounded-full bg-soft-foreground"
             style={{ left: `${Math.min(100, Math.max(0, marker))}%` }}
           />
         )}
@@ -703,7 +1151,7 @@ export function Meter({
 export interface ChartSeries {
   key: string;
   label: string;
-  /** A data token: `var(--series-1)`, `var(--vendor-claude)`. */
+  /** A data token: `var(--chart-1)`, `var(--vendor-claude)`. */
   color: string;
 }
 
@@ -729,9 +1177,8 @@ export interface ChartBar {
 const LABEL_ALL = 12;
 
 /**
- * Thin stacked columns in the iStat manner: 8 px bars with air around them, a 2 px gap
- * between series, a 1.5 px rounded cap, the current bucket in full colour and the
- * others at 55 %. No gridlines; values only on the current and the tallest bar; the
+ * Thin stacked columns: 8 px bars with air around them, a 2 px gap between series, a
+ * 2.5 px rounded cap, the current bucket in full colour and the others at 45 %. No gridlines; values only on the current and the tallest bar; the
  * hovered bar's numbers in a readout above. A legend appears for two series or more.
  */
 export function BarChart({
@@ -776,20 +1223,20 @@ export function BarChart({
         {legend &&
           series.length > 1 &&
           series.map((s, si) => (
-            <span key={s.key} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-fine text-ink-2">
-              <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: s.color }} />
+            <span key={s.key} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-fine text-soft-foreground">
+              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: s.color }} />
               {s.label}
-              {shown?.valueLabels?.[si] !== undefined && <span className="tnum font-mono text-ink">{shown.valueLabels[si]}</span>}
+              {shown?.valueLabels?.[si] !== undefined && <span className="tnum font-mono text-foreground">{shown.valueLabels[si]}</span>}
             </span>
           ))}
-        <span className="tnum ml-auto truncate text-fine text-ink-2" aria-live="polite">
+        <span className="tnum ml-auto truncate text-fine text-soft-foreground" aria-live="polite">
           {shown?.title ?? ""}
         </span>
       </div>
       <div className="flex items-end" style={{ height }} role="list" aria-label={label} onMouseLeave={() => setHover(null)}>
         {blank > 0 && (
           <div className="flex h-full min-w-0 items-end justify-end pr-2 pb-1" style={{ flex: `${blank} 1 0%` }}>
-            {lead && <span className="text-right text-fine text-ink-3 [text-wrap:pretty]">{lead}</span>}
+            {lead && <span className="text-right text-fine text-muted-foreground [text-wrap:pretty]">{lead}</span>}
           </div>
         )}
         {bars.map((b, i) => {
@@ -802,14 +1249,14 @@ export function BarChart({
               role="listitem"
               aria-label={b.title}
               onMouseEnter={() => setHover(b.key)}
-              className={`flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-t-[4px] transition-colors duration-100 ${
-                hover === b.key ? "bg-wash" : ""
+              className={`flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-t-sm transition-colors duration-100 ${
+                hover === b.key ? "bg-muted" : ""
               }`}
             >
-              {showValue && <span className="tnum mb-1 whitespace-nowrap font-mono text-fine text-ink-2">{b.value}</span>}
+              {showValue && <span className="tnum mb-1 whitespace-nowrap font-mono text-fine text-soft-foreground">{b.value}</span>}
               <div
                 className="flex w-2 flex-col-reverse gap-[2px]"
-                style={{ height: total > 0 ? Math.max(h, 2) : 0, opacity: b.current || hover === b.key ? 1 : 0.55 }}
+                style={{ height: total > 0 ? Math.max(h, 2) : 0, opacity: b.current || hover === b.key ? 1 : 0.45 }}
               >
                 {series.map((s, si) => {
                   const v = Math.max(0, b.values[si] ?? 0);
@@ -818,7 +1265,7 @@ export function BarChart({
                   return (
                     <div
                       key={s.key}
-                      className={top ? "rounded-t-[1.5px]" : ""}
+                      className={top ? "rounded-t-[2.5px]" : "rounded-[1px]"}
                       style={{ flexGrow: v, flexBasis: 0, minHeight: 1, background: s.color }}
                     />
                   );
@@ -828,7 +1275,7 @@ export function BarChart({
           );
         })}
       </div>
-      <div className="flex border-t border-line pt-1">
+      <div className="flex border-t border-border pt-1">
         {blank > 0 && <span aria-hidden className="h-4 min-w-0" style={{ flex: `${blank} 1 0%` }} />}
         {bars.map((b, i) => {
           const visible = !dense || (bars.length - 1 - i) % 5 === 0;
@@ -838,7 +1285,7 @@ export function BarChart({
             <span key={b.key} className="relative h-4 min-w-0 flex-1">
               {visible && (
                 <span
-                  className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-fine ${b.current ? "font-medium text-ink-2" : "text-ink-3"}`}
+                  className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-fine ${b.current ? "font-medium text-soft-foreground" : "text-muted-foreground"}`}
                 >
                   {dense ? (b.sub ?? b.label) : b.label}
                 </span>
@@ -852,9 +1299,11 @@ export function BarChart({
 }
 
 /**
- * Summary card: a sentence-case label, one figure, a detail line, and an optional
- * graphic (rings, a meter) under them. One row of these per view, never nested.
- * With `onOpen` the whole card is a button that leads to the view behind the figure.
+ * Summary card (KPI): a sentence-case label, one figure in the display voice, a detail
+ * line, and an optional graphic (rings, a meter, a sparkline) under them, on a `Card`.
+ * One row of these per view, never nested. With `onOpen` the whole card is a button that
+ * lifts and leads to the view behind the figure; `active` marks the one whose drill-down
+ * is open.
  */
 export function StatCard({
   label,
@@ -873,28 +1322,23 @@ export function StatCard({
   onOpen?: () => void;
   /** Tooltip of the button: `Open Usage (⌘4)`. */
   openTitle?: string;
-  /** The card whose drill-down is open: accent tint instead of wash. */
+  /** The card whose drill-down is open: the primary edge and halo. */
   active?: boolean;
   /** Grid placement only (`col-span-2`). */
   className?: string;
 }) {
   const body = (
     <>
-      <span className="truncate text-meta text-ink-3">{label}</span>
-      {value && <span className="tnum truncate font-mono text-figure font-semibold tracking-[-0.02em] text-ink">{value}</span>}
-      {detail && <span className="text-meta text-ink-3">{detail}</span>}
-      {children && <div className="mt-1 min-w-0">{children}</div>}
+      <span className="truncate text-meta text-muted-foreground">{label}</span>
+      {value && <span className="numeral truncate text-figure text-foreground">{value}</span>}
+      {detail && <span className="text-meta text-muted-foreground">{detail}</span>}
+      {children && <div className="mt-2 min-w-0">{children}</div>}
     </>
   );
-  const shape = `flex min-w-0 flex-col gap-1 rounded-row ${active ? "bg-accent/10" : "bg-wash"} px-3 py-2.5 text-left ${className}`;
+  const shape = `card ${active ? "card-chosen" : ""} flex min-w-0 flex-col gap-1 px-4 py-3.5 text-left ${className}`;
   if (!onOpen) return <section className={shape}>{body}</section>;
   return (
-    <button
-      type="button"
-      title={openTitle}
-      onClick={onOpen}
-      className={`${shape} transition-colors duration-150 ease-out-quick ${active ? "hover:bg-accent/15" : "hover:bg-wash-2"}`}
-    >
+    <button type="button" title={openTitle} aria-pressed={active || undefined} onClick={onOpen} className={`lift ${shape}`}>
       {body}
     </button>
   );

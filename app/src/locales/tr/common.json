@@ -1,18 +1,10 @@
 {
   "cancel": "İptal",
   "close": "Kapat",
-  "copy": "Kopyala",
-  "copied": "Kopyalandı",
   "retry": "Yeniden dene",
-  "save": "Kaydet",
   "done": "Bitti",
-  "loading": "Yükleniyor…",
   "quit": "Çık",
   "refresh": "Yenile",
   "live": "canlı",
-  "ago.now": "az önce",
-  "ago.seconds": "{{count}} sn önce",
-  "ago.minutes": "{{count}} dk önce",
-  "ago.hours": "{{count}} sa önce",
-  "ago.days": "{{count}} gün önce"
+  "ago.seconds": "{{count}} sn önce"
 }

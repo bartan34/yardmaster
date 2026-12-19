@@ -108,7 +108,7 @@ export function Treemap({
   const placed = useMemo(() => squarify(items, width, height), [items, width, height]);
 
   return (
-    <div ref={box} className="relative w-full overflow-hidden rounded-row" style={{ height }} role="group" aria-label={label}>
+    <div ref={box} className="relative w-full overflow-hidden rounded-md" style={{ height }} role="group" aria-label={label}>
       {placed.map(({ item, x, y, w, h }) => (
         <button
           key={item.id}
@@ -117,14 +117,14 @@ export function Treemap({
           aria-label={item.title}
           onClick={() => onOpen(item.id)}
           className="group absolute p-px outline-none"
-          style={{ left: x, top: y, width: w, height: h, "--tile": item.fill } as CSSProperties}
+          style={{ left: x, top: y, width: w, height: h, "--tile-color": item.fill } as CSSProperties}
         >
           {/* Text stays in ink; the colour is the tint and the 2px top edge. */}
-          <span className="treemap-tile flex size-full flex-col justify-end overflow-hidden rounded-[3px] px-1.5 py-1 text-left text-ink group-focus-visible:ring-2 group-focus-visible:ring-ink">
+          <span className="treemap-tile flex size-full flex-col justify-end overflow-hidden rounded-[3px] px-1.5 py-1 text-left text-foreground group-focus-visible:ring-2 group-focus-visible:ring-foreground">
             {w >= MIN_LABEL_W && h >= MIN_LABEL_H && (
               <>
                 <span className="w-full truncate text-fine font-medium">{item.name}</span>
-                <span className="tnum w-full truncate font-mono text-fine text-ink-2">{item.size}</span>
+                <span className="tnum w-full truncate font-mono text-fine text-soft-foreground">{item.size}</span>
               </>
             )}
           </span>

@@ -11,8 +11,8 @@ import {
 import type { SpotlightApplyReport, SpotlightFolderPreview, SpotlightPlan, SpotlightReport, SpotlightStep } from "../types";
 import { Icon } from "./icons";
 import { baseName, fmtCount, forbiddenText, stepErrorText, tildePath } from "./SpotlightParts";
-import { SpotlightSheet } from "./SpotlightSheet";
-import { Button } from "./ui";
+import { ChangeList, Dialog, type Change } from "./Dialog";
+import { Button, Notice, Skeleton, TextInput } from "./ui";
 
 /** Plan -> working -> result, shared by Review (apply) and Turn off. */
 type Phase =
@@ -22,77 +22,116 @@ type Phase =
   | { kind: "done"; plan: SpotlightPlan; report: SpotlightApplyReport }
   | { kind: "failed"; message: string };
 
-type StepState = "idle" | "now" | "ok";
+type StepState = "idle" | "now" | "ok" | "error";
 
-/** One box of the stepper: a number (or a spinner, or a tick), a name, one line. */
+/** One box of the stepper: a number (or a spinner, a tick, a cross), a name, one line. */
 function Step({ n, state, title, detail }: { n: number; state: StepState; title: string; detail: string }) {
   return (
-    <div className={`rounded-row px-2.5 pt-2 pb-[9px] ${state === "now" ? "bg-accent/8" : "bg-wash"}`}>
-      <b className="flex items-center gap-[5px] text-ui font-semibold text-ink">
+    <div
+      aria-current={state === "now" ? "step" : undefined}
+      className={`rounded-md px-2.5 pt-2 pb-[9px] ${
+        state === "now"
+          ? "bg-primary/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_24%,transparent)]"
+          : state === "error"
+            ? "bg-destructive/9 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_26%,transparent)]"
+            : "bg-muted"
+      }`}
+    >
+      <b className="flex items-center gap-[5px] text-ui font-strong text-foreground">
         {state === "ok" ? (
-          <span className="inline-flex text-live">
+          <span className="inline-flex text-success-ink">
             <Icon.Check />
           </span>
+        ) : state === "error" ? (
+          <span className="inline-flex text-destructive-ink">
+            <Icon.Close />
+          </span>
         ) : state === "now" ? (
-          <span className="spin inline-flex text-accent-ink">
+          <span className="spin inline-flex text-primary-ink">
             <Icon.Refresh />
           </span>
         ) : (
-          <span className="w-4 text-center font-mono text-ink-3">{n}</span>
+          <span className="w-4 text-center font-mono text-muted-foreground">{n}</span>
         )}
         {title}
       </b>
-      <p className="mt-0.5 text-fine leading-[1.35] text-ink-3">{detail}</p>
+      <p className="mt-0.5 text-fine leading-[1.35] text-muted-foreground">{detail}</p>
     </div>
   );
 }
 
 /** Keep out, index again, check: what the apply does, in three boxes. */
-function Stepper({ steps, phase }: { steps: SpotlightStep[]; phase: Phase["kind"] }) {
+function Stepper({ steps, phase, report }: { steps: SpotlightStep[]; phase: Phase["kind"]; report?: SpotlightApplyReport | undefined }) {
   const { t } = useT();
   const out = steps.filter((s) => s.change === "exclude").length;
   const back = steps.length - out;
-  const state = (has: boolean): StepState => (phase === "done" ? "ok" : phase === "working" && has ? "now" : "idle");
+  const failed = (change: SpotlightStep["change"]) =>
+    report?.results.some((r) => !r.ok && r.change === change) ?? false;
+  const state = (has: boolean, change: SpotlightStep["change"]): StepState => {
+    if (phase === "done") return failed(change) ? "error" : "ok";
+    return phase === "working" && has ? "now" : "idle";
+  };
   const count = (n: number) => (n > 0 ? t("spotlight.apply.step.count", { count: n }) : t("spotlight.apply.step.none"));
   return (
-    <div className="mt-1 mb-3 grid grid-cols-3 gap-1.5">
-      <Step n={1} state={state(out > 0)} title={t("spotlight.apply.step.out")} detail={count(out)} />
-      <Step n={2} state={state(back > 0)} title={t("spotlight.apply.step.back")} detail={count(back)} />
+    <div className="grid grid-cols-3 gap-1.5">
+      <Step n={1} state={state(out > 0, "exclude")} title={t("spotlight.apply.step.out")} detail={count(out)} />
+      <Step n={2} state={state(back > 0, "include")} title={t("spotlight.apply.step.back")} detail={count(back)} />
       <Step n={3} state={phase === "done" ? "ok" : "idle"} title={t("spotlight.apply.step.check")} detail={t("spotlight.apply.step.checkDetail")} />
     </div>
   );
 }
 
-/** One change: name and path, the count before → after, a tick when done. */
-function ChangeRows({ steps, report }: { steps: SpotlightStep[]; report?: SpotlightApplyReport | undefined }) {
+/** The plan as a change list: name and path, the count before → after, a tick or a cross when done. */
+function PlanList({ steps, report }: { steps: SpotlightStep[]; report?: SpotlightApplyReport | undefined }) {
+  const { t } = useT();
+  const items: Change[] = steps.map((step) => {
+    const result = report?.results.find((r) => r.path === step.path);
+    const out = step.change === "exclude";
+    const after = result?.indexed_after ?? null;
+    let figure: string;
+    if (out) figure = `${step.indexed_before === null ? "—" : fmtCount(step.indexed_before)} → ${after === null ? "0" : fmtCount(after)}`;
+    else figure = after === null ? "0 → …" : `0 → ${fmtCount(after)}`;
+    return {
+      key: step.path,
+      icon: result ? (
+        <span className={`inline-flex ${result.ok ? "text-success-ink" : "text-destructive-ink"}`}>{result.ok ? <Icon.Check /> : <Icon.Close />}</span>
+      ) : (
+        <span className="inline-flex text-muted-foreground">{out ? <Icon.ChevronRight /> : <Icon.Refresh />}</span>
+      ),
+      name: (
+        <>
+          {step.label}
+          {!out && <span className="font-regular text-muted-foreground"> · {t("spotlight.apply.indexAgain")}</span>}
+        </>
+      ),
+      detail: result?.error ? (
+        <span className="text-destructive-ink">{stepErrorText(result.error)}</span>
+      ) : (
+        <span title={step.path}>{tildePath(step.path)}</span>
+      ),
+      figure,
+    };
+  });
+  return <ChangeList items={items} label={t("spotlight.apply.listLabel")} />;
+}
+
+/** What the apply never touches and how it checks, above the list so it is read first. */
+function Safety() {
   const { t } = useT();
   return (
-    <ul>
-      {steps.map((step) => {
-        const result = report?.results.find((r) => r.path === step.path);
-        const out = step.change === "exclude";
-        const after = result?.indexed_after ?? null;
-        let figure: string;
-        if (out) figure = `${step.indexed_before === null ? "—" : fmtCount(step.indexed_before)} → ${after === null ? "0" : fmtCount(after)}`;
-        else figure = after === null ? "0 → …" : `0 → ${fmtCount(after)}`;
-        return (
-          <li key={step.path} className="grid grid-cols-[minmax(0,1fr)_120px_16px] items-center gap-2.5 border-b border-line py-[5px] text-meta">
-            <span className="min-w-0">
-              <span className="block truncate text-ink">
-                {step.label}
-                {!out && <span className="text-ink-3"> · {t("spotlight.apply.indexAgain")}</span>}
-              </span>
-              <span className={`block truncate text-fine ${result?.error ? "text-danger" : "text-ink-3"}`} title={step.path}>
-                {result?.error ? stepErrorText(result.error) : tildePath(step.path)}
-              </span>
-            </span>
-            <span className="tnum text-right font-mono text-fine text-ink-2">{figure}</span>
-            <span className={`inline-flex ${result?.ok ? "text-live" : "text-danger"}`}>
-              {result ? result.ok ? <Icon.Check /> : <Icon.Close /> : null}
-            </span>
-          </li>
-        );
-      })}
+    <ul className="flex flex-col gap-1 text-meta text-soft-foreground [text-wrap:pretty]">
+      <li className="flex items-start gap-[7px]">
+        <span aria-hidden className="mt-px inline-flex shrink-0 text-muted-foreground">
+          <Icon.Gear />
+        </span>
+        {t("spotlight.apply.leftAlone")}
+      </li>
+      <li className="flex items-start gap-[7px]">
+        <span aria-hidden className="mt-px inline-flex shrink-0 text-muted-foreground">
+          <Icon.Shield />
+        </span>
+        {t("spotlight.apply.readsList")}
+      </li>
     </ul>
   );
 }
@@ -106,7 +145,7 @@ function PlanSheet({
   subtitle,
   emptyText,
   confirmLabel,
-  confirmTone,
+  confirmPlain,
   workingLabel,
   loadPlan,
   run,
@@ -121,7 +160,8 @@ function PlanSheet({
   subtitle: string;
   emptyText: string;
   confirmLabel: (plan: SpotlightPlan) => string;
-  confirmTone: "accent" | "tint";
+  /** The confirm's label while the dry run is still running. */
+  confirmPlain: string;
   workingLabel: string;
   loadPlan: () => Promise<SpotlightPlan>;
   run: (plan: SpotlightPlan) => Promise<SpotlightApplyReport>;
@@ -175,85 +215,95 @@ function PlanSheet({
   const plan = phase.kind === "ready" || phase.kind === "working" || phase.kind === "done" ? phase.plan : null;
   const report = phase.kind === "done" ? phase.report : undefined;
   const cancel = (
-    <Button onClick={onClose} disabled={working}>
+    <Button variant="ghost" onClick={onClose} disabled={working}>
       {t("common.cancel")}
     </Button>
   );
-  const go = (p: SpotlightPlan) => (
-    <Button variant={confirmTone} onClick={() => confirm(p)} disabled={working} autoFocus>
-      {working ? workingLabel : confirmLabel(p)}
+  const go = (p: SpotlightPlan | null) => (
+    <Button variant="primary" onClick={() => p && confirm(p)} disabled={p === null} busy={working} autoFocus>
+      {working ? workingLabel : p ? confirmLabel(p) : confirmPlain}
     </Button>
   );
 
   let body: ReactNode = null;
   let footer: ReactNode = null;
+  let note: ReactNode = null;
   if (phase.kind === "loading") {
-    body = <p className="py-2 text-meta text-ink-3">{t("spotlight.apply.checking")}</p>;
+    // The dry run is still running: the confirm waits for its plan.
+    body = (
+      <div role="status" className="flex flex-col gap-2">
+        <span className="text-meta text-muted-foreground">{t("spotlight.apply.checking")}</span>
+        <Skeleton className="h-9 w-full rounded-md" />
+        <Skeleton className="h-24 w-full rounded-md" />
+      </div>
+    );
     footer = (
       <>
-        <span className="grow" />
         {cancel}
+        {go(null)}
       </>
     );
   } else if (phase.kind === "failed") {
-    body = <p className="py-2 text-meta text-danger [text-wrap:pretty]">{t("spotlight.error.action", { message: phase.message })}</p>;
+    body = <Notice tone="destructive">{t("spotlight.error.action", { message: phase.message })}</Notice>;
     footer = (
-      <>
-        <span className="grow" />
-        <Button onClick={onClose}>{t("common.close")}</Button>
-      </>
+      <Button variant="secondary" onClick={onClose} autoFocus>
+        {t("common.close")}
+      </Button>
     );
   } else if (plan && report) {
     body = (
       <>
-        {plan.steps.length > 0 && <Stepper steps={plan.steps} phase="done" />}
-        <ChangeRows steps={plan.steps} report={report} />
-        {report.forgotten.length > 0 && (
-          <p className="pt-2.5 text-fine text-ink-3">{t("spotlight.apply.forgotten", { count: report.forgotten.length })}</p>
-        )}
-        <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.apply.catchUp")}</p>
+        {plan.steps.length > 0 && <Stepper steps={plan.steps} phase="done" report={report} />}
+        {plan.steps.length > 0 && <PlanList steps={plan.steps} report={report} />}
+        {report.forgotten.length > 0 && <p className="text-fine text-muted-foreground">{t("spotlight.apply.forgotten", { count: report.forgotten.length })}</p>}
+        <p className="text-fine text-muted-foreground [text-wrap:pretty]">{t("spotlight.apply.catchUp")}</p>
       </>
     );
-    footer = (
-      <>
-        <span className="inline-flex text-live">
+    note = (
+      <span role="status" className="flex items-center gap-1.5 text-meta text-foreground">
+        <span aria-hidden className="inline-flex text-success-ink">
           <Icon.Check />
         </span>
-        <span className="grow text-meta text-ink">{doneLine(report)}</span>
-        <Button variant="accent" onClick={close} autoFocus>
-          {t("common.done")}
-        </Button>
-      </>
+        {doneLine(report)}
+      </span>
+    );
+    footer = (
+      <Button variant="primary" onClick={close} autoFocus>
+        {t("common.done")}
+      </Button>
     );
   } else if (plan && plan.steps.length === 0) {
-    body = <p className="py-2 text-meta text-ink-3 [text-wrap:pretty]">{emptyText}</p>;
-    footer = (
+    body = <p className="text-body text-soft-foreground [text-wrap:pretty]">{emptyText}</p>;
+    footer = runEmpty ? (
       <>
-        <span className="grow" />
         {cancel}
-        {runEmpty && go(plan)}
+        {go(plan)}
       </>
+    ) : (
+      <Button variant="secondary" onClick={onClose} autoFocus>
+        {t("common.close")}
+      </Button>
     );
   } else if (plan) {
     body = (
       <>
         <Stepper steps={plan.steps} phase={phase.kind} />
-        <ChangeRows steps={plan.steps} />
-        <div className="pb-1" />
+        <Safety />
+        <PlanList steps={plan.steps} />
       </>
     );
+    note = t("spotlight.apply.noPassword");
     footer = (
       <>
-        <span className="grow text-fine text-ink-3">{t("spotlight.apply.noPassword")}</span>
         {cancel}
         {go(plan)}
       </>
     );
   }
   return (
-    <SpotlightSheet title={title(plan)} subtitle={report ? undefined : subtitle} onClose={close} locked={working} footer={footer}>
+    <Dialog title={title(plan)} description={report ? undefined : subtitle} size="lg" onClose={close} locked={working} note={note} footer={footer}>
       {body}
-    </SpotlightSheet>
+    </Dialog>
   );
 }
 
@@ -271,7 +321,7 @@ export function ApplySheet({ onClose, onApply }: { onClose: () => void; onApply:
       subtitle={t("spotlight.apply.sub")}
       emptyText={t("spotlight.apply.empty")}
       confirmLabel={(plan) => t("spotlight.apply.title", { count: plan.steps.length })}
-      confirmTone="accent"
+      confirmPlain={t("spotlight.apply.titlePlain")}
       workingLabel={t("spotlight.apply.working")}
       loadPlan={spotlightPlan}
       run={() => Promise.reject(new Error("applied in the background"))}
@@ -295,7 +345,7 @@ export function TurnOffSheet({ onClose, onTurnOff }: { onClose: () => void; onTu
       subtitle={t("spotlight.off.sub")}
       emptyText={t("spotlight.off.empty")}
       confirmLabel={() => t("spotlight.off.confirm")}
-      confirmTone="tint"
+      confirmPlain={t("spotlight.off.confirm")}
       workingLabel={t("spotlight.off.working")}
       loadPlan={spotlightPlanOff}
       run={() => Promise.reject(new Error("turned off in the background"))}
@@ -409,95 +459,84 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
   };
 
   return (
-    <SpotlightSheet
+    <Dialog
       title={t("spotlight.add.title")}
-      subtitle={t("spotlight.add.sub")}
+      description={t("spotlight.add.sub")}
+      icon={<Icon.Folder />}
       onClose={onClose}
       locked={busy}
+      note={t("spotlight.add.never")}
       footer={
         <>
-          <span className="grow" />
-          <Button onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button variant="accent" onClick={add} disabled={!canAdd}>
+          <Button variant="primary" onClick={add} disabled={!canAdd && !busy} busy={busy}>
             {canAdd && name ? t("spotlight.add.confirm", { name }) : t("spotlight.add.confirmPlain")}
           </Button>
         </>
       }
     >
       <div
-        className={`flex items-center gap-3.5 rounded-row p-[18px] transition-colors duration-150 ease-out-quick ${
-          over ? "bg-accent/18" : "bg-accent/7"
+        className={`flex items-center gap-3.5 rounded-md p-4 transition-[background-color,box-shadow] duration-[var(--dur)] ease-out-quick ${
+          over
+            ? "bg-primary/16 shadow-[inset_0_0_0_1.5px_var(--primary)]"
+            : "bg-primary/7 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_24%,transparent)]"
         }`}
       >
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-row bg-tile text-ink-2">
+        <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-card text-primary-ink shadow-[var(--shadow-sm)]">
           <Icon.Folder />
         </span>
-        <span className="min-w-0 grow">
-          <span className="block text-title font-semibold text-ink">{t("spotlight.add.drop")}</span>
-        </span>
-        <Button variant="tint" onClick={choose} disabled={busy}>
+        <span className="min-w-0 grow text-title font-strong text-foreground">{t("spotlight.add.drop")}</span>
+        <Button variant="secondary" onClick={choose} disabled={busy}>
           {t("spotlight.add.choose")}
         </Button>
       </div>
 
-      <input
+      <TextInput
         value={input}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        aria-label={t("spotlight.add.label")}
+        onChange={setInput}
+        label={t("spotlight.add.label")}
         placeholder={t("spotlight.add.placeholder")}
-        onChange={(e) => setInput(e.target.value)}
+        mono
+        autoFocus
+        invalid={verdict?.ok === false || error !== null}
+        disabled={busy}
+        className="w-full"
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             add();
           }
         }}
-        className="mt-2.5 h-7 w-full rounded-control bg-field px-2 font-mono text-meta text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
       />
 
-      <div aria-live="polite">
+      <div aria-live="polite" className="empty:hidden">
         {error ? (
-          <Refusal title={null} text={error} />
+          <Notice tone="destructive">{error}</Notice>
         ) : checking ? (
-          <p className="px-0.5 pt-2.5 text-meta text-ink-3">{t("spotlight.add.checking")}</p>
+          <p className="px-0.5 text-meta text-muted-foreground">{t("spotlight.add.checking")}</p>
         ) : verdict && preview ? (
           verdict.ok ? (
-            <div className="rise mt-2.5 flex items-center gap-2.5 rounded-row bg-wash px-3 py-2.5 text-meta">
-              <span className="inline-flex text-live">
+            <div className="rise flex items-center gap-2.5 rounded-md bg-muted px-3 py-2.5 text-meta">
+              <span aria-hidden className="inline-flex text-success-ink">
                 <Icon.Check />
               </span>
               <span className="min-w-0 grow">
-                <span className="block truncate font-medium text-ink">{name}</span>
-                <span className="block truncate text-fine text-ink-3">{preview.path}</span>
+                <span className="block truncate font-medium text-foreground">{name}</span>
+                <span className="block truncate font-mono text-fine text-muted-foreground" title={preview.path}>
+                  {tildePath(preview.path)}
+                </span>
               </span>
-              <span className="tnum shrink-0 font-mono text-fine text-ink-2">{verdict.text}</span>
+              <span className="tnum shrink-0 font-mono text-fine text-soft-foreground">{verdict.text}</span>
             </div>
           ) : (
-            <Refusal title={t("spotlight.add.refused", { path: preview.path })} text={verdict.text} />
+            <Notice tone="destructive" title={t("spotlight.add.refused", { path: tildePath(preview.path) })} icon={<Icon.Stop />}>
+              {verdict.text}
+            </Notice>
           )
         ) : null}
       </div>
-
-      <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.add.never")}</p>
-    </SpotlightSheet>
-  );
-}
-
-/** A refused folder: a stop sign, the folder in bold, and why. */
-function Refusal({ title, text }: { title: string | null; text: string }) {
-  return (
-    <div className="rise mt-2.5 flex items-start gap-2.5 rounded-row bg-danger/8 px-3 py-2.5 text-meta leading-[1.45] text-ink">
-      <span className="mt-px inline-flex text-danger">
-        <Icon.Stop />
-      </span>
-      <span className="min-w-0 grow [text-wrap:pretty]">
-        {title && <b className="font-medium">{title} </b>}
-        {text}
-      </span>
-    </div>
+    </Dialog>
   );
 }

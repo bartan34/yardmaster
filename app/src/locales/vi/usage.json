@@ -290,5 +290,12 @@
   "page.table.cacheHit": "",
   "page.table.tokens": "",
   "page.table.empty": "",
-  "page.table.foot": ""
+  "page.table.foot": "",
+  "page.hero.label": "",
+  "page.hero.chart": "",
+  "page.hero.perHour": "",
+  "page.hero.perDay": "",
+  "page.hero.perMonth": "",
+  "page.hero.aria": "",
+  "prices.trail": ""
 }

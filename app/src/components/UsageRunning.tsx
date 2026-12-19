@@ -42,13 +42,13 @@ export function UsageRunning({ page }: { page: UsagePage }) {
       {width > 0 && (
         <svg width={W} height={HEIGHT} viewBox={`0 0 ${W} ${HEIGHT}`} role="img" aria-label={t("usage.page.running.aria")} className="block overflow-visible">
           {scale.ticks.map((tick) => (
-            <text key={tick} x={LEFT - 8} y={y(tick) + 3.5} textAnchor="end" className="fill-ink-3 font-mono text-badge">
+            <text key={tick} x={LEFT - 8} y={y(tick) + 3.5} textAnchor="end" className="fill-muted-foreground font-mono text-badge">
               {tick === 0 ? "0" : fmtTok(tick, lang)}
             </text>
           ))}
-          <line x1={LEFT} x2={W} y1={HEIGHT - 0.5} y2={HEIGHT - 0.5} style={{ stroke: "var(--line)" }} />
+          <line x1={LEFT} x2={W} y1={HEIGHT - 0.5} y2={HEIGHT - 0.5} style={{ stroke: "var(--border)" }} />
           {(series.length === 0 || peak === 0) && (
-            <text x={LEFT + (W - LEFT) / 2} y={HEIGHT / 2} textAnchor="middle" className="fill-ink-3 text-meta">
+            <text x={LEFT + (W - LEFT) / 2} y={HEIGHT / 2} textAnchor="middle" className="fill-muted-foreground text-meta">
               {t("usage.page.running.empty")}
             </text>
           )}
@@ -67,7 +67,7 @@ export function UsageRunning({ page }: { page: UsagePage }) {
             ))}
           {hover && (
             <g>
-              <line x1={x(at)} x2={x(at)} y1={TOP} y2={HEIGHT} strokeWidth={1} style={{ stroke: "var(--ink-3)" }} />
+              <line x1={x(at)} x2={x(at)} y1={TOP} y2={HEIGHT} strokeWidth={1} style={{ stroke: "var(--muted-foreground)" }} />
               {series.map((s) => (
                 <circle
                   key={agentId(s.agent)}
@@ -75,14 +75,14 @@ export function UsageRunning({ page }: { page: UsagePage }) {
                   cy={y(s.values[at] ?? 0)}
                   r={3.5}
                   strokeWidth={2}
-                  style={{ fill: "var(--surface)", stroke: vendorColor(agentId(s.agent)) }}
+                  style={{ fill: "var(--background)", stroke: vendorColor(agentId(s.agent)) }}
                 />
               ))}
             </g>
           )}
         </svg>
       )}
-      <div className="mt-1.5 flex justify-between font-mono text-badge text-ink-3" style={{ paddingLeft: LEFT }}>
+      <div className="mt-1.5 flex justify-between font-mono text-badge text-muted-foreground" style={{ paddingLeft: LEFT }}>
         <span>{labels[0]?.short ?? ""}</span>
         <span>{labels[Math.floor((n - 1) / 2)]?.short ?? ""}</span>
         <span>{labels[n - 1]?.short ?? ""}</span>

@@ -15,7 +15,7 @@ import {
 import { LimitGauge } from "./LimitGauge";
 import { ClaudeSignIn, GeminiConnect } from "./LimitsPanel";
 import { Icon } from "./icons";
-import { SectionLabel, Segmented, VendorDot, type SegmentOption } from "./ui";
+import { Segmented, VendorDot, type SegmentOption } from "./ui";
 import { agentId, type AppSettings, type LimitStyle, type UsageLimits as Limits } from "../types";
 
 function limitStyles(): readonly SegmentOption<LimitStyle>[] {
@@ -27,9 +27,11 @@ function limitStyles(): readonly SegmentOption<LimitStyle>[] {
 }
 
 /**
- * The Usage view's Limits section: one card per tool, which the user can reorder (drag
- * or Move earlier / later), hide, and show again, drawn as rings, bars, or figures.
- * Rows come from Rust (`usage_view`), already in the user's order.
+ * The Usage page's Limits rail: one block per tool in a single column beside the main
+ * column (under it in a narrow window), which the user can reorder (drag or Move earlier
+ * / later), hide, and show again, drawn as rings, bars, or figures. Per-window hiding,
+ * tools without usage, sign-in and Connect guides all stay. Rows come from Rust
+ * (`usage_view`), already in the user's order.
  */
 export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: AppSettings }) {
   const { t } = useT();
@@ -42,17 +44,14 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
     patchSettings({ usage_limit_style: next }).catch((e: unknown) => setStyleError(String(e)));
   };
   return (
-    <section aria-label={t("usage.limits.title")} className="mx-1 mt-1 mb-2">
-      <SectionLabel
-        trailing={<Segmented size="sm" label={t("usage.style.label")} value={style} options={limitStyles()} onChange={setStyle} />}
-      >
-        {t("usage.limits.title")}
-      </SectionLabel>
+    <section aria-label={t("usage.limits.title")} className="card-flat min-w-0 p-4">
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="min-w-0 flex-1 truncate text-title font-strong tracking-[-0.01em] text-foreground">{t("usage.limits.title")}</h2>
+        <Segmented size="sm" label={t("usage.style.label")} value={style} options={limitStyles()} onChange={setStyle} />
+      </div>
+      <p className="mb-1 text-fine text-muted-foreground">{t("usage.page.agents.limitsNote")}</p>
       <SortableCards
-        axis="grid"
-        // Rows stretch (the default): cards in one row share a height, so the washes line up
-        // like a table; content stays at the top of each card.
-        className="grid gap-2 md:grid-cols-2 xl:grid-cols-3"
+        className="flex flex-col [&>*+*>section]:border-t [&>*+*>section]:border-border"
         items={layout.shown.map((l) => ({
           key: limitKey(l),
           node: <LimitsCard limits={l} style={style} />,
@@ -61,7 +60,7 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
         onHide={layout.hide}
       />
       <HiddenDrawer hidden={layout.hidden} onShow={layout.show} />
-      {(layout.error ?? styleError) && <p className="px-2.5 text-fine text-danger">{layout.error ?? styleError}</p>}
+      {(layout.error ?? styleError) && <p className="pt-1 text-fine text-destructive-ink">{layout.error ?? styleError}</p>}
     </section>
   );
 }
@@ -71,17 +70,17 @@ function LimitsCard({ limits, style }: { limits: Limits; style: LimitStyle }) {
   const bars = useBarLayout(limits);
   const asBars = style === "bar";
   return (
-    <section className="h-full rounded-row bg-wash px-3 py-2.5">
+    <section className="py-3">
       {/* A long "As of" date wraps under the title rather than squeezing it. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <VendorDot agent={agent} />
-          <span className="text-ui font-medium text-ink">{limits.title}</span>
+          <span className="text-ui font-medium text-foreground">{limits.title}</span>
         </span>
-        <span className="ml-auto whitespace-nowrap text-fine text-ink-3">{limits.as_of}</span>
+        <span className="ml-auto whitespace-nowrap text-fine text-muted-foreground">{limits.as_of}</span>
         <CardMenu title={limits.title} />
       </div>
-      {limits.missing && <p className="mt-1 text-meta text-ink-3">{limits.missing}</p>}
+      {limits.missing && <p className="mt-1 text-meta text-muted-foreground">{limits.missing}</p>}
       {limits.windows.length > 0 &&
         (asBars ? (
           <SortableCards
@@ -119,8 +118,8 @@ function LimitsCard({ limits, style }: { limits: Limits; style: LimitStyle }) {
           <HiddenBars hidden={bars.hidden} onShow={bars.show} />
         </div>
       )}
-      {bars.error && <p className="mt-1 text-fine text-danger">{bars.error}</p>}
-      {limits.stale && <p className="mt-2 text-fine text-ink-3">{limits.stale}</p>}
+      {bars.error && <p className="mt-1 text-fine text-destructive-ink">{bars.error}</p>}
+      {limits.stale && <p className="mt-2 text-fine text-muted-foreground">{limits.stale}</p>}
       {limits.gemini_setup && (
         <div className="mt-2">
           <GeminiConnect setup={limits.gemini_setup} onCheck={() => void refreshVendorLimits("gemini-cli").catch(() => undefined)} />

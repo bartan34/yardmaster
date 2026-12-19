@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { ConfigSection } from "../components/ConfigBox";
 import { AgentTile, Icon } from "../components/icons";
-import { Button, IconButton, Segmented, SkeletonRows } from "../components/ui";
+import { Button, Card, IconButton, Notice, Select, SkeletonRows, StatCard, TabBar, type TabOption } from "../components/ui";
 import { RuleEditor, type EditorState } from "../components/RuleEditor";
+import { StatusLineSetup } from "../components/StatusLineSetup";
 import { WritePanel, type WriteFlow } from "../components/WritePreview";
 import type { SessionsState } from "../hooks/useSessions";
 import { t, useT } from "../i18n";
@@ -50,21 +52,24 @@ import { PermissionEditor, editableKind } from "./ConfigPermissionEditor";
 import { Rules } from "./ConfigRules";
 import { Footnotes } from "./ReclaimAgents";
 import { Skills } from "./ConfigSkills";
+import { YardmasterMcp } from "./ConfigYardmasterMcp";
 import { ViewHeader } from "./ViewHeader";
 
-type Section = "overview" | "budget" | "mcp" | "skills" | "rules" | "hooks" | "permissions";
+type Section = "overview" | "mcp" | "skills" | "rules" | "hooks" | "permissions" | "budget" | "connect";
+type FindingSection = NonNullable<ConfigFinding["section"]>;
 type AgentChoice = "all" | NonNullable<AgentConfigRequest["agent"]>;
 
 /** Built while rendering so the labels follow the language. */
 function sections(): { value: Section; label: string; title: string }[] {
   return [
     { value: "overview", label: t("config.section.overview"), title: t("config.section.overviewTitle") },
-    { value: "budget", label: t("config.section.budget"), title: t("config.section.budgetTitle") },
-    { value: "mcp", label: "MCP", title: t("config.section.mcpTitle") },
+    { value: "mcp", label: t("config.section.mcp"), title: t("config.section.mcpTitle") },
     { value: "skills", label: t("config.section.skills"), title: t("config.section.skillsTitle") },
     { value: "rules", label: t("config.section.rules"), title: t("config.section.rulesTitle") },
     { value: "hooks", label: t("config.section.hooks"), title: t("config.section.hooksTitle") },
     { value: "permissions", label: t("config.section.permissions"), title: t("config.section.permissionsTitle") },
+    { value: "budget", label: t("config.section.budget"), title: t("config.section.budgetTitle") },
+    { value: "connect", label: t("config.section.connect"), title: t("config.section.connectTitle") },
   ];
 }
 
@@ -72,19 +77,63 @@ function agentChoices(): { value: AgentChoice; label: string }[] {
   return [{ value: "all", label: t("config.agents.all") }, ...KNOWN_AGENTS];
 }
 
+/** How many of each section's findings are worth fixing; Rust decides the severity. */
+function warnsBySection(findings: ConfigFinding[]): Partial<Record<FindingSection, number>> {
+  const out: Partial<Record<FindingSection, number>> = {};
+  for (const f of findings) {
+    if (f.severity === "warn" && f.section) out[f.section] = (out[f.section] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** The items each tab lists, as Rust sent them; undefined where a count says nothing. */
+function sectionCount(config: AgentConfigPayload, s: Section): number | undefined {
+  switch (s) {
+    case "mcp":
+      return config.mcp.length;
+    case "skills":
+      return config.skills.length;
+    case "rules":
+      return config.rules.length;
+    case "hooks":
+      return config.hooks.length;
+    case "permissions":
+      return config.permissions.length;
+    default:
+      return undefined;
+  }
+}
+
+/** Below this width (the 800 px window) the tabs become one select; nothing scrolls sideways. */
+const TABS_MIN_WIDTH = 720;
+
+function useNarrow(ref: RefObject<HTMLElement | null>, below: number): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setNarrow(entry.contentRect.width < below);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, below]);
+  return narrow;
+}
+
 /**
  * What each agent loads from disk: MCP servers, skills, rule files, hooks, permissions.
- * Shown read-only; the only changes are copying an MCP server to other agents, linking
- * or unlinking skills, installing a skill from GitHub, and saving a rule file, fixing
- * drift between two, or restoring one from a backup, each a dry run first (`planMcpCopy`,
- * `planSkillLinks`, `planSkillInstall`, `planRuleEdit`, `planDriftFix`,
- * `planRuleRestore`), then exactly that plan
- * (`applyWrite`). A health check starts one server on request (`checkMcpServers`).
- * Every label and every check is made in Rust (`config_view.rs`, `health_view.rs`,
- * `write_view.rs`, `yardmaster_agents`). The view stays mounted across tab switches, so
- * a running check, an open editor, and their results survive them.
- */
-/**
+ * Shown read-only; the only changes are copying an MCP server to other agents, connecting
+ * Yardmaster's own server, linking or unlinking skills, installing or updating a skill
+ * from GitHub, saving a rule file, fixing drift between two, restoring one from a backup,
+ * and saving a permission, each a dry run first (`planMcpCopy`, `planSkillLinks`,
+ * `planSkillInstall`, `planRuleEdit`, `planDriftFix`, `planRuleRestore`, …), then exactly
+ * that plan (`applyWrite`), in the floating write sheet (`WritePanel`), one change per
+ * sheet. A health check starts one server on request (`checkMcpServers`). Every label and
+ * every check is made in Rust (`config_view.rs`, `health_view.rs`, `write_view.rs`,
+ * `yardmaster_agents`). The view stays mounted across tab switches, so a running check,
+ * an open editor, and their results survive them.
+ *
  * `onWarnings` gets the warning count of every agent's config each time the "All agents"
  * view is read, for the nav badge; nothing reads the config before this view first opens.
  */
@@ -130,7 +179,9 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
    * yet; they can read `focus.target` (a skill's file path) when they take a prop for it.
    */
   const [focus, setFocus] = useState<{ section: Section; target: string | null; n: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const narrow = useNarrow(rootRef, TABS_MIN_WIDTH);
   const planSeq = useRef(0);
   const agentRef = useRef(agent);
   agentRef.current = agent;
@@ -144,7 +195,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
         if (planSeq.current === mine) setFlow({ phase: "preview", preview, note });
       })
       .catch((err: unknown) => {
-        if (planSeq.current === mine) setFlow({ phase: "failed", message: messageOf(err) });
+        if (planSeq.current === mine) setFlow({ phase: "failed", message: messageOf(err), at: "plan" });
       });
   };
   const copyMcp = (request: McpCopyRequest) => plan(MCP_NOTE, () => planMcpCopy(request));
@@ -172,7 +223,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
       .then((doc) => setEditor({ phase: "editing", doc, text: doc.text }))
       .catch((err: unknown) => {
         setEditor(null);
-        setFlow({ phase: "failed", message: messageOf(err) });
+        setFlow({ phase: "failed", message: messageOf(err), at: "plan" });
       });
   };
   const previewEdit = () => {
@@ -218,7 +269,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
         setFlow(next ? { phase: "done", title: preview.title, result, next } : { phase: "done", title: preview.title, result });
         setReload((n) => n + 1);
       })
-      .catch((err: unknown) => setFlow({ phase: "failed", message: messageOf(err) }));
+      .catch((err: unknown) => setFlow({ phase: "failed", message: messageOf(err), at: "apply" }));
   };
   const close = () => {
     planSeq.current += 1;
@@ -314,12 +365,23 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
     return () => window.clearTimeout(id);
   }, [focus, section, shown]);
 
+  const warns = config ? warnsBySection(config.findings) : {};
+  const tabs: TabOption<Section>[] = sections().map((s) => {
+    const warn = s.value === "overview" ? (config?.warnings ?? 0) : (warns[s.value as FindingSection] ?? 0);
+    return {
+      value: s.value,
+      label: warn > 0 ? t("config.tabs.attention", { label: s.label }) : s.label,
+      count: config ? sectionCount(config, s.value) : undefined,
+      title: warn > 0 ? `${s.title} · ${t("config.tabs.fix", { count: warn })}` : s.title,
+    };
+  });
+  const current = tabs.find((x) => x.value === section);
+  const problem = error ?? configError ?? healthError ?? usageError;
+
   return (
-    <div className="flex h-full flex-col">
-      <ViewHeader
-        title={t("config.title")}
-        subtitle={t("config.subtitle")}
-      >
+    <div ref={rootRef} className="flex h-full flex-col">
+      <ViewHeader title={t("config.title")} subtitle={config?.summary ?? t("config.subtitle")}>
+        <Select size="sm" label={t("config.agentLabel")} value={agent} options={agentChoices()} onChange={setAgent} />
         <IconButton label={t("config.scanAgain")} onClick={refresh}>
           <span className={loading ? "shimmer" : ""}>
             <Icon.Refresh />
@@ -327,9 +389,18 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
         </IconButton>
       </ViewHeader>
 
-      <div className="flex flex-wrap items-center gap-2 px-5 pb-2">
-        <Segmented label={t("config.sectionLabel")} value={section} options={sections()} onChange={setSection} />
-        <Segmented label={t("config.agentLabel")} value={agent} options={agentChoices()} onChange={setAgent} />
+      <div className="px-[var(--view-pad)] pt-1">
+        {narrow ? (
+          <Select
+            label={t("config.sectionLabel")}
+            value={section}
+            options={tabs.map((x) => ({ value: x.value, label: x.count === undefined ? x.label : t("config.tabs.withCount", { label: x.label, count: x.count }) }))}
+            onChange={setSection}
+            className="w-full"
+          />
+        ) : (
+          <TabBar label={t("config.sectionLabel")} value={section} tabs={tabs} onChange={setSection} />
+        )}
       </div>
 
       <WritePanel flow={flow} onApply={apply} onClose={close} />
@@ -343,28 +414,33 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
         />
       )}
 
-      <main ref={mainRef} className="scroll flex-1 overflow-y-auto px-4 pb-4">
-        {(error ?? configError ?? healthError ?? usageError) && (
-          <div className="mx-1 mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
-            <span className="mr-auto [text-wrap:pretty]">{error ?? configError ?? healthError ?? usageError}</span>
-            {(!data || !config) && (error ?? configError) && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (!data) refresh();
-                  else setReload((n) => n + 1);
-                }}
-              >
-                {t("common.retry")}
-              </Button>
-            )}
-          </div>
+      <main ref={mainRef} role="tabpanel" aria-label={current?.label} className="scroll flex-1 overflow-y-auto px-[var(--view-pad)] pt-3 pb-4">
+        {problem && (
+          <Notice
+            tone="destructive"
+            className="mb-3"
+            action={
+              (!data || !config) && (error ?? configError) ? (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (!data) refresh();
+                    else setReload((n) => n + 1);
+                  }}
+                >
+                  {t("common.retry")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {problem}
+          </Notice>
         )}
         {!data || !config ? (
           error ?? configError ? null : <SkeletonRows count={5} />
         ) : (
           <div className={`transition-opacity duration-150 ${shownFor === agent ? "" : "opacity-60"}`}>
-            {section === "overview" && <Overview config={config} onGo={goTo} />}
+            {section === "overview" && <Overview config={config} onGo={goTo} onOpen={setSection} />}
             {section === "budget" && <Budget rows={config.budgets} />}
             {section === "mcp" && (
               <McpList
@@ -377,9 +453,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
                 onCount={countUsage}
                 onCheck={check}
                 onCopy={copyMcp}
-                reload={reload}
-                onConnectSelf={connectSelf}
-                onDisconnectSelf={disconnectSelf}
+                onConnectTab={() => setSection("connect")}
               />
             )}
             {section === "skills" && (
@@ -422,6 +496,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
                 onPreview={editPermission}
               />
             )}
+            {section === "connect" && <Connect busy={busy} reload={reload} onConnect={connectSelf} onDisconnect={disconnectSelf} />}
             <Footnotes
               durationMs={data.duration_ms}
               lead={t("config.footnote")}
@@ -434,68 +509,108 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
   );
 }
 
+/* --- connect --------------------------------------------------------------------------- */
+
+/**
+ * What points the agents at Yardmaster: its own MCP server (connect and disconnect through
+ * each agent's own command, a test start, a switch per tool) and Claude Code's status line
+ * relay (the plan limits). Both write only through the sheet, after a dry run.
+ */
+function Connect({
+  busy,
+  reload,
+  onConnect,
+  onDisconnect,
+}: {
+  busy: boolean;
+  reload: number;
+  onConnect: (to: Agent[]) => void;
+  onDisconnect: (to: Agent[]) => void;
+}) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-col gap-2 pb-3">
+      <YardmasterMcp busy={busy} reload={reload} onConnect={onConnect} onDisconnect={onDisconnect} />
+      <ConfigSection title={t("config.connect.statusTitle")} hint={t("config.connect.statusHint")}>
+        <StatusLineSetup withCopy />
+      </ConfigSection>
+    </div>
+  );
+}
+
 /* --- overview ------------------------------------------------------------------------ */
 
 /**
- * Findings in two boxes: "Worth fixing" (`warn`: the one accent, a solid dot) and "Worth
- * knowing" (`info`: neutral, a hollow ring). The box title is the legend, so the dot is
- * never the only carrier. A finding that names a section opens it, scrolled to the row.
+ * Four readouts that open their tab, then one list of findings: "Worth fixing" first
+ * (`warn`: a warning triangle), then "Worth knowing" (`info`: a hollow ring), each mark
+ * with its word, so colour is never the only carrier. A finding that names a section
+ * opens it, scrolled to the row.
  */
-function Overview({ config, onGo }: { config: AgentConfigPayload; onGo: (f: ConfigFinding) => void }) {
+function Overview({ config, onGo, onOpen }: { config: AgentConfigPayload; onGo: (f: ConfigFinding) => void; onOpen: (s: Section) => void }) {
   const { t } = useT();
   const fix = config.findings.filter((f) => f.severity === "warn");
   const know = config.findings.filter((f) => f.severity !== "warn");
+  const warns = warnsBySection(config.findings);
+  const tile = (s: FindingSection, label: string, count: number) => {
+    const n = warns[s] ?? 0;
+    return (
+      <StatCard
+        key={s}
+        label={label}
+        value={String(count)}
+        detail={
+          n > 0 ? (
+            <span className="inline-flex items-center gap-1.5 text-warning-ink">
+              <WarnMark />
+              {t("config.tabs.fix", { count: n })}
+            </span>
+          ) : (
+            t("config.overview.tileClear")
+          )
+        }
+        onOpen={() => onOpen(s)}
+        openTitle={t("config.overview.openTab", { section: label })}
+      />
+    );
+  };
   return (
-    <div className="flex flex-col gap-3 pt-2">
-      <p className="px-2.5 text-meta text-ink-3">{config.summary}</p>
+    <div className="flex flex-col gap-4 pb-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tile("mcp", t("config.section.mcp"), config.mcp.length)}
+        {tile("skills", t("config.section.skills"), config.skills.length)}
+        {tile("rules", t("config.overview.ruleFiles"), config.rules.length)}
+        {tile("permissions", t("config.section.permissions"), config.permissions.length)}
+      </div>
       {config.findings.length === 0 ? (
         <Empty title={t("config.overview.emptyTitle")} hint={t("config.overview.emptyHint")} />
       ) : (
-        <>
-          <FindingBox warn title={t("config.overview.fixTitle")} hint={t("config.overview.fixHint")} items={fix} onGo={onGo} />
-          <FindingBox warn={false} title={t("config.overview.knowTitle")} hint={t("config.overview.knowHint")} items={know} onGo={onGo} />
-        </>
+        <Card padding="none" aria-label={t("config.overview.findings")}>
+          <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border px-4 py-2.5">
+            <h3 className="text-title font-strong text-foreground">{t("config.overview.fixCount", { count: fix.length })}</h3>
+            <span className="text-meta text-muted-foreground">{t("config.overview.knowCount", { count: know.length })}</span>
+            <span className="ml-auto min-w-0 truncate text-meta text-muted-foreground" title={t("config.overview.knowHint")}>
+              {t("config.overview.fixHint")}
+            </span>
+          </header>
+          <ul className="flex flex-col divide-y divide-border">
+            {[...fix, ...know].map((f) => (
+              <FindingItem key={f.key} finding={f} onGo={onGo} />
+            ))}
+          </ul>
+        </Card>
       )}
     </div>
   );
 }
 
-function SeverityDot({ warn }: { warn: boolean }) {
-  return warn ? (
-    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden />
-  ) : (
-    <span className="h-2 w-2 shrink-0 rounded-full border border-ink-3" aria-hidden />
-  );
-}
-
-function FindingBox({
-  warn,
-  title,
-  hint,
-  items,
-  onGo,
-}: {
-  warn: boolean;
-  title: string;
-  hint: string;
-  items: ConfigFinding[];
-  onGo: (f: ConfigFinding) => void;
-}) {
-  if (items.length === 0) return null;
+/** The severity as a mark and a word: a warning triangle, or a hollow ring. */
+function Severity({ warn }: { warn: boolean }) {
+  const { t } = useT();
   return (
-    <section className="rounded-panel bg-wash" aria-label={title}>
-      <header className="flex items-center gap-2 border-b border-line px-3 py-2">
-        <SeverityDot warn={warn} />
-        <h3 className="text-title font-semibold text-ink">{title}</h3>
-        <span className="tnum text-meta text-ink-3">{items.length}</span>
-        <span className="ml-auto truncate text-meta text-ink-3">{hint}</span>
-      </header>
-      <ul className="flex flex-col divide-y divide-line">
-        {items.map((f) => (
-          <FindingItem key={f.key} finding={f} onGo={onGo} />
-        ))}
-      </ul>
-    </section>
+    <span className={`inline-flex shrink-0 items-center gap-1 text-fine font-medium ${warn ? "text-warning-ink" : "text-muted-foreground"}`}>
+      {warn ? <WarnMark /> : <span className="h-2 w-2 shrink-0 rounded-full border border-muted-foreground" aria-hidden />}
+      {warn ? t("config.overview.fixWord") : t("config.overview.knowWord")}
+    </span>
   );
 }
 
@@ -512,33 +627,33 @@ function FindingItem({ finding: f, onGo }: { finding: ConfigFinding; onGo: (f: C
   const goLabel = sections().find((s) => s.value === f.section)?.label;
   const body = (
     <>
-      <div className="text-title font-title text-ink [text-wrap:pretty]">{f.message}</div>
-      <div className="truncate text-meta text-ink-3" title={f.path}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <Severity warn={f.severity === "warn"} />
+        <span className="text-title font-medium text-foreground [text-wrap:pretty]">{f.message}</span>
+      </div>
+      <div className="truncate text-meta text-muted-foreground" title={f.path}>
         {[f.agent, f.file, f.project].filter(Boolean).join(" · ")}
       </div>
       {f.copy_line && (
-        <div className="truncate font-mono text-meta text-ink-2" title={t("config.finding.removeFrom", { file: f.file })}>
+        <div className="truncate font-mono text-meta text-soft-foreground" title={t("config.finding.removeFrom", { file: f.file })}>
           {f.copy_line}
         </div>
       )}
     </>
   );
   return (
-    <li className="group/row flex items-start gap-2.5 px-3 py-2 transition-colors duration-150 hover:bg-wash">
-      <span className="mt-[5px]">
-        <SeverityDot warn={f.severity === "warn"} />
-      </span>
+    <li className="group/row flex items-start gap-2.5 px-4 py-2.5 transition-colors duration-150 hover:bg-muted">
       {goLabel ? (
         <button
           type="button"
           onClick={() => onGo(f)}
           title={f.target ? t("config.finding.openAt", { section: goLabel }) : t("config.finding.open", { section: goLabel })}
-          className="min-w-0 flex-1 text-left outline-none focus-visible:underline"
+          className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none focus-visible:underline"
         >
           {body}
         </button>
       ) : (
-        <div className="min-w-0 flex-1">{body}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">{body}</div>
       )}
       {f.copy_line && (
         <RowActions>
@@ -548,11 +663,16 @@ function FindingItem({ finding: f, onGo }: { finding: ConfigFinding; onGo: (f: C
         </RowActions>
       )}
       {goLabel && (
-        <span className="flex shrink-0 items-center gap-1 self-center text-meta text-ink-3" aria-hidden>
-          {goLabel}
-          <span className="-rotate-90">
-            <Chevron open={false} />
-          </span>
+        <span className="shrink-0 self-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            trailing={<Icon.ChevronRight />}
+            title={f.target ? t("config.finding.openAt", { section: goLabel }) : undefined}
+            onClick={() => onGo(f)}
+          >
+            {t("config.finding.open", { section: goLabel })}
+          </Button>
         </span>
       )}
     </li>
@@ -631,23 +751,23 @@ function PermissionBox({
   return (
     <section
       data-focus-key={g.key}
-      className="rounded-panel bg-wash transition-colors duration-300 data-[flash]:bg-accent/15"
+      className="rounded-xl bg-muted transition-colors duration-300 data-[flash]:bg-primary/15"
       aria-label={g.agent}
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+        className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
       >
         <Chevron open={open} />
         <AgentTile agent={agentId(g.agent_id)} label={g.agent} />
-        <span className="shrink-0 text-title font-semibold text-ink">{g.agent}</span>
-        <span className="min-w-0 truncate font-mono text-meta text-ink-2" title={g.summary}>
+        <span className="shrink-0 text-title font-semibold text-foreground">{g.agent}</span>
+        <span className="min-w-0 truncate font-mono text-meta text-soft-foreground" title={g.summary}>
           {g.summary}
         </span>
         {g.risky && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-meta text-accent-ink">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-meta text-primary-ink">
             <WarnMark />
             {t("config.permissions.warnings", { count: g.warnings.length })}
           </span>
@@ -656,14 +776,14 @@ function PermissionBox({
       {g.risky && (
         <ul className="flex flex-col gap-0.5 px-3 pb-2 pl-[52px]">
           {g.warnings.map((w) => (
-            <li key={w} className="text-meta text-ink-2 [text-wrap:pretty]">
+            <li key={w} className="text-meta text-soft-foreground [text-wrap:pretty]">
               {w}
             </li>
           ))}
         </ul>
       )}
       {open && (
-        <div className="flex flex-col divide-y divide-line border-t border-line">
+        <div className="flex flex-col divide-y divide-border border-t border-border">
           {g.sections.map((s) => (
             <PermissionPart
               key={s.key}
@@ -713,14 +833,14 @@ function PermissionPart({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+          className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
         >
           <Chevron open={open} />
-          <span className="shrink-0 text-title font-title text-ink">{s.label}</span>
-          <span className="min-w-0 truncate text-meta text-ink-3" title={s.path}>
+          <span className="shrink-0 text-title font-medium text-foreground">{s.label}</span>
+          <span className="min-w-0 truncate text-meta text-muted-foreground" title={s.path}>
             {s.file}
           </span>
-          <span className="tnum ml-auto shrink-0 text-meta text-ink-3">{s.count}</span>
+          <span className="tnum ml-auto shrink-0 text-meta text-muted-foreground">{s.count}</span>
         </button>
         {canEdit && !editing && (
           <span className="mr-2 shrink-0">
@@ -739,18 +859,18 @@ function PermissionPart({
             return (
               <li key={p.key} className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-meta font-semibold text-ink">{p.setting}</span>
-                  {p.values.length > 1 && <span className="tnum text-meta text-ink-3">{p.values.length}</span>}
+                  <span className="font-mono text-meta font-semibold text-foreground">{p.setting}</span>
+                  {p.values.length > 1 && <span className="tnum text-meta text-muted-foreground">{p.values.length}</span>}
                 </div>
                 <ul className="flex flex-col">
                   {shown.map((v, i) => (
-                    <li key={`${v}${i}`} className="truncate font-mono text-meta text-ink-2" title={v}>
+                    <li key={`${v}${i}`} className="truncate font-mono text-meta text-soft-foreground" title={v}>
                       {v}
                     </li>
                   ))}
                 </ul>
                 {more > 0 && (
-                  <button type="button" onClick={() => toggleAll(p.key)} className="self-start text-meta text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+                  <button type="button" onClick={() => toggleAll(p.key)} className="self-start text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                     {all.has(p.key) ? t("config.permissions.showFewer") : t("config.permissions.showAll", { count: p.values.length })}
                   </button>
                 )}
@@ -774,20 +894,20 @@ function TrustPart({ group: g }: { group: ConfigPermissionGroup }) {
         type="button"
         onClick={() => toggle(g.key)}
         aria-expanded={isOpen}
-        className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+        className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
       >
         <Chevron open={isOpen} />
-        <span className="shrink-0 text-title font-title text-ink">{t("config.permissions.trust")}</span>
-        <span className="min-w-0 truncate text-meta text-ink-3">{g.trust_summary}</span>
+        <span className="shrink-0 text-title font-medium text-foreground">{t("config.permissions.trust")}</span>
+        <span className="min-w-0 truncate text-meta text-muted-foreground">{g.trust_summary}</span>
       </button>
       {isOpen && (
         <ul className="flex flex-col px-3 pb-2 pl-[34px]">
           {g.trust.map((p) => (
             <li key={p.key} className="flex min-w-0 items-baseline gap-2 text-meta">
-              <span className="min-w-0 truncate font-mono text-ink-2" title={p.path}>
+              <span className="min-w-0 truncate font-mono text-soft-foreground" title={p.path}>
                 {p.project ?? p.file}
               </span>
-              <span className="ml-auto shrink-0 text-ink-3">{p.values.join(", ")}</span>
+              <span className="ml-auto shrink-0 text-muted-foreground">{p.values.join(", ")}</span>
             </li>
           ))}
         </ul>

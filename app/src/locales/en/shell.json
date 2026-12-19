@@ -45,9 +45,6 @@
   "ports.hintHidden_one": "{{count}} system or hidden port is tucked away. Use the eye to show them.",
   "ports.hintHidden_other": "{{count}} system or hidden ports are tucked away. Use the eye to show them.",
   "ports.hintNone": "Start a dev server and it shows up here within a couple of seconds.",
-  "sessions.label": "Agents",
-  "sessions.noMatch": "No sessions match.",
-  "sessions.none": "No agent running. Start a coding agent and it shows up here.",
   "sessions.emptyTitle": "No agent sessions",
   "sessions.hintQuery": "Try a title, project, or agent name.",
   "sessions.hintNone": "Start a coding agent and it shows up here.",
@@ -137,5 +134,7 @@
   "orderList.moveDown": "Move down",
   "orderList.moveDownItem": "Move {{title}} down",
   "stepper.smaller": "{{label}}: smaller",
-  "stepper.larger": "{{label}}: larger"
+  "stepper.larger": "{{label}}: larger",
+  "dialog.working": "Working…",
+  "dialog.confirmAgain": "Click again to confirm"
 }

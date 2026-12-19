@@ -126,6 +126,8 @@ export type SortAxis = "vertical" | "grid";
 
 interface CardControls {
   axis: SortAxis;
+  /** The controls show all the time (an explicit Arrange mode), not only on hover or focus. */
+  always: boolean;
   index: number;
   count: number;
   dragging: boolean;
@@ -149,7 +151,7 @@ const SVG = {
 } as const;
 
 const BTN =
-  "grid h-5 w-5 place-items-center rounded-control text-ink-3 transition-colors hover:bg-wash hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
+  "grid h-5 w-5 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** Drag handle, move up / down, and hide; the two menus below only differ in wording and reveal. */
 function Controls({
@@ -227,7 +229,9 @@ export function CardMenu({ title }: { title: string }) {
       what="card"
       title={title}
       hideTitle={t("settings.order.hideTool")}
-      className="inline-flex items-center opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      className={`inline-flex items-center transition-opacity duration-150 ${
+        c.always ? "" : "opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      }`}
     />
   );
 }
@@ -248,7 +252,9 @@ export function BarMenu({ title }: { title: string }) {
         what="bar"
         title={title}
         hideTitle={t("settings.order.hideBar")}
-        className="absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-control bg-surface opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
+        className={`absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-sm bg-card transition-opacity duration-150 ${
+          c.always ? "" : "opacity-0 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
+        }`}
       />
     </span>
   );
@@ -266,7 +272,7 @@ export function HideWindowButton({ title, onHide }: { title: string; onHide: () 
       title={t("settings.order.hideBar")}
       aria-label={t("settings.order.hideTitle", { title })}
       onClick={onHide}
-      className={`${BTN} bg-surface opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
+      className={`${BTN} bg-card opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
     >
       <svg {...SVG}>
         <path d="M4 4l8 8M12 4l-8 8" />
@@ -287,6 +293,7 @@ export function SortableCards({
   className,
   level = "card",
   axis = "vertical",
+  reveal = "hover",
 }: {
   items: { key: string; node: ReactNode }[];
   onReorder: (from: number, to: number) => void;
@@ -296,6 +303,8 @@ export function SortableCards({
   level?: "card" | "bar";
   /** `grid` for cards laid out in rows and columns: Move earlier / later, and a vertical drop bar at the card's side. */
   axis?: SortAxis;
+  /** `always` keeps every card's controls visible (the popover's Arrange mode); `hover` reveals them on hover or focus. */
+  reveal?: "hover" | "always";
 }) {
   const Context = level === "bar" ? BarContext : CardContext;
   const group = level === "bar" ? "group/bar" : "group/card";
@@ -329,6 +338,7 @@ export function SortableCards({
       {items.map((item, i) => {
         const controls: CardControls = {
           axis,
+          always: reveal === "always",
           index: i,
           count: items.length,
           dragging: drag?.from === i,
@@ -351,8 +361,8 @@ export function SortableCards({
                 aria-hidden
                 className={
                   axis === "grid"
-                    ? `pointer-events-none absolute inset-y-0 z-10 w-0.5 rounded bg-accent ${drag.over < drag.from ? "-left-1" : "-right-1"}`
-                    : `pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-accent ${drag.over < drag.from ? "-top-0.5" : "-bottom-0.5"}`
+                    ? `pointer-events-none absolute inset-y-0 z-10 w-0.5 rounded bg-primary ${drag.over < drag.from ? "-left-1" : "-right-1"}`
+                    : `pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-primary ${drag.over < drag.from ? "-top-0.5" : "-bottom-0.5"}`
                 }
               />
             )}
@@ -364,12 +374,16 @@ export function SortableCards({
   );
 }
 
-/** "Hidden: Cursor, Gemini CLI": one quiet line; a click on a name shows that tool again. */
+/**
+ * "Hidden: Cursor, Gemini CLI": one quiet line; a click on a name shows that tool again.
+ * It adds vertical room only; the panel that holds it owns the side inset (the Usage card's
+ * own padding, the popover's `px-2.5`), so the text lines up with its neighbours.
+ */
 export function HiddenDrawer({ hidden, onShow }: { hidden: UsageLimits[]; onShow: (key: string) => void }) {
   const { t } = useT();
   if (hidden.length === 0) return null;
   return (
-    <p className="px-2.5 py-1.5 text-fine text-ink-3">
+    <p className="py-1.5 text-fine text-muted-foreground">
       {t("settings.order.hidden")}{" "}
       {hidden.map((l, i) => (
         <span key={limitKey(l)}>
@@ -378,7 +392,7 @@ export function HiddenDrawer({ hidden, onShow }: { hidden: UsageLimits[]; onShow
             type="button"
             title={t("settings.order.show", { title: l.title })}
             onClick={() => onShow(limitKey(l))}
-            className="rounded-control text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            className="rounded-sm text-soft-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {l.title}
           </button>
@@ -399,7 +413,7 @@ export function HiddenBars({
   const { t } = useT();
   if (hidden.length === 0) return null;
   return (
-    <p className="text-fine text-ink-3">
+    <p className="text-fine text-muted-foreground">
       {t("settings.order.hidden")}{" "}
       {hidden.map((h, i) => (
         <span key={h.key}>
@@ -408,7 +422,7 @@ export function HiddenBars({
             type="button"
             title={t("settings.order.show", { title: h.label })}
             onClick={() => onShow(h.key)}
-            className="rounded-control text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            className="rounded-sm text-soft-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {h.label}
           </button>

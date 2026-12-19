@@ -21,8 +21,8 @@ export const isOff = (row: UsageLimits) => row.side !== null && !row.side.enable
 /**
  * One limit window, text first: "5 h window · 46% used · resets 17:00" (it breaks only
  * between the three parts), a 2 px meter with the pace tick, then the level's words with
- * a warning mark, or the pace in `ink-3`. A window that reset since its reading, or an old
- * reading, draws its meter in `ink-3` and says so instead. `compact` (the popover) drops
+ * a warning mark, or the pace in `muted-foreground`. A window that reset since its reading, or an old
+ * reading, draws its meter in `muted-foreground` and says so instead. `compact` (the popover) drops
  * the reserved heights that keep columns aligned. Made of spans only, so a card that is a
  * button can hold it.
  */
@@ -42,19 +42,19 @@ export function LimitLine({
   const stale = isStale(row);
   const p = pace ? w.pace : null;
   const reset = w.reset_clock ? t("usage.page.limit.resets", { time: w.reset_clock }) : w.reset;
-  const dot = <span className="text-ink-3"> ·</span>;
-  const color = w.reset_since || stale ? "var(--ink-3)" : levelColor(w.level);
+  const dot = <span className="text-muted-foreground"> ·</span>;
+  const color = w.reset_since || stale ? "var(--muted-foreground)" : levelColor(w.level);
   const warn = !w.reset_since && (w.level_label !== null || (p?.deficit ?? false));
   const quiet = stale && !warn ? row.as_of : (p?.label ?? null);
   return (
     <span className="flex flex-col gap-[5px]" title={[row.title, w.label, row.as_of].filter(Boolean).join(" · ")}>
-      <span className={`text-fine leading-[1.45] text-ink-2 ${compact ? "" : "min-h-[2.9em]"}`}>
+      <span className={`text-fine leading-[1.45] text-soft-foreground ${compact ? "" : "min-h-[2.9em]"}`}>
         <span className="whitespace-nowrap">
           {w.short}
           {dot}
         </span>{" "}
         <span className="whitespace-nowrap">
-          <b className="font-semibold text-ink">{w.used}</b>
+          <b className="font-strong text-foreground">{w.used}</b>
           {dot}
         </span>{" "}
         <span className="whitespace-nowrap">{reset}</span>
@@ -74,14 +74,14 @@ export function LimitLine({
           {p?.detail && (p.deficit || w.level === "over") && (
             <>
               {" "}
-              <span className="whitespace-nowrap text-ink-3">· {p.detail}</span>
+              <span className="whitespace-nowrap text-muted-foreground">· {p.detail}</span>
             </>
           )}
         </span>
       ) : quiet ? (
-        <span className="truncate text-fine text-ink-3">{quiet}</span>
+        <span className="truncate text-fine text-muted-foreground">{quiet}</span>
       ) : (
-        !compact && <span className="text-fine text-ink-3"> </span>
+        !compact && <span className="text-fine text-muted-foreground"> </span>
       )}
     </span>
   );
@@ -106,7 +106,7 @@ export function NoLimitLine({ row, compact = false }: { row: UsageLimits | undef
     return (
       <span className="flex flex-col gap-1" title={row.missing ?? undefined}>
         <span className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-fine text-ink-3">{t("now.usage.off")}</span>
+          <span className="min-w-0 truncate text-fine text-muted-foreground">{t("now.usage.off")}</span>
           <Button
             size="sm"
             onClick={turnOn}
@@ -115,7 +115,7 @@ export function NoLimitLine({ row, compact = false }: { row: UsageLimits | undef
             {t("usage.limits.turnOn")}
           </Button>
         </span>
-        {problem && <span className="text-fine text-danger">{problem}</span>}
+        {problem && <span className="text-fine text-destructive-ink">{problem}</span>}
       </span>
     );
   }
@@ -133,9 +133,9 @@ export function NoLimitLine({ row, compact = false }: { row: UsageLimits | undef
   const why = row?.missing ?? row?.fetch?.error ?? t("usage.page.limit.noneDetail");
   return (
     <span className="flex flex-col gap-[5px]" title={why}>
-      <span className={`text-fine leading-[1.45] text-ink-3 ${compact ? "" : "min-h-[2.9em]"}`}>{t("usage.page.limit.none")}</span>
+      <span className={`text-fine leading-[1.45] text-muted-foreground ${compact ? "" : "min-h-[2.9em]"}`}>{t("usage.page.limit.none")}</span>
       {!compact && <ThinMeter fill={null} color="var(--track)" label={t("usage.page.limit.none")} />}
-      <span className="truncate text-fine text-ink-3">{why}</span>
+      <span className="truncate text-fine text-muted-foreground">{why}</span>
     </span>
   );
 }
@@ -157,7 +157,7 @@ export function StaleNote({ row }: { row: UsageLimits }) {
   };
   const canRefresh = row.stale === null && (row.fetch !== null || row.side?.enabled === true);
   return (
-    <span className="flex min-w-0 items-start gap-1.5 text-fine leading-[1.45] text-ink-3">
+    <span className="flex min-w-0 items-start gap-1.5 text-fine leading-[1.45] text-muted-foreground">
       <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="mt-[2px] shrink-0">
         <circle cx="8" cy="8" r="5.6" />
         <path d="M8 4.8V8l2.2 1.5" />
@@ -168,7 +168,7 @@ export function StaleNote({ row }: { row: UsageLimits }) {
           type="button"
           disabled={busy}
           onClick={refresh}
-          className="shrink-0 rounded-control text-fine text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
+          className="shrink-0 rounded-sm text-fine text-soft-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
         >
           {busy ? t("usage.limits.refreshing") : t("usage.limits.refresh")}
         </button>
@@ -182,10 +182,10 @@ export function LimitExtra({ row }: { row: UsageLimits }) {
   const asOf = [row.as_of, row.source].filter(Boolean).join(" · ");
   if (!asOf && !row.detail && !row.resets) return null;
   return (
-    <span className="flex flex-col gap-0.5 text-fine leading-[1.45] text-ink-3">
+    <span className="flex flex-col gap-0.5 text-fine leading-[1.45] text-muted-foreground">
       {asOf && <span className="truncate">{asOf}</span>}
       {row.detail && <span className="[text-wrap:pretty]">{row.detail}</span>}
-      {row.resets && <span className="tnum text-ink-2">{row.resets}</span>}
+      {row.resets && <span className="tnum text-soft-foreground">{row.resets}</span>}
     </span>
   );
 }

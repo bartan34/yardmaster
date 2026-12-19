@@ -44,9 +44,6 @@
   "ports.hintQuery": "포트 번호, 프로젝트, 브랜치, 에이전트 이름으로 찾아보세요.",
   "ports.hintHidden_other": "시스템 포트나 숨긴 포트 {{count}}개가 가려져 있습니다. 눈 아이콘을 눌러 표시하세요.",
   "ports.hintNone": "개발 서버를 시작하면 몇 초 안에 여기에 나타납니다.",
-  "sessions.label": "에이전트",
-  "sessions.noMatch": "일치하는 세션이 없습니다.",
-  "sessions.none": "실행 중인 에이전트가 없습니다. 코딩 에이전트를 시작하면 여기에 나타납니다.",
   "sessions.emptyTitle": "에이전트 세션 없음",
   "sessions.hintQuery": "제목, 프로젝트, 에이전트 이름으로 찾아보세요.",
   "sessions.hintNone": "코딩 에이전트를 시작하면 여기에 나타납니다.",
@@ -135,5 +132,7 @@
   "orderList.moveDown": "아래로 이동",
   "orderList.moveDownItem": "{{title}} 아래로 이동",
   "stepper.smaller": "{{label}}: 작게",
-  "stepper.larger": "{{label}}: 크게"
+  "stepper.larger": "{{label}}: 크게",
+  "dialog.working": "",
+  "dialog.confirmAgain": ""
 }

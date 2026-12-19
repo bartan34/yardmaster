@@ -3,10 +3,10 @@ import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, typ
 /*
   Option switches (docs/design.md § Option switches). One component, three shapes:
 
-    segmented  filters and settings: a recessed track with a raised thumb that slides
-               to the chosen option; the chosen label is also set in semibold, so the
-               state never rests on colour alone.
-    tabs       a view's sections: text tabs with a 2 px accent rule that slides under
+    segmented  filters and settings: a pill track on `muted` with a raised pill that
+               slides to the chosen option; the chosen label is also set in the strong
+               weight, so the state never rests on colour alone.
+    tabs       a view's sections: text tabs with a 2.5 px primary rule that slides under
                the chosen one (the TabBar look, inline).
     menu       long lists (more than MENU_AFTER options): one compact button that names
                the group and the choice and opens the platform's own menu (a native
@@ -37,8 +37,9 @@ interface Place {
 }
 
 /**
- * Measures the chosen item inside `row` and follows it: on a new choice, when the row
- * resizes (fonts, the text-size setting, a kept view shown again), and on first paint
+ * Measures the chosen item inside `row` and follows it: on a new choice, when the row or
+ * an item resizes (fonts, the text-size setting, a kept view shown again, a trailing
+ * control coming or going), and on first paint
  * before the browser draws, so the indicator never flashes at the wrong place.
  */
 export function useSlidingIndicator(index: number) {
@@ -69,8 +70,11 @@ export function useSlidingIndicator(index: number) {
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => measure());
     observer.observe(node);
+    // The items too: a trailing control or a count badge can reflow them inside a row
+    // that keeps its own size.
+    for (const item of items.current) if (item) observer.observe(item);
     return () => observer.disconnect();
-  }, [measure]);
+  });
 
   const ref = (i: number) => (el: HTMLElement | null) => {
     items.current[i] = el;
@@ -127,10 +131,10 @@ function isText(label: ReactNode): label is string | number {
 function SteadyLabel({ children, strong }: { children: ReactNode; strong: boolean }) {
   return (
     <span className="grid">
-      <span className={`col-start-1 row-start-1 inline-flex items-center justify-center gap-1 ${strong ? "font-semibold" : "font-medium"}`}>
+      <span className={`col-start-1 row-start-1 inline-flex items-center justify-center gap-1 ${strong ? "font-strong" : "font-medium"}`}>
         {children}
       </span>
-      <span aria-hidden className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-1 font-semibold">
+      <span aria-hidden className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-1 font-strong">
         {children}
       </span>
     </span>
@@ -183,23 +187,23 @@ interface SwitchProps<T extends string> {
   size: "sm" | "md";
 }
 
-/** Recessed track, raised sliding thumb, semibold chosen label. */
+/** Pill track, raised sliding pill, the chosen label in the strong weight. */
 function TrackSwitch<T extends string>({ value, options, onChange, label, size }: SwitchProps<T>) {
   const index = options.findIndex((o) => o.value === value);
   const { row, ref, place } = useSlidingIndicator(index);
   const { buttons, onKeyDown } = useRovingKeys(options, onChange);
   return (
-    <div className="seg-track inline-flex max-w-full rounded-control p-0.5">
+    <div className="seg-track inline-flex max-w-full rounded-full p-[3px]">
       <div
         ref={row}
         role="radiogroup"
         aria-label={label}
-        className="seg-scroll relative flex min-w-0 overflow-x-auto rounded-[4px]"
+        className="seg-scroll relative flex min-w-0 overflow-x-auto rounded-full"
       >
         {place && (
           <span
             aria-hidden
-            className={`seg-thumb pointer-events-none absolute inset-y-0 left-0 rounded-[4px] ${place.slide ? "seg-slide" : ""}`}
+            className={`seg-thumb pointer-events-none absolute inset-y-0 left-0 rounded-full ${place.slide ? "seg-slide" : ""}`}
             style={{ width: place.w, transform: `translateX(${place.x}px)` }}
           />
         )}
@@ -220,9 +224,9 @@ function TrackSwitch<T extends string>({ value, options, onChange, label, size }
               title={o.title}
               onClick={() => onChange(o.value)}
               onKeyDown={onKeyDown(i)}
-              className={`seg-item relative z-[1] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[4px] transition-[color,background-color] duration-150 ease-out-quick ${
-                size === "sm" ? "h-5 min-w-7 px-2 text-fine" : "h-6 min-w-8 px-2.5 text-ui"
-              } ${active ? "text-ink" : "text-ink-3 hover:bg-wash hover:text-ink-2"}`}
+              className={`seg-item relative z-[1] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[color,background-color] duration-200 ease-out-quick ${
+                size === "sm" ? "h-[22px] min-w-7 px-2.5 text-fine" : "h-[26px] min-w-8 px-3 text-ui"
+              } ${active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
               <SteadyLabel strong={active}>{o.label}</SteadyLabel>
             </button>
@@ -233,7 +237,7 @@ function TrackSwitch<T extends string>({ value, options, onChange, label, size }
   );
 }
 
-/** Text tabs with a sliding 2 px accent rule; for the sections of one view. */
+/** Text tabs with a sliding 2.5 px primary rule; for the sections of one view. */
 function TabsSwitch<T extends string>({ value, options, onChange, label, size }: SwitchProps<T>) {
   const index = options.findIndex((o) => o.value === value);
   const { row, ref, place } = useSlidingIndicator(index);
@@ -243,7 +247,7 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
       ref={row}
       role="tablist"
       aria-label={label}
-      className="seg-scroll relative flex max-w-full min-w-0 items-stretch gap-4 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)]"
+      className="seg-scroll relative flex max-w-full min-w-0 items-stretch gap-[18px] overflow-x-auto shadow-[inset_0_-1px_0_var(--border)]"
     >
       {options.map((o, i) => {
         const active = i === index;
@@ -261,9 +265,9 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
             title={o.title}
             onClick={() => onChange(o.value)}
             onKeyDown={onKeyDown(i)}
-            className={`seg-item inline-flex shrink-0 items-center whitespace-nowrap transition-colors duration-150 ease-out-quick ${
-              size === "sm" ? "h-6 text-fine" : "h-7 text-ui"
-            } ${active ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}
+            className={`seg-item inline-flex shrink-0 items-center whitespace-nowrap transition-colors duration-200 ease-out-quick ${
+              size === "sm" ? "h-7 text-fine" : "h-8 text-ui"
+            } ${active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             <SteadyLabel strong={active}>{o.label}</SteadyLabel>
           </button>
@@ -272,7 +276,7 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
       {place && (
         <span
           aria-hidden
-          className={`seg-rule pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-accent ${place.slide ? "seg-slide" : ""}`}
+          className={`seg-rule pointer-events-none absolute bottom-0 left-0 h-[2.5px] rounded-full bg-primary ${place.slide ? "seg-slide" : ""}`}
           style={{ width: place.w, transform: `translateX(${place.x}px)` }}
         />
       )}
@@ -291,17 +295,17 @@ function MenuSwitch<T extends string>({ value, options, onChange, label, size }:
   return (
     <span
       title={current?.title}
-      className={`seg-menu relative inline-flex max-w-full items-center gap-1.5 rounded-control pr-2 pl-2.5 transition-colors duration-150 ease-out-quick ${
-        size === "sm" ? "h-6 text-fine" : "h-7 text-ui"
+      className={`seg-menu relative inline-flex max-w-full items-center gap-1.5 rounded-full pr-2.5 pl-3 transition-colors duration-200 ease-out-quick ${
+        size === "sm" ? "h-7 text-fine" : "h-8 text-ui"
       }`}
     >
-      <span aria-hidden className="shrink-0 text-ink-3">
+      <span aria-hidden className="shrink-0 text-muted-foreground">
         {label}
       </span>
-      <span aria-hidden className="min-w-0 truncate font-semibold text-ink">
+      <span aria-hidden className="min-w-0 truncate font-strong text-foreground">
         {text}
       </span>
-      <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="shrink-0 text-ink-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M2.5 4 5 6.5 7.5 4" />
       </svg>
       <select
@@ -312,7 +316,7 @@ function MenuSwitch<T extends string>({ value, options, onChange, label, size }:
           if (next) onChange(next.value);
         }}
         onKeyDown={(e) => e.stopPropagation()}
-        className="absolute inset-0 h-full w-full cursor-default appearance-none rounded-control opacity-0"
+        className="absolute inset-0 h-full w-full cursor-default appearance-none rounded-full opacity-0"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} title={o.title}>

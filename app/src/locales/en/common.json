@@ -1,18 +1,10 @@
 {
   "cancel": "Cancel",
   "close": "Close",
-  "copy": "Copy",
-  "copied": "Copied",
   "retry": "Retry",
-  "save": "Save",
   "done": "Done",
-  "loading": "Loading…",
   "quit": "Quit",
   "refresh": "Refresh",
   "live": "live",
-  "ago.now": "just now",
-  "ago.seconds": "{{count}}s ago",
-  "ago.minutes": "{{count}} min ago",
-  "ago.hours": "{{count}} h ago",
-  "ago.days": "{{count}} d ago"
+  "ago.seconds": "{{count}}s ago"
 }

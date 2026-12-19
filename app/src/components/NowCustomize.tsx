@@ -2,60 +2,50 @@ import { useT } from "../i18n";
 import { patchSettings } from "../lib/ipc";
 import type { AppSettings } from "../types";
 import { Icon } from "./icons";
+import { LAYOUT_OFF } from "./now/NowView";
 import { AnchoredMenu } from "./NowMenu";
-import { arrangeTiles } from "./NowTiles";
 import { toggled } from "./popoverSections";
-import { OrderList } from "./OrderList";
 import { Button, Switch } from "./ui";
 
-/** The header's Customize button: which tiles show, in what order, and the popover's Now tab. */
+/**
+ * The Now header's Customize button: the summary's figures and limit rings, the
+ * inspector (off: rows open in place), and the popover's Now tab.
+ *
+ * The layout switches are kept as ids in `now_tiles_hidden` for now, so no setting
+ * changes shape; an id there turns that part off.
+ */
 export function NowCustomize({ settings }: { settings: AppSettings }) {
   const { t } = useT();
   const save = (patch: Partial<AppSettings> | ((cur: AppSettings) => Partial<AppSettings>)) =>
     void patchSettings(patch).catch(() => undefined);
-  const tiles = arrangeTiles(settings);
-  const ids = tiles.map((x) => x.def.id);
+  const on = (id: string) => !settings.now_tiles_hidden.includes(id);
+  const set = (id: string, value: boolean) => save((cur) => ({ now_tiles_hidden: toggled(cur.now_tiles_hidden, id, value) }));
   const customised = settings.now_tiles.length > 0 || settings.now_tiles_hidden.length > 0;
-
-  const tileTitle = (id: string, fallback: string): string => {
-    switch (id) {
-      case "agents":
-        return t("settings.nowCustomize.tile.agents");
-      case "disk":
-        return t("settings.nowCustomize.tile.disk");
-      case "usage":
-        return t("settings.nowCustomize.tile.usage");
-      case "sessions":
-        return t("settings.nowCustomize.tile.sessions");
-      case "ports":
-        return t("settings.nowCustomize.tile.ports");
-      default:
-        return fallback;
-    }
-  };
-
-  const moveTo = (from: number, to: number) => {
-    const next = [...ids];
-    const [moved] = next.splice(from, 1);
-    if (moved === undefined) return;
-    next.splice(to, 0, moved);
-    save({ now_tiles: next });
-  };
 
   return (
     <AnchoredMenu label={t("settings.customizeNow")} icon={<Icon.Sliders />} width={320}>
       {() => (
         <div className="flex flex-col gap-1">
-          <span className="px-1 text-fine text-ink-3">{t("settings.nowCustomize.tiles")}</span>
-          <OrderList
-            label={t("settings.nowCustomize.tiles")}
-            items={tiles.map((x) => ({ id: x.def.id, title: tileTitle(x.def.id, x.def.title), shown: !x.hidden }))}
-            onMove={moveTo}
-            onShow={(id, on) =>
-              save((cur) => ({ now_tiles_hidden: toggled(cur.now_tiles_hidden, id, on) }))
-            }
+          <span className="px-1 text-fine text-muted-foreground">{t("now.customize.layout")}</span>
+          <Switch
+            label={t("now.customize.summary")}
+            hint={t("now.customize.summaryHint")}
+            checked={on(LAYOUT_OFF.summary)}
+            onChange={(v) => set(LAYOUT_OFF.summary, v)}
           />
-          <div className="mt-1 border-t border-line pt-1.5">
+          <Switch
+            label={t("now.customize.rings")}
+            hint={t("now.customize.ringsHint")}
+            checked={on(LAYOUT_OFF.rings)}
+            onChange={(v) => set(LAYOUT_OFF.rings, v)}
+          />
+          <Switch
+            label={t("now.customize.inspector")}
+            hint={t("now.customize.inspectorHint")}
+            checked={on(LAYOUT_OFF.inspector)}
+            onChange={(v) => set(LAYOUT_OFF.inspector, v)}
+          />
+          <div className="mt-1 border-t border-border pt-1.5">
             <Switch
               label={t("settings.nowCustomize.pin")}
               hint={t("settings.nowCustomize.pinHint")}
@@ -64,12 +54,7 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
             />
           </div>
           <div className="flex justify-end pt-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={!customised}
-              onClick={() => save({ now_tiles: [], now_tiles_hidden: [] })}
-            >
+            <Button size="sm" variant="ghost" disabled={!customised} onClick={() => save({ now_tiles: [], now_tiles_hidden: [] })}>
               {t("settings.resetLayout")}
             </Button>
           </div>

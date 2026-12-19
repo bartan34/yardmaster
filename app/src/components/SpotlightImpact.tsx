@@ -11,8 +11,8 @@ const BASELINE_HOURS = 24;
 
 function SecHead({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-2 pt-1 pb-1.5 pl-0.5">
-      <h3 className="text-meta font-semibold text-ink">{title}</h3>
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-2.5">
+      <h2 className="font-display text-heading font-strong tracking-[-0.01em] text-foreground">{title}</h2>
       {trailing}
     </div>
   );
@@ -34,7 +34,7 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
   return (
     <section aria-label={t("spotlight.now.title")}>
       <SecHead title={t("spotlight.now.title")} />
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(176px,1fr))] gap-3">
         <StatCard
           label={t("spotlight.now.cpu")}
           value={now ? fmtShare(now.cpu_pct, cores) : DASH}
@@ -63,8 +63,8 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
               : t("spotlight.now.baselineCollecting")
           }
         >
-          <div className="h-1 overflow-hidden rounded-[2px] bg-series-1/22">
-            <div className="h-full rounded-[2px] bg-series-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
+          <div className="h-1 overflow-hidden rounded-[2px] bg-chart-1/22">
+            <div className="h-full rounded-[2px] bg-chart-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
           </div>
         </StatCard>
       </div>
@@ -152,7 +152,7 @@ export function SpotlightSince({ impact, onImpact }: { impact: Impact | null; on
           </span>
         }
       />
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(176px,1fr))] gap-3">
         <StatCard
           label={t("spotlight.impact.cpu")}
           value={cpuValue == null ? DASH : fmtShare(cpuValue, cores)}

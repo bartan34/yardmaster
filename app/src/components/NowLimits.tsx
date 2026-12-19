@@ -42,14 +42,14 @@ export function LimitsMenu({
       {(close) => (
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
-            <span className="text-fine text-ink-3">{t("now.limits.menu.show")}</span>
-            {tools.length === 0 && <span className="text-meta text-ink-3">{t("now.limits.menu.noTools")}</span>}
+            <span className="text-fine text-muted-foreground">{t("now.limits.menu.show")}</span>
+            {tools.length === 0 && <span className="text-meta text-muted-foreground">{t("now.limits.menu.noTools")}</span>}
             {tools.map((l) => {
               const key = limitKey(l);
               const on = !settings.now_limits_hidden.includes(key);
               return (
                 <div key={key} className="flex flex-col gap-0.5">
-                  <label className="flex h-6 cursor-pointer items-center gap-2 rounded-control px-1 text-ui text-ink hover:bg-wash">
+                  <label className="flex h-6 cursor-pointer items-center gap-2 rounded-sm px-1 text-ui text-foreground hover:bg-muted">
                     <input
                       type="checkbox"
                       checked={on}
@@ -57,7 +57,7 @@ export function LimitsMenu({
                         const checked = e.target.checked;
                         save((cur) => ({ now_limits_hidden: toggle(cur.now_limits_hidden, key, checked) }));
                       }}
-                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                      className="h-3.5 w-3.5 accent-[var(--primary)]"
                     />
                     <VendorDot agent={key} />
                     <span className="min-w-0 flex-1 truncate">{l.title}</span>
@@ -68,7 +68,7 @@ export function LimitsMenu({
                       return (
                         <label
                           key={w.key}
-                          className="ml-6 flex h-6 cursor-pointer items-center gap-2 rounded-control px-1 text-meta text-ink-2 hover:bg-wash"
+                          className="ml-6 flex h-6 cursor-pointer items-center gap-2 rounded-sm px-1 text-meta text-soft-foreground hover:bg-muted"
                         >
                           <input
                             type="checkbox"
@@ -77,7 +77,7 @@ export function LimitsMenu({
                               const checked = e.target.checked;
                               save((cur) => ({ now_windows_hidden: toggle(cur.now_windows_hidden, id, checked) }));
                             }}
-                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            className="h-3.5 w-3.5 accent-[var(--primary)]"
                           />
                           <span className="min-w-0 flex-1 truncate">{w.label}</span>
                         </label>
@@ -93,7 +93,7 @@ export function LimitsMenu({
               close();
               onOpenUsage();
             }}
-            className="self-start rounded-control text-fine text-ink-3 underline-offset-2 hover:text-ink hover:underline"
+            className="self-start rounded-sm text-fine text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {t("now.limits.menu.order")}
           </button>

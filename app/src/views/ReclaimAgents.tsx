@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { AgentTile, Icon } from "../components/icons";
-import { Button, IconButton, SectionLabel, Segmented, SkeletonRows } from "../components/ui";
+import { ConfirmDialog } from "../components/Dialog";
+import { GroupTile } from "../components/groups";
+import { Button, CardHeader, IconButton, Notice, Segmented, SkeletonRows } from "../components/ui";
 import type { SessionsState } from "../hooks/useSessions";
 import { useT } from "../i18n";
 import {
@@ -27,7 +29,7 @@ import {
   type SessionRow,
   type VendorArchiveGroup,
 } from "../types";
-import { ViewHeader } from "./ViewHeader";
+import { Crumbs, PageHead } from "./ReclaimHead";
 
 /**
  * Disk used by agent session files, by agent and by project, plus the one way to free
@@ -42,7 +44,7 @@ import { ViewHeader } from "./ViewHeader";
  * what "Reclaim" would move. The By agent and Largest projects bars are drawn from the
  * same filter.
  */
-export function ReclaimAgents({ sessions }: { sessions: SessionsState }) {
+export function ReclaimAgents({ sessions, onBack }: { sessions: SessionsState; onBack: () => void }) {
   const { t } = useT();
   const { data, loading, error, refresh } = sessions;
   const storage = data?.storage;
@@ -87,41 +89,36 @@ export function ReclaimAgents({ sessions }: { sessions: SessionsState }) {
   const hasRows = (data?.rows.length ?? 0) > 0;
 
   return (
-    <div className="flex h-full flex-col">
-      <ViewHeader
+    <>
+      <Crumbs parts={[{ label: t("reclaim.group.all"), onClick: onBack }, { label: t("reclaim.agents.title") }]} />
+      <PageHead
+        tile={<GroupTile id="agent_data" size="lg" />}
         title={t("reclaim.agents.title")}
-        subtitle={
+        sub={
           storage
             ? t("reclaim.agents.subtitle", { size: storage.total, count: storage.sessions })
             : t("reclaim.agents.subtitleEmpty")
         }
       >
-        <IconButton label={t("reclaim.agents.scanAgain")} onClick={scanAgain}>
-          <span className={loading ? "shimmer" : ""}>
-            <Icon.Refresh />
-          </span>
+        <IconButton label={t("reclaim.agents.scanAgain")} onClick={scanAgain} busy={loading}>
+          <Icon.Refresh />
         </IconButton>
-      </ViewHeader>
+      </PageHead>
 
-      {error && (
-        <div className="px-4">
-          <Notice>{error}</Notice>
-        </div>
-      )}
+      {error && <Notice tone="destructive">{error}</Notice>}
       {!data ? (
-        <main className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="card p-4">
           <SkeletonRows count={5} />
-        </main>
+        </div>
       ) : !hasRows ? (
-        <main className="scroll flex-1 overflow-y-auto px-4 pb-4">
-          <EmptyState
-            title={t("reclaim.agents.noneTitle")}
-            hint={t("reclaim.agents.noneHint")}
-          />
-          {archiveError && <Notice>{archiveError}</Notice>}
+        <>
+          <div className="card">
+            <EmptyState title={t("reclaim.agents.noneTitle")} hint={t("reclaim.agents.noneHint")} />
+          </div>
+          {archiveError && <Notice tone="destructive">{archiveError}</Notice>}
           {archive && <Archive archive={archive} vendor={vendor} onChanged={changed} />}
           <Footnotes durationMs={data.duration_ms} notes={[...data.notes, ...(archive?.notes ?? [])]} />
-        </main>
+        </>
       ) : (
         <CleanUp
           rows={data.rows}
@@ -130,23 +127,19 @@ export function ReclaimAgents({ sessions }: { sessions: SessionsState }) {
           above={<AgentDataMap reloadKey={mapKey} />}
           below={
             <>
-              {archiveError && <Notice>{archiveError}</Notice>}
+              {archiveError && <Notice tone="destructive">{archiveError}</Notice>}
               {archive && <Archive archive={archive} vendor={vendor} onChanged={changed} />}
               <Footnotes durationMs={data.duration_ms} notes={[...data.notes, ...(archive?.notes ?? [])]} />
             </>
           }
         />
       )}
-    </div>
+    </>
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mx-1 mb-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{children}</p>;
-}
-
 function Readout({ children }: { children: React.ReactNode }) {
-  return <span className="tnum font-mono text-fine text-ink-3">{children}</span>;
+  return <span className="tnum font-mono text-fine text-muted-foreground">{children}</span>;
 }
 
 /* --- what each agent keeps on disk ---------------------------------------------------- */
@@ -156,12 +149,12 @@ function Readout({ children }: { children: React.ReactNode }) {
  * the rest in greys; Kept is hatched so it reads as locked without a colour.
  */
 const CATEGORY_FILL: Record<AgentDataCategory["key"], string> = {
-  sessions: "bg-accent",
-  checkpoints: "bg-accent/50",
-  logs: "bg-ink-3/55",
-  caches: "bg-ink-3/35",
-  other: "bg-ink-3/20",
-  kept: "bg-wash-2",
+  sessions: "bg-primary",
+  checkpoints: "bg-primary/50",
+  logs: "bg-muted-foreground/55",
+  caches: "bg-muted-foreground/35",
+  other: "bg-muted-foreground/20",
+  kept: "bg-accent",
 };
 
 const KEPT_HATCH = {
@@ -172,7 +165,7 @@ function Swatch({ category }: { category: AgentDataCategory["key"] }) {
   return (
     <span
       aria-hidden
-      className={`size-1.5 shrink-0 rounded-[1px] ${CATEGORY_FILL[category]} ${category === "kept" ? "text-ink-3" : ""}`}
+      className={`size-1.5 shrink-0 rounded-[1px] ${CATEGORY_FILL[category]} ${category === "kept" ? "text-muted-foreground" : ""}`}
       style={category === "kept" ? KEPT_HATCH : undefined}
     />
   );
@@ -246,16 +239,16 @@ function AgentDataMap({ reloadKey }: { reloadKey: number }) {
 
   if (failed && !map) return null;
   return (
-    <section>
-      <SectionLabel trailing={<Readout>{t("reclaim.agents.readOnly")}</Readout>}>{t("reclaim.agents.keeps")}</SectionLabel>
+    <section className="card p-4">
+      <CardHeader title={t("reclaim.agents.keeps")} actions={<Readout>{t("reclaim.agents.readOnly")}</Readout>} />
       {!map ? (
-        <div className="px-2.5 pb-1" aria-hidden>
-          <span className="shimmer block h-2.5 w-full rounded-full bg-wash-2" />
+        <div aria-hidden>
+          <span className="shimmer block h-2.5 w-full rounded-full bg-accent" />
         </div>
       ) : map.vendors.length === 0 ? (
         <Quiet>{t("reclaim.agents.noFolders")}</Quiet>
       ) : (
-        <ul className="flex flex-col gap-3 px-2.5 pb-1">
+        <ul className="flex flex-col gap-3">
           {map.vendors.map((v) => (
             <VendorBar key={v.agent} vendor={v} />
           ))}
@@ -270,15 +263,15 @@ function VendorBar({ vendor }: { vendor: AgentDataBar }) {
     <li>
       <div className="flex items-center gap-2">
         <AgentTile agent={vendor.agent} label={vendor.label} />
-        <span className="min-w-0 truncate text-title font-title text-ink">{vendor.label}</span>
-        <span className="min-w-0 truncate font-mono text-fine text-ink-3" title={vendor.dir}>
+        <span className="min-w-0 truncate text-title font-medium text-foreground">{vendor.label}</span>
+        <span className="min-w-0 truncate font-mono text-fine text-muted-foreground" title={vendor.dir}>
           {vendor.dir}
         </span>
         <span className="flex-1" />
-        <span className="tnum font-mono text-meta text-ink-2">{vendor.size}</span>
+        <span className="tnum font-mono text-meta text-soft-foreground">{vendor.size}</span>
       </div>
       <div
-        className="mt-1.5 flex h-2.5 gap-px overflow-hidden rounded-full bg-wash"
+        className="mt-1.5 flex h-2.5 gap-px overflow-hidden rounded-full bg-muted"
         role="img"
         aria-label={`${vendor.label}: ${vendor.categories.map((c) => `${c.label} ${c.size}`).join(", ")}`}
       >
@@ -286,7 +279,7 @@ function VendorBar({ vendor }: { vendor: AgentDataBar }) {
           c.bytes > 0 ? (
             <span
               key={c.key}
-              className={`h-full ${CATEGORY_FILL[c.key]} ${c.kept ? "text-ink-3" : ""}`}
+              className={`h-full ${CATEGORY_FILL[c.key]} ${c.kept ? "text-muted-foreground" : ""}`}
               style={{
                 width: `${(c.bytes / Math.max(1, vendor.bytes)) * 100}%`,
                 minWidth: 2,
@@ -298,10 +291,10 @@ function VendorBar({ vendor }: { vendor: AgentDataBar }) {
       </div>
       <ul className="flex flex-col pt-1.5">
         {vendor.categories.map((c) => (
-          <li key={c.key} className="flex items-center gap-1.5 py-px text-fine text-ink-3" title={c.detail ?? undefined}>
+          <li key={c.key} className="flex items-center gap-1.5 py-px text-fine text-muted-foreground" title={c.detail ?? undefined}>
             <Swatch category={c.key} />
-            <span className={`w-28 shrink-0 ${c.kept ? "" : "text-ink-2"}`}>{c.label}</span>
-            <span className="tnum w-16 shrink-0 text-right font-mono text-ink-2">{c.size}</span>
+            <span className={`w-28 shrink-0 ${c.kept ? "" : "text-soft-foreground"}`}>{c.label}</span>
+            <span className="tnum w-16 shrink-0 text-right font-mono text-soft-foreground">{c.size}</span>
             {c.kept && <LockMark />}
             {c.detail && <span className="min-w-0 truncate">{c.detail}</span>}
           </li>
@@ -484,27 +477,34 @@ function CleanUp({
 
   return (
     <>
-      <main className="scroll flex-1 overflow-y-auto px-4 pb-4">
-        {above}
-        <SectionLabel>{t("reclaim.agents.cleanUp")}</SectionLabel>
-        <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-2.5 pb-1">
-          <span className="text-meta text-ink-3">{t("reclaim.agents.cleanUp")}</span>
+      {above}
+      <section className="card p-4" aria-label={t("reclaim.agents.cleanUp")}>
+        <CardHeader title={t("reclaim.agents.cleanUp")} />
+        <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @max-[700px]/reclaim:grid-cols-1">
+          <span className="text-meta text-muted-foreground">{t("reclaim.agents.what")}</span>
           <div>
-            <Segmented label={t("reclaim.agents.what")} value={what} options={whats} onChange={(v) => setWhat(v)} />
+            <Segmented size="sm" label={t("reclaim.agents.what")} value={what} options={whats} onChange={(v) => setWhat(v)} />
           </div>
-          <span className="text-meta text-ink-3">{t("reclaim.agents.notUsedFor")}</span>
+          <span className="text-meta text-muted-foreground">{t("reclaim.agents.notUsedFor")}</span>
           <div>
-            <Segmented label={t("reclaim.agents.notUsedFor")} value={age} options={ages} onChange={(v) => setAge(v)} />
+            <Segmented size="sm" label={t("reclaim.agents.notUsedFor")} value={age} options={ages} onChange={(v) => setAge(v)} />
           </div>
-          <span className="text-meta text-ink-3">{t("reclaim.agents.agent")}</span>
+          <span className="text-meta text-muted-foreground">{t("reclaim.agents.agent")}</span>
           <div>
-            <Segmented label={t("reclaim.agents.agent")} value={agent} options={agentOptions} onChange={pickAgent} />
+            <Segmented size="sm" label={t("reclaim.agents.agent")} value={agent} options={agentOptions} onChange={pickAgent} />
           </div>
         </div>
+      </section>
 
-        {includesSessions ? (
-          <>
-            <SectionLabel trailing={<Readout>{Number(age) >= 365 ? t("reclaim.agents.olderYear") : t("reclaim.agents.olderDays", { count: Number(age) })}</Readout>}>{t("reclaim.agents.byAgent")}</SectionLabel>
+      {includesSessions ? (
+        <>
+          <section className="card px-2 pt-4 pb-2">
+            <div className="px-2">
+              <CardHeader
+                title={t("reclaim.agents.byAgent")}
+                actions={<Readout>{Number(age) >= 365 ? t("reclaim.agents.olderYear") : t("reclaim.agents.olderDays", { count: Number(age) })}</Readout>}
+              />
+            </div>
             {byAgent.length === 0 ? (
               <Quiet>{t("reclaim.agents.noOld")}</Quiet>
             ) : (
@@ -517,7 +517,11 @@ function CleanUp({
                 withTile
               />
             )}
-            <SectionLabel>{t("reclaim.agents.largest")}</SectionLabel>
+          </section>
+          <section className="card px-2 pt-4 pb-2">
+            <div className="px-2">
+              <CardHeader title={t("reclaim.agents.largest")} />
+            </div>
             {byProject.length === 0 ? (
               <Quiet>{t("reclaim.agents.noProjects")}</Quiet>
             ) : (
@@ -529,74 +533,95 @@ function CleanUp({
                 more={byProject.length - PROJECTS_SHOWN}
               />
             )}
-            {what === "all" && (
-              <Quiet>{t("reclaim.agents.footerCounted")}</Quiet>
-            )}
-          </>
-        ) : (
-          <>
-            <SectionLabel trailing={preview ? <Readout>{preview.size}</Readout> : undefined}>
-              {what === "caches" ? t("reclaim.agents.leftoversMove") : t("reclaim.agents.worktreesMove")}
-            </SectionLabel>
-            {dry.state === "loading" && !preview ? (
+            {what === "all" && <Quiet>{t("reclaim.agents.footerCounted")}</Quiet>}
+          </section>
+        </>
+      ) : (
+        <section className="card px-2 pt-4 pb-2">
+          <div className="px-2">
+            <CardHeader
+              title={what === "caches" ? t("reclaim.agents.leftoversMove") : t("reclaim.agents.worktreesMove")}
+              actions={preview ? <Readout>{preview.size}</Readout> : undefined}
+            />
+          </div>
+          {dry.state === "loading" && !preview ? (
+            <div className="px-2">
               <SkeletonRows count={3} />
-            ) : preview && preview.count > 0 ? (
-              <ItemList preview={preview} />
+            </div>
+          ) : preview && preview.count > 0 ? (
+            <ItemList preview={preview} />
+          ) : (
+            <Quiet>{t("reclaim.agents.nothingMatches")}</Quiet>
+          )}
+        </section>
+      )}
+
+      {flow.phase === "done" && <ResultLine result={flow.result} onDismiss={reset} />}
+      {flow.phase === "failed" && (
+        <Notice
+          tone="destructive"
+          action={
+            <Button size="xs" variant="ghost" onClick={reset}>
+              {t("reclaim.agents.ok")}
+            </Button>
+          }
+        >
+          {flow.message}
+        </Notice>
+      )}
+
+      {below}
+
+      <div className="glass sticky bottom-0 z-10 flex items-center gap-3 rounded-lg py-2.5 pr-2.5 pl-4">
+        <div className="min-w-0 flex-1">
+          <p className="tnum truncate text-ui text-foreground" title={preview?.summary}>
+            {dry.state === "loading" ? (
+              <span className="text-muted-foreground">{t("reclaim.agents.checking")}</span>
+            ) : dry.state === "failed" ? (
+              <span className="text-destructive-ink">{dry.message}</span>
             ) : (
-              <Quiet>{t("reclaim.agents.nothingMatches")}</Quiet>
+              (preview?.summary ?? "")
             )}
-          </>
-        )}
-
-        {below}
-      </main>
-
-      <footer className="shrink-0 border-t border-line bg-surface px-4 py-2">
-        {flow.phase === "confirming" && preview && (
-          <Confirmation
-            preview={preview}
-            showItems={includesSessions}
-            moving={false}
-            onCancel={reset}
-            onMove={() => move(preview)}
-          />
-        )}
-        {flow.phase === "moving" && <p className="px-0.5 pb-1.5 text-meta text-ink-2">{t("reclaim.clean.moving")}</p>}
-        {flow.phase === "done" && <ResultLine result={flow.result} onDismiss={reset} />}
-        {flow.phase === "failed" && (
-          <div className="rise mb-1.5 flex items-center gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
-            <span className="mr-auto text-danger">{flow.message}</span>
-            <Button onClick={reset}>{t("reclaim.agents.ok")}</Button>
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="tnum truncate text-ui text-ink" title={preview?.summary}>
-              {dry.state === "loading" ? (
-                <span className="text-ink-3">{t("reclaim.agents.checking")}</span>
-              ) : dry.state === "failed" ? (
-                <span className="text-danger">{dry.message}</span>
-              ) : (
-                (preview?.summary ?? "")
-              )}
+          </p>
+          {preview?.refused && (
+            <p className="truncate text-fine text-muted-foreground" title={preview.refused}>
+              {preview.refused}
             </p>
-            {preview?.refused && (
-              <p className="truncate text-fine text-ink-3" title={preview.refused}>
-                {preview.refused}
-              </p>
-            )}
-          </div>
-          <Button
-            variant="accent"
-            icon={<Icon.Disk />}
-            onClick={() => setFlow({ phase: "confirming" })}
-            disabled={busy || flow.phase === "confirming" || !preview || preview.count === 0}
-            title={t("reclaim.agents.reclaimTitle")}
-          >
-            {scopeLabel === null ? t("reclaim.agents.reclaimAll") : t("reclaim.agents.reclaimScope", { scope: scopeLabel })}
-          </Button>
+          )}
         </div>
-      </footer>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<Icon.Trash />}
+          onClick={() => setFlow({ phase: "confirming" })}
+          disabled={busy || flow.phase === "confirming" || !preview || preview.count === 0}
+          title={t("reclaim.agents.reclaimTitle")}
+        >
+          {scopeLabel === null ? t("reclaim.agents.reclaimAll") : t("reclaim.agents.reclaimScope", { scope: scopeLabel })}
+        </Button>
+      </div>
+
+      {(flow.phase === "confirming" || flow.phase === "moving") && preview && (
+        <ConfirmDialog
+          title={t("reclaim.clean.title", { size: preview.size })}
+          description={preview.summary}
+          icon={<Icon.Trash />}
+          size="lg"
+          busy={flow.phase === "moving"}
+          confirmLabel={t("reclaim.clean.move", { size: preview.size })}
+          cancelLabel={t("reclaim.clean.cancel")}
+          note={<span title={preview.trash_dir || undefined}>{t("reclaim.agents.trashNote")}</span>}
+          onCancel={reset}
+          onConfirm={() => move(preview)}
+        >
+          {includesSessions && (
+            <div className="rounded-md bg-muted p-1">
+              <ItemList preview={preview} />
+            </div>
+          )}
+          {preview.refused && <p className="mt-2 text-meta text-muted-foreground [text-wrap:pretty]">{preview.refused}</p>}
+        </ConfirmDialog>
+      )}
     </>
   );
 }
@@ -633,7 +658,7 @@ function useDryRun(request: PruneRequest, dataKey: string): DryRun {
 }
 
 function Quiet({ children }: { children: React.ReactNode }) {
-  return <p className="px-2.5 py-1.5 text-meta text-ink-3 [text-wrap:pretty]">{children}</p>;
+  return <p className="px-2 py-1.5 text-meta text-muted-foreground [text-wrap:pretty]">{children}</p>;
 }
 
 function GroupList({
@@ -668,35 +693,35 @@ function GroupList({
               aria-pressed={on}
               title={disabled ? locked : on ? t("reclaim.agents.clickClear") : t("reclaim.agents.onlyThis")}
               onClick={() => onPick(g)}
-              className={`grid w-full grid-cols-[minmax(0,1fr)_120px_76px_64px] items-center gap-3 rounded-row px-2.5 py-1.5 text-left transition-colors duration-150 ${
-                on ? "bg-accent/12" : disabled ? "opacity-60" : "hover:bg-wash"
+              className={`grid w-full grid-cols-[minmax(0,1fr)_120px_76px_72px] items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors duration-[var(--dur)] ease-out-quick @max-[700px]/reclaim:grid-cols-[minmax(0,1fr)_76px] ${
+                on ? "bg-selected" : disabled ? "opacity-60" : "hover:bg-accent"
               }`}
             >
               <div className="flex min-w-0 items-center gap-2">
                 {withTile && <AgentTile agent={g.tile} label={g.label} muted={disabled} />}
                 <div className="min-w-0">
-                  <div className="truncate text-title font-title text-ink" title={g.label}>
+                  <div className="truncate text-title font-medium text-foreground" title={g.label}>
                     {g.label}
                   </div>
                   {g.detail && (
-                    <div className="truncate text-meta text-ink-3" title={g.detail}>
+                    <div className="truncate text-meta text-muted-foreground" title={g.detail}>
                       {g.detail}
                     </div>
                   )}
                 </div>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-wash-2">
-                <div className="h-full rounded-full bg-accent/70" style={{ width: `${Math.max((g.bytes / max) * 100, 1)}%` }} />
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted @max-[700px]/reclaim:hidden">
+                <div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max((g.bytes / max) * 100, 1)}%` }} />
               </div>
-              <span className="tnum text-right font-mono text-meta text-ink-2">{sizeLabel(g.bytes)}</span>
-              <span className="tnum text-right text-meta text-ink-3">
+              <span className="tnum text-right font-mono text-meta text-soft-foreground">{sizeLabel(g.bytes)}</span>
+              <span className="tnum text-right text-meta text-muted-foreground @max-[700px]/reclaim:hidden">
                 {t("reclaim.agents.sessions", { count: g.sessions })}
               </span>
             </button>
           </li>
         );
       })}
-      {more > 0 && <li className="px-2.5 py-1 text-fine text-ink-3">{t("reclaim.clean.andMore", { count: more })}</li>}
+      {more > 0 && <li className="px-2 py-1 text-fine text-muted-foreground">{t("reclaim.clean.andMore", { count: more })}</li>}
     </ul>
   );
 }
@@ -706,77 +731,38 @@ function ItemList({ preview }: { preview: PrunePreview }) {
   return (
     <ul className="scroll flex max-h-56 flex-col gap-px overflow-y-auto">
       {preview.items.map((item) => (
-        <li key={item.key} className="grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-3 rounded-row px-1.5 py-1">
+        <li key={item.key} className="grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-3 rounded-sm px-2 py-1">
           <div className="min-w-0">
-            <div className={`truncate text-ui ${item.title ? "text-ink" : "text-ink-3"}`} title={item.title}>
+            <div className={`truncate text-ui ${item.title ? "text-foreground" : "text-muted-foreground"}`} title={item.title}>
               {item.title}
             </div>
-            <div className="truncate text-fine text-ink-3" title={item.detail}>
+            <div className="truncate text-fine text-muted-foreground" title={item.detail}>
               {item.detail}
             </div>
           </div>
-          <span className="tnum text-right text-fine text-ink-3">{item.active ?? ""}</span>
-          <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
+          <span className="tnum text-right text-fine text-muted-foreground">{item.active ?? ""}</span>
+          <span className="tnum text-right font-mono text-fine text-soft-foreground">{item.size}</span>
         </li>
       ))}
-      {preview.more > 0 && <li className="px-1.5 py-1 text-fine text-ink-3">{t("reclaim.clean.andMore", { count: preview.more })}</li>}
+      {preview.more > 0 && <li className="px-1.5 py-1 text-fine text-muted-foreground">{t("reclaim.clean.andMore", { count: preview.more })}</li>}
     </ul>
-  );
-}
-
-/** The second step: what will move (and what stays), then the one button that moves it. */
-function Confirmation({
-  preview,
-  showItems,
-  moving,
-  onCancel,
-  onMove,
-}: {
-  preview: PrunePreview;
-  showItems: boolean;
-  moving: boolean;
-  onCancel: () => void;
-  onMove: () => void;
-}) {
-  const { t } = useT();
-  return (
-    <div className="rise mb-1.5 rounded-control bg-wash px-2 py-2 text-meta">
-      {showItems && <ItemList preview={preview} />}
-      <div className={`flex items-center justify-end gap-1.5 ${showItems ? "mt-2" : ""}`}>
-        <span className="mr-auto truncate px-0.5 text-fine text-ink-3" title={preview.trash_dir || undefined}>
-          {t("reclaim.agents.trashNote")}
-        </span>
-        {moving ? (
-          <span className="text-ink-2">{t("reclaim.clean.moving")}</span>
-        ) : (
-          <>
-            <Button onClick={onCancel}>{t("reclaim.clean.cancel")}</Button>
-            <Button variant="accent" icon={<Icon.Disk />} onClick={onMove} autoFocus>
-              {t("reclaim.clean.move", { size: preview.size })}
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 
 function ResultLine({ result, onDismiss }: { result: ReclaimResult; onDismiss: () => void }) {
   const { t } = useT();
   return (
-    <div className="rise mx-1 mb-1.5 flex items-center gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
-      {result.result === "done" ? (
-        <span className="mr-auto inline-flex items-center gap-1 text-live [text-wrap:pretty]">
-          <Icon.Check />
-          {result.message}
-        </span>
-      ) : (
-        <span className={`mr-auto [text-wrap:pretty] ${result.result === "partial" ? "text-accent-ink" : "text-ink-2"}`}>
-          {result.message}
-        </span>
-      )}
-      <Button onClick={onDismiss}>{t("reclaim.agents.ok")}</Button>
-    </div>
+    <Notice
+      tone={result.result === "done" ? "primary" : result.result === "partial" ? "warning" : "info"}
+      {...(result.result === "done" ? { icon: <Icon.Check /> } : {})}
+      action={
+        <Button size="xs" variant="ghost" onClick={onDismiss}>
+          {t("reclaim.agents.ok")}
+        </Button>
+      }
+    >
+      <span className="[text-wrap:pretty]">{result.message}</span>
+    </Notice>
   );
 }
 
@@ -786,7 +772,7 @@ function ResultLine({ result, onDismiss }: { result: ReclaimResult; onDismiss: (
 type ArchiveFlow =
   | { phase: "idle" }
   | { phase: "confirm"; target: string | null }
-  | { phase: "working"; target: string | null; verb: string }
+  | { phase: "working"; target: string | null; verb: string; purge: boolean }
   | { phase: "done"; result: ReclaimResult }
   | { phase: "failed"; message: string };
 
@@ -802,8 +788,8 @@ function Archive({
   const { t } = useT();
   const [flow, setFlow] = useState<ArchiveFlow>({ phase: "idle" });
   const reset = () => setFlow({ phase: "idle" });
-  const run = (target: string | null, verb: string, action: () => Promise<ReclaimResult>) => {
-    setFlow({ phase: "working", target, verb });
+  const run = (target: string | null, verb: string, purge: boolean, action: () => Promise<ReclaimResult>) => {
+    setFlow({ phase: "working", target, verb, purge });
     action()
       .then((result) => {
         setFlow({ phase: "done", result });
@@ -811,157 +797,138 @@ function Archive({
       })
       .catch((err: unknown) => setFlow({ phase: "failed", message: String(err) }));
   };
-  const restore = (row: BatchRow) => run(row.id, t("reclaim.agents.restoring"), () => restoreArchive(row.id));
-  const purge = (target: string | null) => run(target, t("reclaim.agents.deleting"), () => emptyArchive(target === null ? null : [target]));
+  const restore = (row: BatchRow) => run(row.id, t("reclaim.agents.restoring"), false, () => restoreArchive(row.id));
+  const purge = (target: string | null) =>
+    run(target, t("reclaim.agents.deleting"), true, () => emptyArchive(target === null ? null : [target]));
 
   const count = archive.batches.length;
-  const confirmAll = flow.phase === "confirm" && flow.target === null;
+  // The purge sheet stays up, locked, while the delete runs.
+  const asking = flow.phase === "confirm" || (flow.phase === "working" && flow.purge) ? flow : null;
+  const askedRow = asking && asking.target !== null ? (archive.batches.find((b) => b.id === asking.target) ?? null) : null;
+  const working = flow.phase === "working";
 
   return (
-    <section>
-      <SectionLabel
-        trailing={
-          count > 0 ? (
-            <span className="inline-flex items-center gap-2">
-              <Readout>{archive.total}</Readout>
-              {flow.phase !== "confirm" && flow.phase !== "working" && (
-                <Button variant="danger" size="sm" onClick={() => setFlow({ phase: "confirm", target: null })}>
+    <section className="card px-2 pt-4 pb-2" aria-label={t("reclaim.agents.archive")}>
+      <div className="px-2">
+        <CardHeader
+          title={t("reclaim.agents.archive")}
+          subtitle={<span title={archive.dir}>{t("reclaim.agents.keptIn", { dir: archive.dir })}</span>}
+          actions={
+            count > 0 ? (
+              <>
+                <Readout>{archive.total}</Readout>
+                <Button variant="destructive" size="xs" disabled={working} onClick={() => setFlow({ phase: "confirm", target: null })}>
                   {t("reclaim.agents.emptyArchive")}
                 </Button>
-              )}
-            </span>
-          ) : undefined
-        }
-      >
-        {t("reclaim.agents.archive")}
-      </SectionLabel>
+              </>
+            ) : undefined
+          }
+        />
+      </div>
 
       {count === 0 ? (
-        <p className="px-2.5 py-1.5 text-meta text-ink-3 [text-wrap:pretty]">
-          {vendor.length > 0 ? t("reclaim.agents.archiveEmptyVendor") : t("reclaim.agents.archiveEmpty")}
-        </p>
+        <Quiet>{vendor.length > 0 ? t("reclaim.agents.archiveEmptyVendor") : t("reclaim.agents.archiveEmpty")}</Quiet>
       ) : (
         <ul className="flex flex-col gap-px">
           {archive.batches.map((b) => {
-            const confirming = flow.phase === "confirm" && flow.target === b.id;
-            const working = flow.phase === "working" && flow.target === b.id;
+            const rowWorking = working && flow.target === b.id;
             return (
-              <li key={b.id} className="rounded-row px-2.5 py-1.5 hover:bg-wash">
-                <div className="grid grid-cols-[minmax(0,1fr)_76px_auto] items-center gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-title font-title text-ink">{b.title}</div>
-                    <div className="truncate text-meta text-ink-3" title={b.detail}>
-                      {b.detail}
-                    </div>
+              <li
+                key={b.id}
+                className="grid grid-cols-[minmax(0,1fr)_76px_auto] items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-[var(--dur)] ease-out-quick hover:bg-accent"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-ui font-medium text-foreground">{b.title}</div>
+                  <div className="truncate text-fine text-muted-foreground" title={b.detail}>
+                    {b.detail}
                   </div>
-                  <span className="tnum text-right font-mono text-meta text-ink-2">{b.size}</span>
-                  <span className="flex items-center gap-0.5">
-                    {working ? (
-                      <span className="text-meta text-ink-2">{flow.verb}</span>
-                    ) : (
-                      <>
-                        <Button size="sm" onClick={() => restore(b)} disabled={flow.phase === "working" || confirming}>
-                          {t("reclaim.agents.restore")}
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={() => setFlow({ phase: "confirm", target: b.id })}
-                          disabled={flow.phase === "working" || confirming}
-                        >
-                          {t("reclaim.agents.delete")}
-                        </Button>
-                      </>
-                    )}
-                  </span>
                 </div>
-                {confirming && (
-                  <Confirm
-                    message={t("reclaim.agents.confirmBatch", { title: b.title, size: b.size })}
-                    action={t("reclaim.agents.delete")}
-                    onCancel={reset}
-                    onConfirm={() => purge(b.id)}
-                  />
-                )}
+                <span className="tnum text-right font-mono text-meta text-soft-foreground">{b.size}</span>
+                <span className="flex items-center gap-1">
+                  {rowWorking && !flow.purge ? (
+                    <span className="text-meta text-soft-foreground">{flow.verb}</span>
+                  ) : (
+                    <>
+                      <Button size="xs" variant="secondary" onClick={() => restore(b)} disabled={working}>
+                        {t("reclaim.agents.restore")}
+                      </Button>
+                      <Button variant="destructive" size="xs" onClick={() => setFlow({ phase: "confirm", target: b.id })} disabled={working}>
+                        {t("reclaim.agents.delete")}
+                      </Button>
+                    </>
+                  )}
+                </span>
               </li>
             );
           })}
         </ul>
       )}
 
-      {confirmAll && (
-        <Confirm
-          message={t("reclaim.agents.confirmAll", { size: archive.total })}
-          action={t("reclaim.target.delete", { size: archive.total })}
-          onCancel={reset}
-          onConfirm={() => purge(null)}
-        />
-      )}
-      {flow.phase === "working" && flow.target === null && (
-        <p className="mx-1 mt-1 rounded-control bg-wash px-2 py-1.5 text-meta text-ink-2">{flow.verb}</p>
-      )}
-      {flow.phase === "done" && <ResultLine result={flow.result} onDismiss={reset} />}
-      {flow.phase === "failed" && (
-        <div className="rise mx-1 flex items-center gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
-          <span className="mr-auto text-danger">{flow.message}</span>
-          <Button onClick={reset}>{t("reclaim.agents.ok")}</Button>
+      {flow.phase === "done" && (
+        <div className="px-2 pt-2">
+          <ResultLine result={flow.result} onDismiss={reset} />
         </div>
       )}
-      <p className="truncate px-2.5 pt-1 text-fine text-ink-3" title={archive.dir}>
-        {t("reclaim.agents.keptIn", { dir: archive.dir })}
-      </p>
+      {flow.phase === "failed" && (
+        <div className="px-2 pt-2">
+          <Notice
+            tone="destructive"
+            action={
+              <Button size="xs" variant="ghost" onClick={reset}>
+                {t("reclaim.agents.ok")}
+              </Button>
+            }
+          >
+            {flow.message}
+          </Notice>
+        </div>
+      )}
+
+      {/* Deleting from the archive is the one hard delete: Cancel has the focus. */}
+      {asking && (asking.target === null || askedRow) && (
+        <ConfirmDialog
+          tone="destructive"
+          icon={<Icon.Trash />}
+          title={askedRow ? t("reclaim.agents.purgeOneTitle", { title: askedRow.title }) : t("reclaim.agents.purgeAllTitle")}
+          description={
+            askedRow
+              ? t("reclaim.agents.confirmBatch", { title: askedRow.title, size: askedRow.size })
+              : t("reclaim.agents.confirmAll", { size: archive.total })
+          }
+          warning={t("reclaim.agents.purgeWarning")}
+          confirmLabel={askedRow ? t("reclaim.agents.delete") : t("reclaim.target.delete", { size: archive.total })}
+          cancelLabel={t("reclaim.clean.cancel")}
+          busy={flow.phase === "working"}
+          onCancel={reset}
+          onConfirm={() => purge(asking.target)}
+        />
+      )}
 
       {vendor.length > 0 && (
-        <>
-          <SectionLabel>{t("reclaim.agents.vendorArchived")}</SectionLabel>
+        <div className="mt-3 border-t border-border pt-3">
+          <div className="px-2">
+            <CardHeader title={t("reclaim.agents.vendorArchived")} subtitle={t("reclaim.agents.vendorNote")} />
+          </div>
           <ul className="flex flex-col gap-px">
             {vendor.map((g) => (
-              <li key={g.agent} className="grid grid-cols-[minmax(0,1fr)_76px_64px] items-center gap-3 rounded-row px-2.5 py-1.5">
+              <li key={g.agent} className="grid grid-cols-[minmax(0,1fr)_76px_72px] items-center gap-3 rounded-md px-2 py-1.5">
                 <div className="flex min-w-0 items-center gap-2">
                   <AgentTile agent={g.agent} label={g.label} muted />
                   <div className="min-w-0">
-                    <div className="truncate text-title font-title text-ink">{g.label}</div>
-                    <div className="truncate text-meta text-ink-3" title={`${g.detail} · ${g.dir}`}>
+                    <div className="truncate text-ui font-medium text-foreground">{g.label}</div>
+                    <div className="truncate text-fine text-muted-foreground" title={`${g.detail} · ${g.dir}`}>
                       {g.detail} · {g.dir}
                     </div>
                   </div>
                 </div>
-                <span className="tnum text-right font-mono text-meta text-ink-2">{g.size}</span>
-                <span className="tnum text-right text-meta text-ink-3">
-                  {t("reclaim.agents.sessions", { count: g.sessions })}
-                </span>
+                <span className="tnum text-right font-mono text-meta text-soft-foreground">{g.size}</span>
+                <span className="tnum text-right text-meta text-muted-foreground">{t("reclaim.agents.sessions", { count: g.sessions })}</span>
               </li>
             ))}
           </ul>
-          <p className="px-2.5 pt-1 text-fine text-ink-3">{t("reclaim.agents.vendorNote")}</p>
-        </>
+        </div>
       )}
     </section>
-  );
-}
-
-function Confirm({
-  message,
-  action,
-  onCancel,
-  onConfirm,
-}: {
-  message: string;
-  action: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const { t } = useT();
-  return (
-    <div className="rise mt-1 flex flex-wrap items-center justify-end gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
-      <span className="mr-auto text-ink-2 [text-wrap:pretty]">{message}</span>
-      <Button onClick={onCancel} autoFocus>
-        {t("reclaim.clean.cancel")}
-      </Button>
-      <Button variant="danger" onClick={onConfirm}>
-        {action}
-      </Button>
-    </div>
   );
 }
 
@@ -977,7 +944,7 @@ export function Footnotes({
 }) {
   const { t } = useT();
   return (
-    <div className="px-2.5 pt-4 text-fine text-ink-3">
+    <div className="px-2.5 pt-4 text-fine text-muted-foreground">
       <p className="tnum">
         {t("reclaim.agents.scanned", { secs: (durationMs / 1000).toFixed(1), lead: lead ?? t("reclaim.agents.footLead") })}
       </p>

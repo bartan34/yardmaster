@@ -46,9 +46,6 @@
   "ports.hintHidden_many": "",
   "ports.hintHidden_other": "",
   "ports.hintNone": "",
-  "sessions.label": "",
-  "sessions.noMatch": "",
-  "sessions.none": "",
   "sessions.emptyTitle": "",
   "sessions.hintQuery": "",
   "sessions.hintNone": "",
@@ -139,5 +136,7 @@
   "orderList.moveDown": "",
   "orderList.moveDownItem": "",
   "stepper.smaller": "",
-  "stepper.larger": ""
+  "stepper.larger": "",
+  "dialog.working": "",
+  "dialog.confirmAgain": ""
 }

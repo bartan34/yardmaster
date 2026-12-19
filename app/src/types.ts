@@ -2403,6 +2403,8 @@ export interface RiskRowView {
   count: number;
   when: string;
   age: string;
+  /** When it ran (ms since the epoch), for per-day counts; null when no time was recorded. */
+  at_ms: number | null;
 }
 
 /** Mirrors `hygiene_view::RisksPayload`. */
@@ -2450,6 +2452,8 @@ export interface SecretsPayload {
 /** Mirrors `hygiene_view::SecretGroupRow`. */
 export interface SecretGroupRow {
   key: string;
+  /** The scanner's fingerprint of the value: a hash, never the value. */
+  fingerprint: string;
   /** `known token`, `private key`, … */
   kind: string;
   label: string;

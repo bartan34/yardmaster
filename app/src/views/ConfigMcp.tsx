@@ -2,9 +2,8 @@ import { ConfigBox, ConfigSection } from "../components/ConfigBox";
 import { Icon } from "../components/icons";
 import { t, useT } from "../i18n";
 import { Button, VendorDot } from "../components/ui";
-import { agentId, type Agent, type ConfigMcp, type ConfigMcpUsage, type ConfigUsage, type HealthOutcome, type HealthRow, type McpCopyRequest } from "../types";
+import { agentId, type ConfigMcp, type ConfigMcpUsage, type ConfigUsage, type HealthOutcome, type HealthRow, type McpCopyRequest } from "../types";
 import { Chevron, Empty, RowActions, usageNote, UsageBar, useOpenSet } from "./ConfigParts";
-import { YardmasterMcp } from "./ConfigYardmasterMcp";
 
 export function checkNote(): string {
   return t("config.mcp.checkNote");
@@ -12,18 +11,18 @@ export function checkNote(): string {
 
 /** The health result's dot; its words sit beside it in ink. */
 const HEALTH_DOT: Record<HealthOutcome, string> = {
-  ok: "bg-live",
-  needs_sign_in: "bg-accent",
-  failed: "bg-danger",
-  timed_out: "bg-danger",
-  not_checked: "bg-ink-3/50",
+  ok: "bg-success",
+  needs_sign_in: "bg-primary",
+  failed: "bg-destructive",
+  timed_out: "bg-destructive",
+  not_checked: "bg-muted-foreground/50",
 };
 
 /** On: a filled dot; partly: a ring; off: a faint dot. The words say the same. */
 const STATE_DOT: Record<ConfigMcp["state"], string> = {
-  on: "bg-live",
-  partly: "border-[1.5px] border-live",
-  off: "bg-ink-3/40",
+  on: "bg-success",
+  partly: "border-[1.5px] border-success",
+  off: "bg-muted-foreground/40",
 };
 
 /** The groups with an entry that is switched on: the only ones a check starts. */
@@ -32,7 +31,7 @@ const checkable = (m: ConfigMcp) => m.agents.some((a) => a.enabled);
 function TransportIcon({ m }: { m: ConfigMcp }) {
   if (m.kind === "unknown") return null;
   return (
-    <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center self-center text-ink-3 [&_svg]:h-3.5 [&_svg]:w-3.5" title={m.kind_label} aria-label={m.kind_label}>
+    <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center self-center text-muted-foreground [&_svg]:h-3.5 [&_svg]:w-3.5" title={m.kind_label} aria-label={m.kind_label}>
       {m.kind === "stdio" ? <Icon.Terminal /> : <Icon.Globe />}
     </span>
   );
@@ -52,9 +51,7 @@ export function McpList({
   onCount,
   onCheck,
   onCopy,
-  reload,
-  onConnectSelf,
-  onDisconnectSelf,
+  onConnectTab,
 }: {
   rows: ConfigMcp[];
   busy: boolean;
@@ -65,31 +62,30 @@ export function McpList({
   onCount: () => void;
   onCheck: (identities: string[]) => void;
   onCopy: (request: McpCopyRequest) => void;
-  /** Bumped after a change, so Yardmaster's own panel reads the agents again. */
-  reload: number;
-  onConnectSelf: (to: Agent[]) => void;
-  onDisconnectSelf: (to: Agent[]) => void;
+  /** Opens the Connect tab, where Yardmaster's own server is added to the agents. */
+  onConnectTab: () => void;
 }) {
   const { t } = useT();
   const [open, toggle] = useOpenSet();
-  const own = <YardmasterMcp busy={busy} reload={reload} onConnect={onConnectSelf} onDisconnect={onDisconnectSelf} />;
   if (rows.length === 0)
     return (
-      <div>
-        {own}
-        <ConfigSection title={t("config.mcp.others")}>
-          <Empty title={t("config.mcp.emptyTitle")} hint={t("config.mcp.emptyHint")} />
-        </ConfigSection>
-      </div>
+      <Empty
+        title={t("config.mcp.emptyTitle")}
+        hint={t("config.mcp.emptyHint")}
+        action={
+          <Button variant="secondary" onClick={onConnectTab}>
+            {t("config.mcp.connectSelf")}
+          </Button>
+        }
+      />
     );
   const pending = rows.filter((m) => checkable(m) && !checking.has(m.identity)).map((m) => m.identity);
   const running = rows.some((m) => checking.has(m.identity));
   const use = (m: ConfigMcp): ConfigMcpUsage | undefined => usage?.mcp_groups.find((u) => u.identity === m.identity);
   return (
     <div className="pb-3">
-      {own}
       <ConfigSection
-        title={t("config.mcp.others")}
+        title={t("config.section.mcp")}
         count={rows.length}
         trailing={
           <>
@@ -119,16 +115,16 @@ export function McpList({
                     className="flex min-w-0 items-center gap-2 text-left"
                   >
                     <Chevron open={expanded} />
-                    <span className="text-title font-title text-ink">{m.name}</span>
+                    <span className="text-title font-medium text-foreground">{m.name}</span>
                   </button>
-                  <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-meta text-ink-2">
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-meta text-soft-foreground">
                     {m.agents.map((a) => (
                       <span key={`${a.agent}${a.file}`} className="inline-flex items-center gap-1.5 whitespace-nowrap" title={a.detail}>
                         <VendorDot agent={agentId(a.agent_id)} />
-                        <span className={a.enabled ? "" : "text-ink-3 line-through decoration-ink-3/60"}>{a.agent}</span>
+                        <span className={a.enabled ? "" : "text-muted-foreground line-through decoration-muted-foreground/60"}>{a.agent}</span>
                       </span>
                     ))}
-                    {m.missing.length > 0 && <span className="text-ink-3">{t("config.mcp.notIn", { agents: m.missing.join(", ") })}</span>}
+                    {m.missing.length > 0 && <span className="text-muted-foreground">{t("config.mcp.notIn", { agents: m.missing.join(", ") })}</span>}
                   </span>
                   {(checkable(m) || m.copy_label) && (
                     <RowActions>
@@ -150,30 +146,30 @@ export function McpList({
                     </RowActions>
                   )}
                 </div>
-                <div className="flex min-w-0 items-center gap-1.5 pl-5 text-meta text-ink-3">
+                <div className="flex min-w-0 items-center gap-1.5 pl-5 text-meta text-muted-foreground">
                   <TransportIcon m={m} />
                   <span className="min-w-0 truncate font-mono" title={m.how}>
                     {m.how}
                   </span>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pl-5 text-meta">
-                  <span className="inline-flex items-center gap-1.5 text-ink-2">
+                  <span className="inline-flex items-center gap-1.5 text-soft-foreground">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${STATE_DOT[m.state]}`} aria-hidden />
                     {m.state_label}
                   </span>
                   {used && (
-                    <span className="tnum text-ink-3">
+                    <span className="tnum text-muted-foreground">
                       {used.label}
                       {used.last_used ? ` · ${used.last_used}` : ""}
                     </span>
                   )}
                   {isChecking ? (
-                    <span className="shimmer text-ink-2" role="status">
+                    <span className="shimmer text-soft-foreground" role="status">
                       {t("config.mcp.checkingUpTo")}
                     </span>
                   ) : (
                     result && (
-                      <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-2" title={result.summary}>
+                      <span className="inline-flex min-w-0 items-center gap-1.5 text-soft-foreground" title={result.summary}>
                         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${HEALTH_DOT[result.outcome]}`} aria-hidden />
                         <span className="min-w-0 truncate">{result.summary}</span>
                       </span>
@@ -181,11 +177,11 @@ export function McpList({
                   )}
                 </div>
                 {expanded && (
-                  <div className="rise mt-1 flex flex-col gap-0.5 border-t border-line pt-1.5 pl-5 text-meta text-ink-3">
+                  <div className="rise mt-1 flex flex-col gap-0.5 border-t border-border pt-1.5 pl-5 text-meta text-muted-foreground">
                     {m.agents.map((a) => (
                       <div key={`${a.agent}${a.file}`} className="flex min-w-0 items-center gap-1.5">
                         <VendorDot agent={agentId(a.agent_id)} />
-                        <span className="shrink-0 text-ink-2">{a.agent}</span>
+                        <span className="shrink-0 text-soft-foreground">{a.agent}</span>
                         <span className="min-w-0 truncate" title={a.path}>
                           {a.detail}
                         </span>
@@ -209,18 +205,18 @@ function HealthDetails({ row }: { row: HealthRow }) {
   return (
     <div className="flex flex-col gap-0.5 pt-1">
       <div>
-        {rich("config.mcp.checkedEntry", { agent: row.agent, file: row.file }, { file: (s) => <span className="font-mono text-ink-2">{s}</span> })}
+        {rich("config.mcp.checkedEntry", { agent: row.agent, file: row.file }, { file: (s) => <span className="font-mono text-soft-foreground">{s}</span> })}
         {row.transport ? ` · ${row.transport}` : ""}
         {row.protocol ? ` · ${t("config.mcp.protocol", { protocol: row.protocol })}` : ""}
         {` · ${row.elapsed}`}
       </div>
-      {row.detail && <div className="text-ink-2 [text-wrap:pretty]">{row.detail}</div>}
+      {row.detail && <div className="text-soft-foreground [text-wrap:pretty]">{row.detail}</div>}
       {row.tools.length > 0 ? (
-        <ul className="scroll flex max-h-24 flex-wrap gap-x-2.5 gap-y-0.5 overflow-y-auto font-mono text-fine text-ink-2" aria-label={t("config.mcp.tools")}>
+        <ul className="scroll flex max-h-24 flex-wrap gap-x-2.5 gap-y-0.5 overflow-y-auto font-mono text-fine text-soft-foreground" aria-label={t("config.mcp.tools")}>
           {row.tools.map((tool) => (
             <li key={tool}>{tool}</li>
           ))}
-          {row.more_tools && <li className="font-sans text-ink-3">{t("config.mcp.andMore")}</li>}
+          {row.more_tools && <li className="font-sans text-muted-foreground">{t("config.mcp.andMore")}</li>}
         </ul>
       ) : (
         row.outcome === "ok" && <div>{t("config.mcp.noTools")}</div>

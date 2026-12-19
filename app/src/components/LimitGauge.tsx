@@ -80,18 +80,18 @@ function NumberGauge({ label, w }: { label: string; w: UsageMeter }) {
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(100, Math.max(0, w.fill)))}
         aria-valuetext={[w.used, w.level_label, w.pace?.label].filter(Boolean).join(", ")}
-        className={`tnum font-mono text-port font-semibold ${w.reset_since ? "text-ink-3" : "text-ink"}`}
+        className={`numeral text-figure ${w.reset_since ? "text-muted-foreground" : "text-foreground"}`}
       >
         {value}
       </span>
       <figcaption className="flex flex-col items-center gap-0.5">
-        <span className="text-meta text-ink-2">
+        <span className="text-meta text-soft-foreground">
           {w.label} · {showsWord(w)}
         </span>
         {w.level_label ? (
           <LevelNote level={w.level}>{w.level_label}</LevelNote>
         ) : (
-          <span className="text-fine text-ink-3">{w.reset}</span>
+          <span className="text-fine text-muted-foreground">{w.reset}</span>
         )}
         {w.pace && <PaceLine pace={w.pace} className="max-w-[9.5rem] text-balance" />}
       </figcaption>

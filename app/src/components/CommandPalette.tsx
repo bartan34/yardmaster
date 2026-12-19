@@ -59,39 +59,41 @@ export function CommandPalette({ context, onClose }: { context: CommandContext; 
 
   return (
     <div
-      className="rise absolute inset-0 z-30 flex flex-col overflow-hidden rounded-panel bg-surface pt-2 text-ink"
+      className="pop-in absolute inset-0 z-30 flex flex-col overflow-hidden rounded-xl bg-background pt-2 text-foreground"
       role="dialog"
       aria-label={t("shell.palette.label")}
     >
-      <div className="relative px-3 pt-3.5 pb-2">
-        <span className="pointer-events-none absolute top-1/2 left-5.5 -translate-y-1/2 text-ink-3">
-          <Icon.Search />
-        </span>
-        <input
-          ref={input}
-          type="text"
-          role="combobox"
-          aria-expanded
-          aria-controls="palette-list"
-          aria-activedescendant={items[active] ? `palette-${items[active].id}` : undefined}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setIndex(0);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={t("shell.palette.placeholder")}
-          spellCheck={false}
-          autoCorrect="off"
-          autoCapitalize="off"
-          className="h-8 w-full rounded-control bg-field pr-10 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
-        />
-        <span className="pointer-events-none absolute top-1/2 right-5 -translate-y-1/2">
-          <Kbd>esc</Kbd>
-        </span>
+      <div className="px-3 pt-3.5 pb-2">
+        <div className="field relative rounded-md">
+          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground">
+            <Icon.Search />
+          </span>
+          <input
+            ref={input}
+            type="text"
+            role="combobox"
+            aria-expanded
+            aria-controls="palette-list"
+            aria-activedescendant={items[active] ? `palette-${items[active].id}` : undefined}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIndex(0);
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={t("shell.palette.placeholder")}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            className="h-9 w-full bg-transparent pr-12 pl-8 text-body text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+            <Kbd>esc</Kbd>
+          </span>
+        </div>
       </div>
-      <ul ref={list} id="palette-list" role="listbox" className="scroll flex-1 overflow-y-auto px-1.5 pb-1.5">
-        {items.length === 0 && <li className="px-2.5 py-3 text-meta text-ink-3">{t("shell.palette.none")}</li>}
+      <ul ref={list} id="palette-list" role="listbox" className="scroll flex-1 overflow-y-auto px-2 pb-2">
+        {items.length === 0 && <li className="px-2.5 py-3 text-meta text-muted-foreground">{t("shell.palette.none")}</li>}
         {items.map((c, i) => (
           <li
             key={c.id}
@@ -102,13 +104,12 @@ export function CommandPalette({ context, onClose }: { context: CommandContext; 
             onMouseDown={(e) => e.preventDefault()}
             onMouseMove={() => i !== active && setIndex(i)}
             onClick={() => run(c)}
-            className={`relative flex h-8 cursor-default items-center gap-2 rounded-row px-2.5 transition-colors duration-150 ease-out-quick ${
-              i === active ? "bg-accent/12" : ""
+            className={`flex h-[34px] cursor-default items-center gap-2 rounded-md px-2.5 transition-colors duration-150 ease-out-quick ${
+              i === active ? "bg-selected" : ""
             }`}
           >
-            {i === active && <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-accent" />}
-            <span className={`min-w-0 flex-1 truncate text-body ${i === active ? "text-ink" : "text-ink-2"}`}>{c.title}</span>
-            <span className="shrink-0 text-fine text-ink-3">{c.hint}</span>
+            <span className={`min-w-0 flex-1 truncate text-body ${i === active ? "font-medium text-foreground" : "text-soft-foreground"}`}>{c.title}</span>
+            <span className="shrink-0 text-fine text-muted-foreground">{c.hint}</span>
           </li>
         ))}
       </ul>
