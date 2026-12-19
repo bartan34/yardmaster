@@ -128,5 +128,10 @@
   "usage.showAll_other": "",
   "usage.moreWindows_one": "",
   "usage.moreWindows_other": "",
-  "usage.details": ""
+  "usage.details": "",
+  "popover.limits.arrange": "",
+  "popover.limits.arrangeHint": "",
+  "popover.limits.arranging": "",
+  "popover.limits.hiddenCount_one": "",
+  "popover.limits.hiddenCount_other": ""
 }

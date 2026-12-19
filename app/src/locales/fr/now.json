@@ -132,5 +132,11 @@
   "usage.moreWindows_one": "",
   "usage.moreWindows_many": "",
   "usage.moreWindows_other": "",
-  "usage.details": ""
+  "usage.details": "",
+  "popover.limits.arrange": "",
+  "popover.limits.arrangeHint": "",
+  "popover.limits.arranging": "",
+  "popover.limits.hiddenCount_one": "",
+  "popover.limits.hiddenCount_many": "",
+  "popover.limits.hiddenCount_other": ""
 }

@@ -40,16 +40,16 @@ export function PopoverDisk({ space }: { space: SpacePayload | null }) {
   const after = afterQuickClean(space);
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <span>
-          <span className={`tnum font-mono text-ui ${disk.low ? "text-primary-ink" : "text-foreground"}`}>{disk.free}</span>
-          <span className="text-meta text-muted-foreground"> {t("now.popoverDisk.free")}</span>
+        <span className="flex items-baseline gap-1.5">
+          <span className={`numeral tnum text-view leading-none ${disk.low ? "text-primary-ink" : "text-foreground"}`}>{disk.free}</span>
+          <span className="text-meta text-soft-foreground">{t("now.popoverDisk.free")}</span>
         </span>
-        <span className="text-fine text-muted-foreground">{t("now.popoverDisk.of", { total: disk.total_label })}</span>
+        <span className="tnum text-fine text-muted-foreground">{t("now.popoverDisk.of", { total: disk.total_label })}</span>
       </div>
       <span
-        className="relative flex h-2 overflow-hidden rounded-full bg-track"
+        className="relative flex h-2.5 overflow-hidden rounded-full bg-track"
         role="img"
         aria-label={t("now.popoverDisk.aria", { used: usedPct, safe: space.safe_label, free: disk.free })}
       >
