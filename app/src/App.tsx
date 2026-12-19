@@ -12,7 +12,7 @@ import { Icon } from "./components/icons";
 import { TokensPanel } from "./components/TokensPanel";
 import { PortRowItem } from "./components/PortRow";
 import { Settings } from "./components/Settings";
-import { Button, SectionLabel, SkeletonRows, TabBar } from "./components/ui";
+import { Button, Notice, SectionLabel, SkeletonRows, TabBar } from "./components/ui";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
 import { prefetchPopoverUsage, refreshPopoverUsage } from "./hooks/usePopoverUsage";
@@ -459,6 +459,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
           tabs={
             popover && view === "list" ? (
               <TabBar
+                variant="pills"
                 label={t("shell.tabs.show")}
                 value={tab}
                 onChange={setTab}
@@ -514,11 +515,10 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
           <Settings payload={config} onClose={() => setView("list")} />
         ) : (
           <>
-            {error && <Notice tone="destructive">{error}</Notice>}
-            {config.error && <Notice tone="warning">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
+            {error && <Notice tone="destructive" className="rise mx-3 mb-1.5">{error}</Notice>}
+            {config.error && <Notice tone="warning" className="rise mx-3 mb-1.5">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
             {command && onPorts && (
-              <Notice tone="primary">
-                <span className="tnum font-mono">↩</span>{" "}
+              <Notice tone="primary" className="rise mx-3 mb-1.5" icon={<span className="tnum font-mono">↩</span>}>
                 {rich(
                   "shell.notice.command",
                   { verb: command[1]?.toLowerCase() ?? "", port: <span className="tnum font-mono">{command[2]}</span> },
@@ -568,7 +568,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
               </main>
             )}
 
-            <footer className="flex h-8 items-center gap-2 border-t border-border px-3 text-fine text-muted-foreground">
+            <footer className="flex h-10 shrink-0 items-center gap-2 bg-muted/55 px-3 text-fine text-muted-foreground">
               {!onPorts ? (
                 <>
                   <span className="tnum">
@@ -586,11 +586,11 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   )}
                   <div className="flex-1" />
                   {tab === "limits" && (
-                    <Button variant="ghost" title={keys(t("shell.footer.refreshTitle"))} onClick={refreshView}>
+                    <Button size="sm" variant="ghost" title={keys(t("shell.footer.refreshTitle"))} onClick={refreshView}>
                       {t("common.refresh")}
                     </Button>
                   )}
-                  <Button onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
+                  <Button size="sm" onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
                     {t("common.quit")}
                   </Button>
                 </>
@@ -604,12 +604,12 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   {flash ? <span className="rise text-primary-ink">{flash}</span> : <UpdatedAgo at={takenAtMs} />}
                   <div className="flex-1" />
                   {stoppable.length > 1 && (
-                    <Button variant="ghost" title={keys(t("shell.footer.stopAllTitle"))} onClick={() => setStopAll("confirm")}>
+                    <Button size="sm" variant="ghost" title={keys(t("shell.footer.stopAllTitle"))} onClick={() => setStopAll("confirm")}>
                       {t("shell.footer.stopAll")}
                     </Button>
                   )}
                   {popover && (
-                    <Button onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
+                    <Button size="sm" onClick={() => void quitApp()} title={keys(t("shell.footer.quitTitle"))}>
                       {t("common.quit")}
                     </Button>
                   )}
@@ -626,8 +626,8 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   </span>
                   {stopAll === "confirm" && (
                     <>
-                      <Button onClick={() => setStopAll("idle")}>{t("common.cancel")}</Button>
-                      <Button variant="destructive" icon={<Icon.Stop />} onClick={runStopAll} autoFocus>
+                      <Button size="sm" onClick={() => setStopAll("idle")}>{t("common.cancel")}</Button>
+                      <Button size="sm" variant="destructive-solid" icon={<Icon.Stop />} onClick={runStopAll} autoFocus>
                         {t("shell.footer.stopAll")}
                       </Button>
                     </>
@@ -665,15 +665,6 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
       )}
     </div>
   );
-}
-
-function Notice({ tone, children }: { tone: "destructive" | "warning" | "primary"; children: React.ReactNode }) {
-  const tones = {
-    destructive: "bg-destructive/10 text-destructive-ink",
-    warning: "bg-primary/12 text-primary-ink",
-    primary: "bg-primary/10 text-primary-ink",
-  };
-  return <div className={`rise mx-3 mb-1 rounded-sm px-2.5 py-1.5 text-meta ${tones[tone]}`}>{children}</div>;
 }
 
 function UpdatedAgo({ at }: { at: number }) {

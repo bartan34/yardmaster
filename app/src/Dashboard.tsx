@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { APP_NAME, isShown, PortsView } from "./App";
-import { Icon, Mark } from "./components/icons";
-import { IconButton } from "./components/ui";
+import { Icon } from "./components/icons";
+import { NavItem, Sidebar, WindowShell } from "./components/Shell";
 import { Settings } from "./components/Settings";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
@@ -34,13 +34,6 @@ const PILLARS: Tab[] = ["now", "reclaim", "history", "usage", "config", "hygiene
  */
 type KeptTab = "reclaim" | "history" | "usage" | "config" | "hygiene" | "spotlight";
 const KEPT: ReadonlySet<Tab> = new Set<KeptTab>(["reclaim", "history", "usage", "config", "hygiene", "spotlight"]);
-
-/** The sidebar's two widths: a rail of icons, and open with labels and readouts. */
-const RAIL = "w-12";
-const OPEN = "w-[188px]";
-/** Hover intent: how long the pointer rests on the rail before it opens, and lingers after. */
-const PEEK_OPEN_MS = 120;
-const PEEK_CLOSE_MS = 180;
 
 /**
  * The main window: a sidebar of pillars and the active view. Owns the single port
@@ -154,120 +147,17 @@ export function Dashboard() {
 
   const settings = config.config.app;
   const pinned = settings.sidebar_pinned;
-  const [peek, setPeek] = useState(false);
-  const peekTimer = useRef<number | undefined>(undefined);
-  const schedulePeek = (on: boolean) => {
-    window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(on), on ? PEEK_OPEN_MS : PEEK_CLOSE_MS);
-  };
-  useEffect(() => () => window.clearTimeout(peekTimer.current), []);
-  const open = pinned || peek;
-  const togglePin = () => {
-    window.clearTimeout(peekTimer.current);
-    // Unpinning under the pointer leaves it open until the pointer moves away.
-    setPeek(pinned);
-    void patchSettings({ sidebar_pinned: !pinned }).catch(() => undefined);
-  };
+  const togglePin = () => void patchSettings({ sidebar_pinned: !pinned }).catch(() => undefined);
 
   return (
-    <div className="flex h-full bg-background text-foreground">
-      {/* The aside holds the rail's place in the layout (the full width when pinned); the
-          nav inside it widens over the view while the pointer or keyboard focus is on it. */}
-      <aside className={`relative shrink-0 transition-[width] duration-150 ease-out-quick ${pinned ? OPEN : RAIL}`}>
-        <nav
-          aria-label={t("shell.nav.label")}
-          onMouseEnter={() => schedulePeek(true)}
-          onMouseLeave={() => schedulePeek(false)}
-          onFocus={(e) => {
-            if (e.target.matches(":focus-visible")) schedulePeek(true);
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) schedulePeek(false);
-          }}
-          className={`absolute inset-y-0 left-0 z-30 overflow-hidden border-r border-border bg-background transition-[width,box-shadow] duration-150 ease-out-quick ${
-            open ? OPEN : RAIL
-          } ${open && !pinned ? "shadow-lg" : ""}`}
-        >
-          <div className="flex h-full w-[188px] flex-col gap-0.5 bg-muted px-2 pt-3 pb-2">
-            <div className="mb-2 flex h-7 items-center gap-1.5 pr-0.5 pl-1.5">
-              <span className="shrink-0 text-foreground" aria-hidden>
-                <Mark accent />
-              </span>
-              <span
-                className={`flex-1 truncate text-title font-semibold tracking-[-0.01em] transition-opacity duration-150 ${
-                  open ? "opacity-100" : "opacity-0"
-                }`}
-              >
-                {APP_NAME}
-              </span>
-              {open && (
-                <IconButton label={pinned ? t("shell.nav.pinOff") : t("shell.nav.pinOn")} active={pinned} onClick={togglePin}>
-                  <Icon.Sidebar />
-                </IconButton>
-              )}
-            </div>
-            <NavItem label={t("shell.nav.now")} hint={keys("⌘1")} icon={<Icon.Bolt />} open={open} active={tab === "now"} onClick={() => setTab("now")}>
-              {ports.ready ? String(shownPorts) : null}
-            </NavItem>
-            <NavItem
-              label={t("shell.nav.reclaim")}
-              hint={keys("⌘2")}
-              icon={<Icon.Disk />}
-              open={open}
-              detail={reclaimTitle}
-              active={tab === "reclaim"}
-              onClick={() => setTab("reclaim")}
-            >
-              {reclaimSize}
-            </NavItem>
-            <NavItem
-              label={t("shell.nav.history")}
-              hint={keys("⌘3")}
-              icon={<Icon.Clock />}
-              open={open}
-              active={tab === "history"}
-              onClick={() => setTab("history")}
-            >
-              {storage ? String(storage.sessions) : null}
-            </NavItem>
-            <NavItem
-              label={t("shell.nav.usage")}
-              hint={keys("⌘4")}
-              icon={<Icon.Chart />}
-              open={open}
-              active={tab === "usage"}
-              onClick={() => setTab("usage")}
-            />
-            <NavItem
-              label={t("shell.nav.config")}
-              hint={keys("⌘5")}
-              icon={<Icon.Sliders />}
-              open={open}
-              alert={configWarnings > 0}
-              active={tab === "config"}
-              onClick={() => setTab("config")}
-            >
-              {configWarnings > 0 ? String(configWarnings) : null}
-            </NavItem>
-            <NavItem
-              label={t("shell.nav.hygiene")}
-              hint={keys("⌘6")}
-              icon={<Icon.Shield />}
-              open={open}
-              active={tab === "hygiene"}
-              onClick={() => setTab("hygiene")}
-            />
-            {IS_MAC && (
-              <NavItem
-                label={t("shell.nav.spotlight")}
-                hint={keys("⌘7")}
-                icon={<Icon.Search />}
-                open={open}
-                active={tab === "spotlight"}
-                onClick={() => setTab("spotlight")}
-              />
-            )}
-            <div className="flex-1" />
+    <WindowShell
+      sidebar={
+        <Sidebar
+          name={APP_NAME}
+          label={t("shell.nav.label")}
+          pinned={pinned}
+          onTogglePin={togglePin}
+          footer={(open) => (
             <NavItem
               label={t("shell.nav.settings")}
               hint={keys("⌘,")}
@@ -276,11 +166,77 @@ export function Dashboard() {
               active={tab === "settings"}
               onClick={() => setTab("settings")}
             />
-          </div>
-        </nav>
-      </aside>
-
-      <section className="flex min-w-0 flex-1 flex-col">
+          )}
+        >
+          {(open) => (
+            <>
+              <NavItem label={t("shell.nav.now")} hint={keys("⌘1")} icon={<Icon.Bolt />} open={open} active={tab === "now"} onClick={() => setTab("now")}>
+                {ports.ready ? String(shownPorts) : null}
+              </NavItem>
+              <NavItem
+                label={t("shell.nav.reclaim")}
+                hint={keys("⌘2")}
+                icon={<Icon.Disk />}
+                open={open}
+                detail={reclaimTitle}
+                active={tab === "reclaim"}
+                onClick={() => setTab("reclaim")}
+              >
+                {reclaimSize}
+              </NavItem>
+              <NavItem
+                label={t("shell.nav.history")}
+                hint={keys("⌘3")}
+                icon={<Icon.Clock />}
+                open={open}
+                active={tab === "history"}
+                onClick={() => setTab("history")}
+              >
+                {storage ? String(storage.sessions) : null}
+              </NavItem>
+              <NavItem
+                label={t("shell.nav.usage")}
+                hint={keys("⌘4")}
+                icon={<Icon.Chart />}
+                open={open}
+                active={tab === "usage"}
+                onClick={() => setTab("usage")}
+              />
+              <NavItem
+                label={t("shell.nav.config")}
+                hint={keys("⌘5")}
+                icon={<Icon.Sliders />}
+                open={open}
+                alert={configWarnings > 0}
+                active={tab === "config"}
+                onClick={() => setTab("config")}
+              >
+                {configWarnings > 0 ? String(configWarnings) : null}
+              </NavItem>
+              <NavItem
+                label={t("shell.nav.hygiene")}
+                hint={keys("⌘6")}
+                icon={<Icon.Shield />}
+                open={open}
+                active={tab === "hygiene"}
+                onClick={() => setTab("hygiene")}
+              />
+              {IS_MAC && (
+                <NavItem
+                  label={t("shell.nav.spotlight")}
+                  hint={keys("⌘7")}
+                  icon={<Icon.Search />}
+                  open={open}
+                  active={tab === "spotlight"}
+                  onClick={() => setTab("spotlight")}
+                />
+              )}
+            </>
+          )}
+        </Sidebar>
+      }
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {tab === "now" && (
           <PortsView
             ports={ports}
@@ -347,68 +303,12 @@ export function Dashboard() {
             <Settings payload={config} />
           </div>
         )}
-      </section>
-    </div>
+      </div>
+    </WindowShell>
   );
 }
 
 /** A kept view: laid out while shown, `display: none` otherwise (state and DOM stay). */
 function Kept({ shown, children }: { shown: boolean; children: ReactNode }) {
   return <div className={shown ? "h-full min-h-0" : "hidden"}>{children}</div>;
-}
-
-function NavItem({
-  label,
-  hint,
-  icon,
-  open,
-  detail,
-  alert = false,
-  active,
-  onClick,
-  children,
-}: {
-  label: string;
-  hint: string;
-  icon: ReactNode;
-  /** The sidebar shows labels and readouts; on the rail only the icon is visible. */
-  open: boolean;
-  /** Longer form of the readout for the tooltip. */
-  detail?: string | undefined;
-  /** Marks the icon with a dot while the rail hides the readout. */
-  alert?: boolean;
-  active: boolean;
-  onClick: () => void;
-  /** Mono readout on the right (count, size). */
-  children?: ReactNode;
-}) {
-  const readout = children ?? null;
-  const extra = detail ?? (typeof readout === "string" ? readout : null);
-  return (
-    <button
-      type="button"
-      title={`${label} (${hint})${extra ? ` · ${extra}` : ""}`}
-      aria-label={label}
-      aria-current={active ? "page" : undefined}
-      onClick={onClick}
-      className={`flex h-8 shrink-0 items-center gap-2 overflow-hidden rounded-sm px-2 text-ui font-medium transition-[background-color,color,width] duration-150 ease-out-quick ${
-        open ? "w-full" : "w-8"
-      } ${active ? "bg-primary/15 text-primary-ink" : "text-soft-foreground hover:bg-accent hover:text-foreground"}`}
-    >
-      <span className="relative shrink-0 opacity-90">
-        {icon}
-        {alert && !open && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />}
-      </span>
-      <span
-        className={`flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap transition-opacity duration-150 ${
-          open ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        <span className="flex-1 truncate text-left">{label}</span>
-        {readout !== null && (
-          <span className={`tnum font-mono text-fine ${active ? "text-primary-ink" : "text-muted-foreground"}`}>{readout}</span>
-        )}
-      </span>
-    </button>
-  );
 }
