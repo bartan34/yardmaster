@@ -1173,5 +1173,8 @@ binaries): it walks `--help` for every command and asks the MCP server for `tool
 someone's machine. For search engines the build writes a sitemap, `public/robots.txt`
 points at it, and every page carries a canonical URL, a description, link-preview tags,
 and JSON-LD (`src/pages/index.astro` for the landing, `src/components/docs/Head.astro` for
-the docs). `.github/workflows/site-check.yml` builds the site and checks links on
+the docs). Page dates ("Last updated", `dateModified`, the sitemap's `lastmod`) are the
+newest commit of the page's file; `pnpm build` first runs `scripts/history.mjs`, which
+fetches the missing history on a build host that cloned shallow, and
+`astro.config.mjs` publishes no dates when the history is not complete. `.github/workflows/site-check.yml` builds the site and checks links on
 pull requests; deployment is described in `docs/release.md`.
