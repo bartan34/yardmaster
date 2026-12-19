@@ -59,7 +59,11 @@ export function Button({
   title?: string | undefined;
   "aria-label"?: string | undefined;
   disabled?: boolean;
-  /** Work it started is running: it rests (no clicks) and says so to screen readers. */
+  /**
+   * Work it started is running: a spinner replaces the icon, clicks rest, and screen
+   * readers hear it. Colours stay at full strength (no dimming), so the label keeps its
+   * contrast ("Applying…" on a primary button).
+   */
   busy?: boolean;
   autoFocus?: boolean;
   size?: ControlSize;
@@ -79,13 +83,29 @@ export function Button({
       autoFocus={autoFocus}
       onClick={onClick}
       className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out-quick active:translate-y-px disabled:active:translate-y-0 ${
-        busy ? "cursor-progress opacity-70" : "disabled:cursor-default disabled:opacity-45"
+        busy ? "cursor-progress" : "disabled:cursor-default disabled:opacity-45"
       } ${BUTTON_SIZE[size]} ${BUTTON_TONE[variant]} ${className}`}
     >
-      {icon && <span className="-ml-0.5 inline-flex shrink-0 opacity-85">{icon}</span>}
+      {busy ? (
+        <span className="-ml-0.5 inline-flex shrink-0">
+          <Spinner />
+        </span>
+      ) : (
+        icon && <span className="-ml-0.5 inline-flex shrink-0 opacity-85">{icon}</span>
+      )}
       {children}
       {trailing && <span className="-mr-0.5 inline-flex shrink-0">{trailing}</span>}
     </button>
+  );
+}
+
+/** A 14 px ring with a turning arc in the current colour (a busy button, a running step). */
+export function Spinner() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="spin">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.28" strokeWidth="2" />
+      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 
