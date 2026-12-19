@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart, SectionLabel, Segmented, type ChartBar, type ChartSeries } from "../components/ui";
+import { BarChart, Card, CardHeader, Segmented, Skeleton, type ChartBar, type ChartSeries } from "../components/ui";
 import { GroupSwatch, groupColor } from "../components/groups";
 import { Treemap, type TreemapItem } from "../components/Treemap";
 import { useT } from "../i18n";
@@ -60,38 +60,35 @@ export function ReclaimGrowth({ version, onOpen }: { version: number; onOpen: (i
   );
 
   return (
-    <section>
-      <SectionLabel
-        trailing={
-          <Segmented label={t("reclaim.growth.span")} value={span} options={spans} onChange={(v) => setSpan(v)} />
-        }
-      >
-        {t("reclaim.growth.title")}
-      </SectionLabel>
+    <Card aria-label={t("reclaim.growth.title")}>
+      <CardHeader
+        title={t("reclaim.growth.title")}
+        subtitle={growth?.summary || undefined}
+        actions={<Segmented label={t("reclaim.growth.span")} value={span} options={spans} onChange={(v) => setSpan(v)} />}
+      />
       {error ? (
-        <p className="px-2.5 text-meta text-muted-foreground">{error}</p>
+        <p className="text-meta text-muted-foreground">{error}</p>
       ) : !growth ? (
-        <div className="mx-2.5 h-[132px] rounded-md bg-muted" aria-hidden />
+        <Skeleton className="h-[132px] w-full" />
       ) : (
-        <>
-          <BarChart bars={bars} series={series} label={t("reclaim.growth.chart")} slots={growth.slots} lead={growth.starts} />
-          {growth.summary ? (
-            <p className="px-2.5 pt-2 text-meta text-soft-foreground [text-wrap:pretty]">{growth.summary}</p>
-          ) : null}
-          {growth.note ? <p className="px-2.5 pt-1 text-fine text-muted-foreground [text-wrap:pretty]">{growth.note}</p> : null}
+        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-5 @max-[700px]/reclaim:grid-cols-1">
+          <div className="min-w-0">
+            <BarChart bars={bars} series={series} label={t("reclaim.growth.chart")} slots={growth.slots} lead={growth.starts} />
+            {growth.note ? <p className="pt-2 text-fine text-muted-foreground [text-wrap:pretty]">{growth.note}</p> : null}
+          </div>
           {growth.fastest.length > 0 && (
-            <div className="pt-2">
-              <h4 className="px-2.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("reclaim.growth.fastest")}</h4>
-              <ul className="flex flex-col">
+            <div className="min-w-0">
+              <h4 className="pb-1 text-meta font-medium text-muted-foreground">{t("reclaim.growth.fastest")}</h4>
+              <ul className="-mx-2 flex flex-col">
                 {growth.fastest.map((r) => (
                   <FastRow key={r.id} row={r} onOpen={onOpen} />
                 ))}
               </ul>
             </div>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -99,14 +96,16 @@ function FastRow({ row, onOpen }: { row: GrowthRow; onOpen: (id: string) => void
   const { t } = useT();
   const body = (
     <>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="truncate text-meta font-medium text-foreground" title={row.name}>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-ui text-foreground" title={row.name}>
           {row.name}
         </span>
-        <ClassTag cls={row.class} label={row.class_label} />
+        <span className="flex items-center gap-2">
+          <ClassTag cls={row.class} label={row.class_label} />
+          <span className="tnum truncate font-mono text-fine text-muted-foreground">{t("reclaim.growth.now", { size: row.size })}</span>
+        </span>
       </span>
       <span className={`tnum shrink-0 font-mono text-meta ${row.grew ? "text-foreground" : "text-success-ink"}`}>{row.delta}</span>
-      <span className="tnum w-20 shrink-0 text-right font-mono text-fine text-muted-foreground">{t("reclaim.growth.now", { size: row.size })}</span>
     </>
   );
   return (
@@ -115,12 +114,12 @@ function FastRow({ row, onOpen }: { row: GrowthRow; onOpen: (id: string) => void
         <button
           type="button"
           onClick={() => onOpen(row.id)}
-          className="flex w-full items-baseline gap-3 rounded-sm px-2.5 py-1.5 text-left transition-colors duration-150 ease-out-quick hover:bg-muted"
+          className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors duration-[var(--dur)] ease-out-quick hover:bg-accent"
         >
           {body}
         </button>
       ) : (
-        <div className="flex w-full items-baseline gap-3 px-2.5 py-1.5">{body}</div>
+        <div className="flex w-full items-center gap-3 px-2 py-1.5">{body}</div>
       )}
     </li>
   );
@@ -129,10 +128,13 @@ function FastRow({ row, onOpen }: { row: GrowthRow; onOpen: (id: string) => void
 /** Map: every target as a block sized by bytes and tinted by its group; the legend opens a group. */
 export function ReclaimMap({
   groups,
+  total,
   onOpen,
   onGroup,
 }: {
   groups: GroupView[];
+  /** All measured dev data, as a label. */
+  total: string;
   onOpen: (id: string) => void;
   onGroup: (id: string) => void;
 }) {
@@ -155,26 +157,24 @@ export function ReclaimMap({
   );
   if (items.length === 0) return null;
   return (
-    <section>
-      <SectionLabel>{t("reclaim.growth.map")}</SectionLabel>
-      <div className="px-2.5">
-        <Treemap items={items} onOpen={onOpen} label={t("reclaim.growth.mapLabel")} />
-        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1.5">
-          {groups.map((g) => (
-            <li key={g.id}>
-              <button
-                type="button"
-                onClick={() => onGroup(g.id)}
-                className="flex items-center gap-1.5 rounded-sm text-fine text-muted-foreground transition-colors duration-150 ease-out-quick hover:text-foreground"
-              >
-                <GroupSwatch id={g.id} />
-                {g.label}
-                <span className="tnum font-mono text-soft-foreground">{g.size}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <Card aria-label={t("reclaim.growth.map")}>
+      <CardHeader title={t("reclaim.growth.map")} subtitle={t("reclaim.growth.mapSub", { size: total })} />
+      <Treemap items={items} onOpen={onOpen} height={232} label={t("reclaim.growth.mapLabel")} />
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-3">
+        {groups.map((g) => (
+          <li key={g.id}>
+            <button
+              type="button"
+              onClick={() => onGroup(g.id)}
+              className="flex items-center gap-1.5 rounded-xs text-meta text-muted-foreground transition-colors duration-[var(--dur)] ease-out-quick hover:text-foreground"
+            >
+              <GroupSwatch id={g.id} />
+              {g.label}
+              <span className="tnum font-mono text-fine text-soft-foreground">{g.size}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
