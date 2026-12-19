@@ -137,5 +137,8 @@
   "orderList.moveDown": "Aşağı taşı",
   "orderList.moveDownItem": "{{title}} öğesini aşağı taşı",
   "stepper.smaller": "{{label}}: küçült",
-  "stepper.larger": "{{label}}: büyüt"
+  "stepper.larger": "{{label}}: büyüt",
+  "dialog.working": "Çalışıyor…",
+  "dialog.confirmAgain": "Onaylamak için yeniden tıklayın",
+  "toast.dismiss": "Kapat"
 }

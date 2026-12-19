@@ -295,6 +295,7 @@
   --text-figure: calc(24px * var(--text-scale));
   --text-view: calc(20px * var(--text-scale));
   --text-port: calc(15px * var(--text-scale));
+  --text-heading: calc(17px * var(--text-scale));
   --text-title: calc(14px * var(--text-scale));
   --text-body: calc(13px * var(--text-scale));
   --text-ui: calc(12.5px * var(--text-scale));

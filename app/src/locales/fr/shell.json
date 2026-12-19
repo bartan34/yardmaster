@@ -139,5 +139,8 @@
   "orderList.moveDown": "",
   "orderList.moveDownItem": "",
   "stepper.smaller": "",
-  "stepper.larger": ""
+  "stepper.larger": "",
+  "dialog.working": "",
+  "dialog.confirmAgain": "",
+  "toast.dismiss": ""
 }

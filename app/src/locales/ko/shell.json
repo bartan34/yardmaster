@@ -135,5 +135,8 @@
   "orderList.moveDown": "아래로 이동",
   "orderList.moveDownItem": "{{title}} 아래로 이동",
   "stepper.smaller": "{{label}}: 작게",
-  "stepper.larger": "{{label}}: 크게"
+  "stepper.larger": "{{label}}: 크게",
+  "dialog.working": "",
+  "dialog.confirmAgain": "",
+  "toast.dismiss": ""
 }

@@ -137,5 +137,8 @@
   "orderList.moveDown": "Move down",
   "orderList.moveDownItem": "Move {{title}} down",
   "stepper.smaller": "{{label}}: smaller",
-  "stepper.larger": "{{label}}: larger"
+  "stepper.larger": "{{label}}: larger",
+  "dialog.working": "Working…",
+  "dialog.confirmAgain": "Click again to confirm",
+  "toast.dismiss": "Dismiss"
 }
