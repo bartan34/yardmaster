@@ -31,7 +31,7 @@ export function PopoverCustomize({ settings }: { settings: AppSettings }) {
     <AnchoredMenu label={hidden > 0 ? t("settings.popoverCustomize.labelHidden", { count: hidden }) : t("settings.customizeNow")} icon={<Icon.Sliders />} width={260}>
       {() => (
         <div className="flex flex-col gap-1">
-          <span className="px-1 text-fine text-ink-3">{t("settings.popoverCustomize.sections")}</span>
+          <span className="px-1 text-fine text-muted-foreground">{t("settings.popoverCustomize.sections")}</span>
           <OrderList
             label={t("settings.popoverCustomize.sections")}
             items={sections.map((s) => ({ id: s.def.id, title: s.def.title, shown: !s.hidden }))}
@@ -40,7 +40,7 @@ export function PopoverCustomize({ settings }: { settings: AppSettings }) {
               save((cur) => ({ popover_sections_hidden: toggled(cur.popover_sections_hidden, id, on) }))
             }
           />
-          <div className="flex justify-between border-t border-line pt-1.5">
+          <div className="flex justify-between border-t border-border pt-1.5">
             <Button
               size="sm"
               variant="ghost"

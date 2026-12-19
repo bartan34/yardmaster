@@ -4,8 +4,8 @@ import { AgentMarks, Chevron, Empty, useOpenSet } from "./ConfigParts";
 
 /** Rule files first, then the skills index: series-1, series-2. */
 const SERIES: Record<ConfigBudgetComponent["key"], string> = {
-  rules: "bg-series-1",
-  skills: "bg-series-2",
+  rules: "bg-chart-1",
+  skills: "bg-chart-2",
 };
 
 /** One project's agent group as a stacked bar, scaled against the largest group shown. */
@@ -42,9 +42,9 @@ export function Budget({ rows }: { rows: ConfigBudget[] }) {
   for (const g of groups) for (const c of g.components) if (!legend.has(c.key)) legend.set(c.key, c.label);
   return (
     <div className="pt-2">
-      <p className="px-2.5 pb-1 text-meta text-ink-2 [text-wrap:pretty]">{t("config.budget.note")}</p>
+      <p className="px-2.5 pb-1 text-meta text-soft-foreground [text-wrap:pretty]">{t("config.budget.note")}</p>
       {legend.size > 1 && (
-        <div className="flex items-center gap-3 px-2.5 pb-1 text-fine text-ink-2">
+        <div className="flex items-center gap-3 px-2.5 pb-1 text-fine text-soft-foreground">
           {[...legend].map(([key, label]) => (
             <span key={key} className="inline-flex items-center gap-1.5">
               <Swatch kind={key} />
@@ -55,7 +55,7 @@ export function Budget({ rows }: { rows: ConfigBudget[] }) {
       )}
       {rows.map((b) => (
         <section key={b.key} className="pt-2">
-          <h3 className="truncate px-2.5 pb-0.5 font-mono text-meta font-semibold text-ink" title={b.project}>
+          <h3 className="truncate px-2.5 pb-0.5 font-mono text-meta font-semibold text-foreground" title={b.project}>
             {b.project}
           </h3>
           <ul className="flex flex-col gap-px">
@@ -63,7 +63,7 @@ export function Budget({ rows }: { rows: ConfigBudget[] }) {
               const id = `${b.key}:${g.agents.join("+")}`;
               const expanded = open.has(id);
               return (
-                <li key={id} className="rounded-row px-2.5 py-1.5 hover:bg-wash">
+                <li key={id} className="rounded-md px-2.5 py-1.5 hover:bg-muted">
                   <button
                     type="button"
                     aria-expanded={expanded}
@@ -73,14 +73,14 @@ export function Budget({ rows }: { rows: ConfigBudget[] }) {
                   >
                     <span className="flex w-full min-w-0 items-center gap-2 text-meta">
                       <Chevron open={expanded} />
-                      <AgentMarks ids={g.agent_ids} labels={g.agents} className="text-ink-2" />
-                      <span className="ml-auto shrink-0 font-mono text-ink tnum">{g.total_label}</span>
+                      <AgentMarks ids={g.agent_ids} labels={g.agents} className="text-soft-foreground" />
+                      <span className="ml-auto shrink-0 font-mono text-foreground tnum">{g.total_label}</span>
                     </span>
                     <span className="flex w-full items-center gap-2 pl-5">
                       <span className="min-w-0 flex-1">
                         <StackedBar group={g} max={max} />
                       </span>
-                      {g.mcp_note && <span className="shrink-0 text-fine text-ink-3">{g.mcp_note}</span>}
+                      {g.mcp_note && <span className="shrink-0 text-fine text-muted-foreground">{g.mcp_note}</span>}
                     </span>
                   </button>
                   {expanded && <GroupDetail group={g} />}
@@ -102,26 +102,26 @@ function GroupDetail({ group }: { group: ConfigBudgetGroup }) {
         <div key={c.key} className="flex flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
             <Swatch kind={c.key} />
-            <span className="font-semibold text-ink">{c.label}</span>
-            <span className="text-ink-3">{c.note}</span>
-            <span className="ml-auto font-mono text-ink tnum">{c.value}</span>
+            <span className="font-semibold text-foreground">{c.label}</span>
+            <span className="text-muted-foreground">{c.note}</span>
+            <span className="ml-auto font-mono text-foreground tnum">{c.value}</span>
           </div>
           <ul className="flex flex-col gap-px pl-3.5">
             {c.items.map((item) => (
               <li key={`${item.label}${item.detail}`} className="flex min-w-0 items-baseline gap-2" title={item.path ?? undefined}>
-                <span className={`min-w-0 truncate text-ink-2 ${item.path ? "font-mono" : ""}`}>{item.label}</span>
-                {item.detail && <span className="shrink-0 text-ink-3">{item.detail}</span>}
-                <span className="ml-auto shrink-0 font-mono text-ink-3 tnum">{item.value}</span>
+                <span className={`min-w-0 truncate text-soft-foreground ${item.path ? "font-mono" : ""}`}>{item.label}</span>
+                {item.detail && <span className="shrink-0 text-muted-foreground">{item.detail}</span>}
+                <span className="ml-auto shrink-0 font-mono text-muted-foreground tnum">{item.value}</span>
               </li>
             ))}
-            {c.more && <li className="text-ink-3">{c.more}</li>}
+            {c.more && <li className="text-muted-foreground">{c.more}</li>}
           </ul>
         </div>
       ))}
       {group.servers.length > 0 && (
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="shrink-0 text-ink-3">{t("config.budget.mcpNotSized")}</span>
-          <span className="min-w-0 truncate font-mono text-ink-2" title={group.servers.join("\n")}>
+          <span className="shrink-0 text-muted-foreground">{t("config.budget.mcpNotSized")}</span>
+          <span className="min-w-0 truncate font-mono text-soft-foreground" title={group.servers.join("\n")}>
             {group.servers.join(", ")}
           </span>
         </div>

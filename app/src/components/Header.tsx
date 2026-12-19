@@ -46,15 +46,15 @@ export function Header(p: Props) {
       <div className="flex items-center gap-2">
         <span className="flex items-center gap-1.5">
           {p.brand && (
-            <span className="text-ink" aria-hidden>
+            <span className="text-foreground" aria-hidden>
               <Mark accent />
             </span>
           )}
-          <span className="text-title font-semibold tracking-[-0.01em] text-ink">{p.name}</span>
+          <span className="text-title font-semibold tracking-[-0.01em] text-foreground">{p.name}</span>
         </span>
         {p.count !== undefined && (
           <span
-            className="tnum rounded-badge bg-wash px-1.5 py-px font-mono text-fine font-medium text-ink-2"
+            className="tnum rounded-xs bg-muted px-1.5 py-px font-mono text-fine font-medium text-soft-foreground"
             title={t("shell.header.listening", { count: p.count })}
           >
             {p.count}
@@ -100,7 +100,7 @@ export function Header(p: Props) {
 
       {p.search !== false && (
         <label className="group relative block">
-          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3 transition-colors group-focus-within:text-ink-2">
+          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-soft-foreground">
             <Icon.Search />
           </span>
           <input
@@ -113,7 +113,7 @@ export function Header(p: Props) {
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className="h-8 w-full rounded-control bg-field pr-9 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+            className="h-8 w-full rounded-sm bg-muted pr-9 pl-8 text-body text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
           />
           <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
             <Kbd>{keys("⌘F")}</Kbd>

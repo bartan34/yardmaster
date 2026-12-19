@@ -117,7 +117,7 @@ export function NowBoard({
     .map((t) => t.def);
   if (shown.length === 0) {
     return (
-      <p className="px-2.5 pt-3 text-meta text-ink-3">
+      <p className="px-2.5 pt-3 text-meta text-muted-foreground">
         {t("now.board.allHidden")}
       </p>
     );

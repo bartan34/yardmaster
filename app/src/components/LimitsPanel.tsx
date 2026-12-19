@@ -60,7 +60,7 @@ export function LimitsPanel({ limits, settings }: { limits: UsageLimits[] | null
         onHide={layout.hide}
       />
       <HiddenDrawer hidden={layout.hidden} onShow={layout.show} />
-      {layout.error && <p className="px-2.5 text-fine text-danger">{layout.error}</p>}
+      {layout.error && <p className="px-2.5 text-fine text-destructive-ink">{layout.error}</p>}
     </div>
   );
 }
@@ -75,7 +75,7 @@ function ToolLimits({ limits, now }: { limits: UsageLimits; now: number }) {
   if (limits.collapsed && !open) {
     const agent = agentId(limits.agent);
     return (
-      <div className="flex items-center gap-1 rounded-md hover:bg-wash">
+      <div className="flex items-center gap-1 rounded-md hover:bg-muted">
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -83,11 +83,11 @@ function ToolLimits({ limits, now }: { limits: UsageLimits; now: number }) {
           aria-label={t("usage.limits.collapsedLabel", { title: limits.title })}
           className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left"
         >
-          <span className="inline-flex items-center gap-1.5 text-meta text-ink-2">
+          <span className="inline-flex items-center gap-1.5 text-meta text-soft-foreground">
             <AgentTile agent={agent} label={limits.title} />
             {limits.title}
           </span>
-          <span className="tnum text-fine text-ink-3">
+          <span className="tnum text-fine text-muted-foreground">
             {limits.last_used_ms !== null
               ? t("usage.limits.lastUsed", { ago: ago(limits.last_used_ms, now) })
               : t("usage.limits.notUsedLately")}
@@ -121,7 +121,7 @@ function SideOff({ limits }: { limits: UsageLimits }) {
   return (
     <div className="flex flex-col gap-1 px-2.5 py-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-meta text-ink-2">
+        <span className="inline-flex items-center gap-1.5 text-meta text-soft-foreground">
           <AgentTile agent={agent} label={limits.title} />
           {limits.title}
         </span>
@@ -140,8 +140,8 @@ function SideOff({ limits }: { limits: UsageLimits }) {
           </Button>
         </span>
       </div>
-      {limits.missing && <p className="text-fine leading-snug text-ink-3 [text-wrap:pretty]">{limits.missing}</p>}
-      {problem && <p className="text-fine leading-snug text-danger">{problem}</p>}
+      {limits.missing && <p className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">{limits.missing}</p>}
+      {problem && <p className="text-fine leading-snug text-destructive-ink">{problem}</p>}
     </div>
   );
 }
@@ -198,11 +198,11 @@ function ToolLimitsOpen({ limits, now }: { limits: UsageLimits; now: number }) {
               {side.refreshing ? t("usage.limits.refreshing") : t("usage.limits.refresh")}
             </Button>
           ) : limits.at_ms !== null ? (
-            <span className="tnum text-fine text-ink-3" title={limits.as_of}>
+            <span className="tnum text-fine text-muted-foreground" title={limits.as_of}>
               {t("usage.limits.updated", { ago: ago(limits.at_ms, now) })}
             </span>
           ) : (
-            <span className="text-fine text-ink-3">{t("usage.limits.noLocalData")}</span>
+            <span className="text-fine text-muted-foreground">{t("usage.limits.noLocalData")}</span>
             )}
           </span>
         }
@@ -214,20 +214,20 @@ function ToolLimitsOpen({ limits, now }: { limits: UsageLimits; now: number }) {
       </SectionLabel>
       <div className="flex flex-col gap-2.5 px-2.5 pt-0.5 pb-1.5">
         {via && (
-          <p className="tnum text-fine text-ink-3" title={limits.as_of}>
+          <p className="tnum text-fine text-muted-foreground" title={limits.as_of}>
             {via}
           </p>
         )}
         {keychainWait && (
-          <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">
+          <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">
             {keychainWait}
           </p>
         )}
-        {limits.detail && <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">{limits.detail}</p>}
-        {fetchError && <p className="text-meta leading-snug text-danger [text-wrap:pretty]">{fetchError}</p>}
+        {limits.detail && <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{limits.detail}</p>}
+        {fetchError && <p className="text-meta leading-snug text-destructive-ink [text-wrap:pretty]">{fetchError}</p>}
         {fetch?.setup && !fetchError && <ClaudeSignIn setup={fetch.setup} onCheck={refresh} />}
         {limits.missing && limits.missing !== fetchError && (
-          <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">{limits.missing}</p>
+          <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{limits.missing}</p>
         )}
         {noReading && agent === "claude-code" && (!fetch || fetch.source === "off") && <StatusLineSetup withCopy />}
         <SortableCards
@@ -254,9 +254,9 @@ function ToolLimitsOpen({ limits, now }: { limits: UsageLimits; now: number }) {
           onHide={bars.hide}
         />
         <HiddenBars hidden={bars.hidden} onShow={bars.show} />
-        {bars.error && <p className="text-fine text-danger">{bars.error}</p>}
-        {limits.resets && <p className="tnum text-fine text-ink-3">{limits.resets}</p>}
-        {limits.stale && <p className="text-fine text-ink-3">{limits.stale}</p>}
+        {bars.error && <p className="text-fine text-destructive-ink">{bars.error}</p>}
+        {limits.resets && <p className="tnum text-fine text-muted-foreground">{limits.resets}</p>}
+        {limits.stale && <p className="text-fine text-muted-foreground">{limits.stale}</p>}
         {limits.gemini_setup && <GeminiConnect setup={limits.gemini_setup} onCheck={refreshSide} />}
       </div>
     </section>
@@ -286,7 +286,7 @@ export function GeminiConnect({ setup, onCheck }: { setup: GeminiSetup; onCheck:
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">
+      <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">
         {t("usage.gemini.note")}
       </p>
       <div>
@@ -295,13 +295,13 @@ export function GeminiConnect({ setup, onCheck }: { setup: GeminiSetup; onCheck:
         </Button>
       </div>
       {open && (
-        <ol className="flex flex-col gap-1.5 rounded-control bg-wash px-2.5 py-2 text-meta leading-snug text-ink-2">
+        <ol className="flex flex-col gap-1.5 rounded-sm bg-muted px-2.5 py-2 text-meta leading-snug text-soft-foreground">
           {setup.reason === "signed_out" && command !== null ? (
             <>
               <li className="flex flex-col gap-1">
                 <span>{t("usage.gemini.step1Terminal")}</span>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 break-all font-mono text-fine text-ink">{command}</span>
+                  <span className="min-w-0 break-all font-mono text-fine text-foreground">{command}</span>
                   <Button size="sm" variant="tint" onClick={copy} title={t("usage.gemini.copyCommand")}>
                     {copied ? t("usage.gemini.copied") : t("usage.gemini.copy")}
                   </Button>
@@ -355,7 +355,7 @@ export function ClaudeSignIn({ setup, onCheck }: { setup: ClaudeSetup; onCheck: 
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">
+      <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">
         {setup === "signed_out"
           ? t("usage.claude.signedOutNote")
           : t("usage.claude.noSignInNote")}
@@ -366,11 +366,11 @@ export function ClaudeSignIn({ setup, onCheck }: { setup: ClaudeSetup; onCheck: 
         </Button>
       </div>
       {open && (
-        <ol className="flex flex-col gap-1.5 rounded-control bg-wash px-2.5 py-2 text-meta leading-snug text-ink-2">
+        <ol className="flex flex-col gap-1.5 rounded-sm bg-muted px-2.5 py-2 text-meta leading-snug text-soft-foreground">
           <li className="flex flex-col gap-1">
             <span>{t("usage.claude.step1Terminal")}</span>
             <span className="flex items-center justify-between gap-2">
-              <span className="min-w-0 break-all font-mono text-fine text-ink">{command}</span>
+              <span className="min-w-0 break-all font-mono text-fine text-foreground">{command}</span>
               <Button size="sm" variant="tint" onClick={copy} title={t("usage.claude.copyCommand")}>
                 {copied ? t("usage.claude.copied") : t("usage.claude.copy")}
               </Button>

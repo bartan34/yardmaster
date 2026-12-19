@@ -126,7 +126,7 @@ export function ReclaimTarget({
     return (
       <div className="flex flex-col items-start gap-2 px-3 py-2">
         {back}
-        <p className="text-meta text-danger [text-wrap:pretty]">{error}</p>
+        <p className="text-meta text-destructive-ink [text-wrap:pretty]">{error}</p>
         <Button size="sm" onClick={() => void load()}>
           {t("reclaim.view.retry")}
         </Button>
@@ -152,28 +152,28 @@ export function ReclaimTarget({
       <div className="flex flex-col gap-1.5">
         <div>{back}</div>
         <div className="flex items-baseline gap-2">
-          <h2 className="min-w-0 truncate text-title font-semibold text-ink" title={row.name}>
+          <h2 className="min-w-0 truncate text-title font-semibold text-foreground" title={row.name}>
             {row.name}
           </h2>
           <ClassTag cls={row.class} label={row.class_label} />
           {row.via && <ViaTag via={row.via} />}
-          <span className="tnum ml-auto shrink-0 font-mono text-ui text-ink">{row.size}</span>
+          <span className="tnum ml-auto shrink-0 font-mono text-ui text-foreground">{row.size}</span>
         </div>
-        <p className="text-meta text-ink-3 [text-wrap:pretty]">{row.meta}</p>
+        <p className="text-meta text-muted-foreground [text-wrap:pretty]">{row.meta}</p>
       </div>
 
-      <div className="flex flex-col gap-2 text-meta text-ink-2 [text-wrap:pretty]">
+      <div className="flex flex-col gap-2 text-meta text-soft-foreground [text-wrap:pretty]">
         <p>{detail.about}</p>
-        <p className="rounded-control bg-wash px-2 py-1.5">
-          <span className="font-medium text-ink">{t("reclaim.overview.whenItGoes")} </span>
+        <p className="rounded-sm bg-muted px-2 py-1.5">
+          <span className="font-medium text-foreground">{t("reclaim.overview.whenItGoes")} </span>
           {detail.after}
         </p>
       </div>
 
-      {error && <p className="text-meta text-danger [text-wrap:pretty]">{error}</p>}
+      {error && <p className="text-meta text-destructive-ink [text-wrap:pretty]">{error}</p>}
 
       {detail.busy && (
-        <p className="flex items-start gap-1.5 text-meta text-accent-ink [text-wrap:pretty]">
+        <p className="flex items-start gap-1.5 text-meta text-primary-ink [text-wrap:pretty]">
           <span className="mt-px shrink-0">
             <Icon.Clock />
           </span>
@@ -183,10 +183,10 @@ export function ReclaimTarget({
 
       {handoff && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-meta text-ink-2 [text-wrap:pretty]">{handoff.how}</p>
+          <p className="text-meta text-soft-foreground [text-wrap:pretty]">{handoff.how}</p>
           {handoff.command && (
-            <div className="flex items-center gap-2 rounded-control bg-wash px-2 py-1">
-              <code className="min-w-0 flex-1 truncate font-mono text-meta text-ink" title={handoff.command}>
+            <div className="flex items-center gap-2 rounded-sm bg-muted px-2 py-1">
+              <code className="min-w-0 flex-1 truncate font-mono text-meta text-foreground" title={handoff.command}>
                 {handoff.command}
               </code>
               <Button
@@ -218,7 +218,7 @@ export function ReclaimTarget({
               )}
             </div>
           )}
-          {handoff.app && <p className="text-fine text-ink-3">{t("reclaim.target.managedBy", { app: handoff.app })}</p>}
+          {handoff.app && <p className="text-fine text-muted-foreground">{t("reclaim.target.managedBy", { app: handoff.app })}</p>}
           {running && (
             <OwnerSheet
               target={id}
@@ -247,7 +247,7 @@ export function ReclaimTarget({
             <SectionLabel
               trailing={
                 movable.length > 0 ? (
-                  <span className="tnum font-mono text-fine text-ink-3">{t("reclaim.target.selected", { count: chosen.length })}</span>
+                  <span className="tnum font-mono text-fine text-muted-foreground">{t("reclaim.target.selected", { count: chosen.length })}</span>
                 ) : undefined
               }
             >
@@ -275,7 +275,7 @@ export function ReclaimTarget({
             {detail.items.map((item) => (
               <li key={item.path}>
                 <label
-                  className={`flex items-center gap-2 rounded-control px-1 py-1 focus-within:bg-wash hover:bg-wash ${
+                  className={`flex items-center gap-2 rounded-sm px-1 py-1 focus-within:bg-muted hover:bg-muted ${
                     item.movable ? "cursor-pointer" : ""
                   }`}
                 >
@@ -284,7 +284,7 @@ export function ReclaimTarget({
                       {item.movable && (
                         <input
                           type="checkbox"
-                          className="size-3.5 accent-[var(--accent)]"
+                          className="size-3.5 accent-[var(--primary)]"
                           checked={picked.has(item.path)}
                           disabled={cleaning}
                           onChange={() => toggle(item.path)}
@@ -293,11 +293,11 @@ export function ReclaimTarget({
                     </span>
                   )}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-ui text-ink" title={item.label}>
+                    <span className="truncate text-ui text-foreground" title={item.label}>
                       {item.label}
                     </span>
                     <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate text-fine text-ink-3" title={item.detail}>
+                      <span className="truncate text-fine text-muted-foreground" title={item.detail}>
                         {item.detail}
                       </span>
                       {/* A button inside the label does not tick the box. */}
@@ -306,7 +306,7 @@ export function ReclaimTarget({
                           type="button"
                           aria-expanded={shown.has(item.path)}
                           onClick={() => togglePaths(item.path)}
-                          className="shrink-0 rounded-control text-fine text-accent-ink hover:underline"
+                          className="shrink-0 rounded-sm text-fine text-primary-ink hover:underline"
                         >
                           {shown.has(item.path) ? t("reclaim.target.hidePaths") : t("reclaim.target.showPaths")}
                         </button>
@@ -314,35 +314,35 @@ export function ReclaimTarget({
                     </span>
                     {shown.has(item.path) && <Paths paths={item.paths} />}
                     {item.note && (
-                      <span className="truncate text-fine text-ink-3" title={item.note}>
+                      <span className="truncate text-fine text-muted-foreground" title={item.note}>
                         {item.note}
                       </span>
                     )}
-                    {item.keep && <span className="truncate text-fine text-accent-ink">{item.keep}</span>}
+                    {item.keep && <span className="truncate text-fine text-primary-ink">{item.keep}</span>}
                   </span>
-                  <span className="shrink-0 text-right text-fine text-ink-3">
+                  <span className="shrink-0 text-right text-fine text-muted-foreground">
                     {item.age}
                     {item.frees && <span className="block">{item.frees}</span>}
                   </span>
-                  <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-ink">{item.size}</span>
+                  <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{item.size}</span>
                 </label>
               </li>
             ))}
           </ul>
           {detail.more > 0 && (
-            <p className="px-1 pt-1 text-fine text-ink-3">{t("reclaim.target.moreHidden", { count: detail.more })}</p>
+            <p className="px-1 pt-1 text-fine text-muted-foreground">{t("reclaim.target.moreHidden", { count: detail.more })}</p>
           )}
         </section>
       )}
 
       {detail.roots.length > 0 && (
-        <p className="text-fine text-ink-3 [text-wrap:pretty]">
+        <p className="text-fine text-muted-foreground [text-wrap:pretty]">
           {t("reclaim.target.roots", { roots: detail.roots.join(", ") })}
         </p>
       )}
 
       {movable.length > 0 && (
-        <div className="sticky bottom-0 -mx-3 border-t border-line bg-surface px-3 py-2">
+        <div className="sticky bottom-0 -mx-3 border-t border-border bg-background px-3 py-2">
           {cleaning ? (
             <CleanSheet
               selection={{
@@ -360,8 +360,8 @@ export function ReclaimTarget({
             />
           ) : (
             <div className="flex items-center gap-3">
-              <p className="min-w-0 flex-1 truncate text-fine text-ink-3">
-                <span className="tnum text-ink-2">
+              <p className="min-w-0 flex-1 truncate text-fine text-muted-foreground">
+                <span className="tnum text-soft-foreground">
                   {t("reclaim.room.picked", { count: chosen.length })}
                 </span>
                 {` · ${t("reclaim.room.confirmNote")}`}
@@ -459,15 +459,15 @@ function OwnerSheet({
 
   if (state.phase === "loading") {
     return (
-      <div className="rise rounded-control bg-wash px-2 py-2 text-meta">
-        <p className="px-0.5 text-ink-3">{t("reclaim.target.asking")}</p>
+      <div className="rise rounded-sm bg-muted px-2 py-2 text-meta">
+        <p className="px-0.5 text-muted-foreground">{t("reclaim.target.asking")}</p>
       </div>
     );
   }
   if (state.phase === "failed") {
     return (
-      <div className="rise flex items-center gap-1.5 rounded-control bg-wash px-2 py-2 text-meta">
-        <p className="mr-auto px-0.5 text-danger [text-wrap:pretty]">{state.message}</p>
+      <div className="rise flex items-center gap-1.5 rounded-sm bg-muted px-2 py-2 text-meta">
+        <p className="mr-auto px-0.5 text-destructive-ink [text-wrap:pretty]">{state.message}</p>
         <Button onClick={onClose}>{t("reclaim.clean.close")}</Button>
       </div>
     );
@@ -476,23 +476,23 @@ function OwnerSheet({
   const { preview } = state;
   const busy = state.phase === "running";
   return (
-    <div className="rise flex flex-col gap-1.5 rounded-control bg-wash px-2 py-2 text-meta">
-      <code className="break-all px-0.5 font-mono text-fine text-ink-2">{preview.command}</code>
+    <div className="rise flex flex-col gap-1.5 rounded-sm bg-muted px-2 py-2 text-meta">
+      <code className="break-all px-0.5 font-mono text-fine text-soft-foreground">{preview.command}</code>
       {preview.items.length > 0 && (
         <ul className="scroll flex max-h-48 flex-col gap-px overflow-y-auto">
           {preview.items.map((item) => (
             <li key={`${item.id}\u0000${item.path ?? ""}`}>
               <label
-                className={`grid items-center gap-3 rounded-row px-1.5 py-1 ${
+                className={`grid items-center gap-3 rounded-md px-1.5 py-1 ${
                   preview.picks ? "grid-cols-[16px_minmax(0,1fr)_64px]" : "grid-cols-[minmax(0,1fr)_64px]"
-                } ${preview.picks && !item.blocked ? "cursor-pointer hover:bg-wash-2" : ""}`}
+                } ${preview.picks && !item.blocked ? "cursor-pointer hover:bg-accent" : ""}`}
               >
                 {preview.picks && (
                   <span className="flex w-4 items-center">
                     {!item.blocked && (
                       <input
                         type="checkbox"
-                        className="size-3.5 accent-[var(--accent)]"
+                        className="size-3.5 accent-[var(--primary)]"
                         checked={ticked.has(item.id)}
                         disabled={busy}
                         onChange={() => toggle(item.id)}
@@ -501,24 +501,24 @@ function OwnerSheet({
                   </span>
                 )}
                 <div className="min-w-0">
-                  <div className="truncate text-ui text-ink" title={item.label}>
+                  <div className="truncate text-ui text-foreground" title={item.label}>
                     {item.label}
                   </div>
                   {(item.blocked ?? item.note) && (
                     <div
-                      className={`truncate text-fine ${item.blocked ? "text-accent-ink" : "text-ink-3"}`}
+                      className={`truncate text-fine ${item.blocked ? "text-primary-ink" : "text-muted-foreground"}`}
                       title={item.blocked ?? item.note ?? undefined}
                     >
                       {item.blocked ?? item.note}
                     </div>
                   )}
                   {item.path && (
-                    <div className="truncate text-fine text-ink-3" title={item.path}>
+                    <div className="truncate text-fine text-muted-foreground" title={item.path}>
                       {item.path}
                     </div>
                   )}
                 </div>
-                <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
+                <span className="tnum text-right font-mono text-fine text-soft-foreground">{item.size}</span>
               </label>
             </li>
           ))}
@@ -526,16 +526,16 @@ function OwnerSheet({
       )}
       {preview.store && (
         <p className="flex items-baseline gap-2 px-0.5">
-          <span className="min-w-0 truncate text-ink-2" title={preview.store}>
+          <span className="min-w-0 truncate text-soft-foreground" title={preview.store}>
             {t("reclaim.target.store", { store: preview.store })}
           </span>
-          <span className="tnum ml-auto shrink-0 font-mono text-fine text-ink-2">{t("reclaim.growth.now", { size: preview.total })}</span>
+          <span className="tnum ml-auto shrink-0 font-mono text-fine text-soft-foreground">{t("reclaim.growth.now", { size: preview.total })}</span>
         </p>
       )}
-      <p className="px-0.5 text-fine text-ink-3 [text-wrap:pretty]">{preview.note}</p>
+      <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">{preview.note}</p>
       <div className="flex items-center justify-end gap-1.5">
         {busy ? (
-          <span className="text-ink-2">{t("reclaim.target.running")}</span>
+          <span className="text-soft-foreground">{t("reclaim.target.running")}</span>
         ) : (
           <>
             <Button onClick={onClose}>{t("reclaim.clean.cancel")}</Button>
@@ -568,14 +568,14 @@ function OwnerNote({ result, onDismiss }: { result: OwnerResult; onDismiss: () =
   const { t } = useT();
   const tone =
     result.result === "done"
-      ? "text-live"
+      ? "text-success-ink"
       : result.result === "partial"
-        ? "text-accent-ink"
+        ? "text-primary-ink"
         : result.result === "failed"
-          ? "text-danger"
-          : "text-ink-2";
+          ? "text-destructive-ink"
+          : "text-soft-foreground";
   return (
-    <div className="rise flex flex-col gap-1 rounded-control bg-wash px-2 py-1.5 text-meta">
+    <div className="rise flex flex-col gap-1 rounded-sm bg-muted px-2 py-1.5 text-meta">
       <div className="flex items-center gap-1.5">
         <span className={`mr-auto inline-flex items-center gap-1 [text-wrap:pretty] ${tone}`}>
           {result.result === "done" && <Icon.Check />}
@@ -586,7 +586,7 @@ function OwnerNote({ result, onDismiss }: { result: OwnerResult; onDismiss: () =
         </Button>
       </div>
       {result.output && (
-        <details className="px-0.5 text-fine text-ink-3">
+        <details className="px-0.5 text-fine text-muted-foreground">
           <summary className="cursor-default select-none">{t("reclaim.target.output")}</summary>
           <pre className="mt-1 whitespace-pre-wrap break-all font-mono">{result.output}</pre>
         </details>

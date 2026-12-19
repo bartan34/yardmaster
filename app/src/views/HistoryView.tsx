@@ -177,7 +177,7 @@ export function HistoryView({
         title={t("history.title")}
         subtitle={
           flash ? (
-            <span className="rise text-accent-ink">{flash}</span>
+            <span className="rise text-primary-ink">{flash}</span>
           ) : show === "sessions" ? (
             subtitle
           ) : (
@@ -213,7 +213,7 @@ export function HistoryView({
         <>
           <div className="px-5 pb-2">
             <label className="group relative block">
-              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3 transition-colors group-focus-within:text-ink-2">
+              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-soft-foreground">
                 <Icon.Search />
               </span>
               <input
@@ -225,7 +225,7 @@ export function HistoryView({
                 spellCheck={false}
                 autoCorrect="off"
                 autoCapitalize="off"
-                className="h-8 w-full rounded-control bg-field pr-9 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+                className="h-8 w-full rounded-sm bg-muted pr-9 pl-8 text-body text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
               />
               <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
                 <Kbd>{keys("⌘F")}</Kbd>
@@ -234,7 +234,7 @@ export function HistoryView({
           </div>
 
           {data && visible.length > 0 && (
-            <div className="grid grid-cols-[minmax(0,1fr)_96px_112px_52px_64px_72px] gap-3 border-b border-line px-[26px] pb-1.5 text-fine text-ink-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_96px_112px_52px_64px_72px] gap-3 border-b border-border px-[26px] pb-1.5 text-fine text-muted-foreground">
               <span>{t("history.col.session")}</span>
               <span>{t("history.col.agent")}</span>
               <span>{t("history.col.active")}</span>
@@ -245,7 +245,7 @@ export function HistoryView({
           )}
 
           <main className="scroll flex-1 overflow-y-auto px-4 pt-1 pb-4">
-            {error && <p className="mx-1 mb-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p>}
+            {error && <p className="mx-1 mb-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{error}</p>}
             {!data ? (
               <SkeletonRows count={6} />
             ) : visible.length === 0 ? (
@@ -315,17 +315,17 @@ function SessionItem({
   const meta = [d.project, s.git_branch ? `⎇ ${s.git_branch}` : null, d.models || null].filter(Boolean).join(" · ");
 
   return (
-    <li data-session-key={row.key} className={`rounded-row ${open ? "bg-wash" : ""}`}>
+    <li data-session-key={row.key} className={`rounded-md ${open ? "bg-muted" : ""}`}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="grid w-full grid-cols-[minmax(0,1fr)_96px_112px_52px_64px_72px] items-center gap-3 rounded-row px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-wash"
+        className="grid w-full grid-cols-[minmax(0,1fr)_96px_112px_52px_64px_72px] items-center gap-3 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-muted"
       >
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
             <span
-              className={`truncate text-title font-title ${d.untitled ? "text-ink-3" : d.from_prompt ? "text-ink-2" : "text-ink"}`}
+              className={`truncate text-title font-medium ${d.untitled ? "text-muted-foreground" : d.from_prompt ? "text-soft-foreground" : "text-foreground"}`}
               title={d.title}
             >
               {d.title}
@@ -336,17 +336,17 @@ function SessionItem({
               </Badge>
             ))}
           </span>
-          <span className="block truncate text-meta text-ink-3" title={meta}>
+          <span className="block truncate text-meta text-muted-foreground" title={meta}>
             {meta}
             {hit ? ` · ${hit.matches}` : ""}
           </span>
           {hit?.snippets.map((sn, i) => <Snippet key={i} snippet={sn} />)}
         </span>
-        <span className="truncate text-meta text-ink-2">{d.agent}</span>
-        <span className="truncate text-meta text-ink-3">{d.active ?? ""}</span>
-        <span className="tnum text-right font-mono text-meta text-ink-2">{s.turns}</span>
-        <span className="tnum text-right font-mono text-meta text-ink-2">{d.tokens}</span>
-        <span className="tnum text-right font-mono text-meta text-ink-2">{d.size}</span>
+        <span className="truncate text-meta text-soft-foreground">{d.agent}</span>
+        <span className="truncate text-meta text-muted-foreground">{d.active ?? ""}</span>
+        <span className="tnum text-right font-mono text-meta text-soft-foreground">{s.turns}</span>
+        <span className="tnum text-right font-mono text-meta text-soft-foreground">{d.tokens}</span>
+        <span className="tnum text-right font-mono text-meta text-soft-foreground">{d.size}</span>
       </button>
 
       {open && (
@@ -354,12 +354,12 @@ function SessionItem({
           {d.prompt && (
             <>
               <Term>{t("history.row.asked")}</Term>
-              <span className="line-clamp-3 text-ink-2">{d.prompt}</span>
+              <span className="line-clamp-3 text-soft-foreground">{d.prompt}</span>
             </>
           )}
           <Term>{t("history.row.id")}</Term>
           <span className="flex min-w-0 items-center gap-2">
-            <span className="tnum truncate font-mono text-ink-2">{s.id}</span>
+            <span className="tnum truncate font-mono text-soft-foreground">{s.id}</span>
             <Button size="sm" icon={<Icon.Copy />} onClick={() => onCopy(s.id, t("history.copied.sessionId"))}>
               {t("history.copy")}
             </Button>
@@ -368,7 +368,7 @@ function SessionItem({
             <>
               <Term>{t("history.row.resume")}</Term>
               <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-mono text-ink-2">{d.resume}</span>
+                <span className="truncate font-mono text-soft-foreground">{d.resume}</span>
                 <Button size="sm" icon={<Icon.Copy />} onClick={() => onCopy(d.resume ?? "", t("history.copied.resume"))}>
                   {t("history.copy")}
                 </Button>
@@ -376,13 +376,13 @@ function SessionItem({
             </>
           )}
           <Term>{t("history.row.folder")}</Term>
-          <span className="truncate font-mono text-ink-2" title={s.cwd ?? undefined}>
+          <span className="truncate font-mono text-soft-foreground" title={s.cwd ?? undefined}>
             {d.folder ?? t("history.row.notRecorded")}
           </span>
           {s.agent_version && (
             <>
               <Term>{t("history.row.version")}</Term>
-              <span className="text-ink-2">
+              <span className="text-soft-foreground">
                 {d.agent} {s.agent_version}
               </span>
             </>
@@ -390,14 +390,14 @@ function SessionItem({
           {s.last_activity_at && (
             <>
               <Term>{t("history.row.activity")}</Term>
-              <span className="tnum font-mono text-ink-2">
+              <span className="tnum font-mono text-soft-foreground">
                 {s.started_at ? `${s.started_at} → ` : ""}
                 {s.last_activity_at}
               </span>
             </>
           )}
           <Term>{t("history.row.onDisk")}</Term>
-          <span className="text-ink-2">
+          <span className="text-soft-foreground">
             {s.store
               ? t("history.disk.inStore", { size: d.size, store: s.store.split(/[\\/]/).pop() ?? s.store })
               : t("history.disk.inPaths", { size: d.size, count: s.paths.length })}
@@ -410,7 +410,7 @@ function SessionItem({
                 <Button size="sm" variant="tint" icon={<Icon.Download />} disabled={exporting} onClick={() => save(true)}>
                   {exporting ? t("history.export.saving") : t("history.export.markdown")}
                 </Button>
-                <span className="text-ink-3">{t("history.export.note")}</span>
+                <span className="text-muted-foreground">{t("history.export.note")}</span>
                 <Button size="sm" disabled={exporting} onClick={() => save(false)} title={t("history.export.unmaskedTitle")}>
                   {t("history.export.unmasked")}
                 </Button>
@@ -426,15 +426,15 @@ function SessionItem({
 /** `You: …before **match** after…` under a row that matched by content. */
 function Snippet({ snippet }: { snippet: SnippetLine }) {
   return (
-    <span className="block truncate text-meta text-ink-2">
-      <span className="text-ink-3">{snippet.who}: </span>
+    <span className="block truncate text-meta text-soft-foreground">
+      <span className="text-muted-foreground">{snippet.who}: </span>
       {snippet.before}
-      <mark className="rounded-badge bg-accent/25 px-px text-ink">{snippet.matched}</mark>
+      <mark className="rounded-xs bg-primary/25 px-px text-foreground">{snippet.matched}</mark>
       {snippet.after}
     </span>
   );
 }
 
 function Term({ children }: { children: React.ReactNode }) {
-  return <span className="pt-px text-ui text-ink-3">{children}</span>;
+  return <span className="pt-px text-ui text-muted-foreground">{children}</span>;
 }

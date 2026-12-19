@@ -12,7 +12,7 @@ const BASELINE_HOURS = 24;
 function SecHead({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2 pt-1 pb-1.5 pl-0.5">
-      <h3 className="text-meta font-semibold text-ink">{title}</h3>
+      <h3 className="text-meta font-semibold text-foreground">{title}</h3>
       {trailing}
     </div>
   );
@@ -63,8 +63,8 @@ export function SpotlightNow({ impact, potential }: { impact: Impact | null; pot
               : t("spotlight.now.baselineCollecting")
           }
         >
-          <div className="h-1 overflow-hidden rounded-[2px] bg-series-1/22">
-            <div className="h-full rounded-[2px] bg-series-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
+          <div className="h-1 overflow-hidden rounded-[2px] bg-chart-1/22">
+            <div className="h-full rounded-[2px] bg-chart-1" style={{ width: `${(baseline / BASELINE_HOURS) * 100}%` }} />
           </div>
         </StatCard>
       </div>

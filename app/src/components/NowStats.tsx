@@ -26,20 +26,20 @@ export function NowCard({
 }) {
   const body = (
     <>
-      <span className="truncate text-meta text-ink-3">{label}</span>
-      <span className="tnum truncate font-mono text-figure font-semibold tracking-[-0.02em] text-ink">{value}</span>
-      {detail && <span className="flex flex-col gap-0.5 text-meta text-ink-3">{detail}</span>}
+      <span className="truncate text-meta text-muted-foreground">{label}</span>
+      <span className="tnum truncate font-mono text-figure font-semibold tracking-[-0.02em] text-foreground">{value}</span>
+      {detail && <span className="flex flex-col gap-0.5 text-meta text-muted-foreground">{detail}</span>}
       {graphic && <div className="mt-auto min-w-0 pt-2">{graphic}</div>}
     </>
   );
-  const shape = "flex h-full min-w-0 flex-col gap-1 rounded-row bg-wash px-3 py-2.5 text-left";
+  const shape = "flex h-full min-w-0 flex-col gap-1 rounded-md bg-muted px-3 py-2.5 text-left";
   if (!onOpen) return <section className={shape}>{body}</section>;
   return (
     <button
       type="button"
       title={openTitle}
       onClick={onOpen}
-      className={`${shape} transition-colors duration-150 ease-out-quick hover:bg-wash-2`}
+      className={`${shape} transition-colors duration-150 ease-out-quick hover:bg-accent`}
     >
       {body}
     </button>
@@ -53,9 +53,9 @@ const STATE_KEY = {
 } as const;
 
 const STATE_COLOR: Record<"working" | "waiting" | "idle", string> = {
-  working: "var(--series-2)",
-  waiting: "var(--accent)",
-  idle: "var(--ink-3)",
+  working: "var(--chart-2)",
+  waiting: "var(--primary)",
+  idle: "var(--muted-foreground)",
 };
 
 function stateOf(s: LiveStatus): "working" | "waiting" | "idle" {
@@ -87,7 +87,7 @@ export function AgentsTile({ agents }: { agents: AgentsPayload | null }) {
         agents && (
           <>
             {waiting > 0 ? (
-              <span className="text-accent-ink">{t("now.agentsTile.waiting", { n: waiting })}</span>
+              <span className="text-primary-ink">{t("now.agentsTile.waiting", { n: waiting })}</span>
             ) : (
               <span>{running > 0 ? t("now.agentsTile.noneWaiting") : t("now.agentsTile.nothingRunning")}</span>
             )}
@@ -118,13 +118,13 @@ export function AgentsTile({ agents }: { agents: AgentsPayload | null }) {
                   />
                 ))}
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-fine text-ink-3">
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-fine text-muted-foreground">
               {counts
                 .filter((c) => c.n > 0)
                 .map((c) => (
                   <span key={c.state} className="inline-flex items-center gap-1.5">
                     <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: STATE_COLOR[c.state] }} />
-                    <span className="tnum font-mono text-ink-2">{c.n}</span> {t(STATE_KEY[c.state])}
+                    <span className="tnum font-mono text-soft-foreground">{c.n}</span> {t(STATE_KEY[c.state])}
                   </span>
                 ))}
               {running === 0 && <span>{t("now.agentsTile.noSessions")}</span>}
@@ -134,8 +134,8 @@ export function AgentsTile({ agents }: { agents: AgentsPayload | null }) {
                 {[...perTool.entries()].slice(0, 3).map(([id, tool]) => (
                   <li key={id} className="flex items-center gap-1.5 text-fine">
                     <VendorDot agent={id} />
-                    <span className="min-w-0 flex-1 truncate text-ink-3">{tool.label}</span>
-                    <span className="tnum shrink-0 font-mono text-ink-2">{tool.n}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{tool.label}</span>
+                    <span className="tnum shrink-0 font-mono text-soft-foreground">{tool.n}</span>
                   </li>
                 ))}
               </ul>
@@ -170,10 +170,10 @@ export function DiskTile({ space, onOpen }: { space: SpacePayload | null; onOpen
         space && (
           <>
             <span className="tnum">
-              {rich("now.diskTile.safe", { size: space.safe_label }, { v: (s) => <span className="font-mono text-ink-2">{s}</span> })}
+              {rich("now.diskTile.safe", { size: space.safe_label }, { v: (s) => <span className="font-mono text-soft-foreground">{s}</span> })}
               {space.scanning && ` · ${t("now.diskTile.measuring")}`}
             </span>
-            {disk?.low && <span className="text-accent-ink">{t("now.diskTile.low")}</span>}
+            {disk?.low && <span className="text-primary-ink">{t("now.diskTile.low")}</span>}
           </>
         )
       }
@@ -190,11 +190,11 @@ export function DiskTile({ space, onOpen }: { space: SpacePayload | null; onOpen
                   aria-label={t("now.diskTile.usedShare", { pct: Math.round(disk.used_share * 100), total: disk.total_label })}
                 >
                   <span
-                    className={`block h-full rounded-full ${disk.low ? "bg-accent" : "bg-ink-3"}`}
+                    className={`block h-full rounded-full ${disk.low ? "bg-primary" : "bg-muted-foreground"}`}
                     style={{ width: `${Math.max(2, Math.min(100, disk.used_share * 100))}%` }}
                   />
                 </span>
-                <span className="tnum text-fine text-ink-3">{t("now.diskTile.usedShare", { pct: Math.round(disk.used_share * 100), total: disk.total_label })}</span>
+                <span className="tnum text-fine text-muted-foreground">{t("now.diskTile.usedShare", { pct: Math.round(disk.used_share * 100), total: disk.total_label })}</span>
               </div>
             )}
             {top.length > 0 && (
@@ -202,12 +202,12 @@ export function DiskTile({ space, onOpen }: { space: SpacePayload | null; onOpen
                 {top.map((tg) => (
                   <li key={tg.id} className="flex flex-col gap-0.5">
                     <span className="flex items-baseline gap-2 text-fine">
-                      <span className="min-w-0 flex-1 truncate text-ink-3" title={`${tg.name} · ${tg.class_label}`}>
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={`${tg.name} · ${tg.class_label}`}>
                         {tg.name}
                       </span>
-                      <span className="tnum shrink-0 font-mono text-ink-2">{tg.size}</span>
+                      <span className="tnum shrink-0 font-mono text-soft-foreground">{tg.size}</span>
                     </span>
-                    <span className="block h-1 rounded-[2px] bg-wash-2" aria-hidden>
+                    <span className="block h-1 rounded-[2px] bg-accent" aria-hidden>
                       <span
                         className={`block h-full rounded-[2px] ${classFill(tg.class)}`}
                         style={{ width: `${largest > 0 ? Math.max(2, (tg.bytes / largest) * 100) : 0}%` }}

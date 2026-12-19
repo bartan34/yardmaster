@@ -22,12 +22,12 @@ interface Props {
 }
 
 const categoryDot: Record<PortRow["entry"]["classification"]["category"], string> = {
-  dev: "bg-live",
-  database: "bg-db",
-  docker: "bg-docker",
-  editor: "bg-ink-3",
-  system: "bg-ink-3/60",
-  other: "bg-accent",
+  dev: "bg-success",
+  database: "bg-chart-4",
+  docker: "bg-info",
+  editor: "bg-muted-foreground",
+  system: "bg-muted-foreground/60",
+  other: "bg-primary",
 };
 
 /** `2h 14m` style age from a Unix-seconds start time. */
@@ -76,8 +76,8 @@ export function PortRowItem({
     <li data-row={`${key.pid}:${key.port}:${key.protocol}`} className="group/row">
       {header && <SectionLabel>{header}</SectionLabel>}
       <div
-        className={`relative rounded-row transition-colors duration-150 ${
-          expanded ? "bg-wash-2" : selected ? "bg-accent/8" : "hover:bg-wash"
+        className={`relative rounded-md transition-colors duration-150 ${
+          expanded ? "bg-accent" : selected ? "bg-primary/8" : "hover:bg-muted"
         }`}
         onContextMenu={(ev) => {
           ev.preventDefault();
@@ -86,7 +86,7 @@ export function PortRowItem({
         }}
       >
         {(selected || expanded) && (
-          <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-accent" aria-hidden />
+          <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-primary" aria-hidden />
         )}
         <div onMouseEnter={onSelect} className="flex w-full items-center gap-2.5 px-2.5 py-[7px]">
           <button
@@ -97,8 +97,8 @@ export function PortRowItem({
           >
             <RuntimeTile process={e.process_name} framework={d.framework} muted={ghost} />
             <span
-              className={`tnum w-[50px] shrink-0 font-mono text-port font-port tracking-[-0.02em] ${
-                ghost ? "text-ink-3" : "text-ink"
+              className={`tnum w-[50px] shrink-0 font-mono text-port font-strong tracking-[-0.02em] ${
+                ghost ? "text-muted-foreground" : "text-foreground"
               }`}
             >
               {key.port}
@@ -112,8 +112,8 @@ export function PortRowItem({
                   aria-hidden
                 />
                 <span
-                  className={`min-w-[38%] truncate text-title font-title tracking-[-0.01em] ${
-                    ghost ? "text-ink-2" : "text-ink"
+                  className={`min-w-[38%] truncate text-title font-medium tracking-[-0.01em] ${
+                    ghost ? "text-soft-foreground" : "text-foreground"
                   }`}
                   title={d.title}
                 >
@@ -137,9 +137,9 @@ export function PortRowItem({
                   </Badge>
                 )}
               </span>
-              <span className="mt-0.5 block truncate text-meta text-ink-3">
+              <span className="mt-0.5 block truncate text-meta text-muted-foreground">
                 {d.orphan ? (
-                  <span className="inline-flex items-center gap-1 text-ink-2">
+                  <span className="inline-flex items-center gap-1 text-soft-foreground">
                     <Icon.Moon />
                     {d.orphan}
                     {parts.length > 0 ? `  ·  ${meta}` : ""}
@@ -149,7 +149,7 @@ export function PortRowItem({
                 )}
               </span>
             </span>
-            <span className="tnum shrink-0 font-mono text-fine text-ink-3">{d.memory}</span>
+            <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{d.memory}</span>
           </button>
           <button
             type="button"
@@ -158,8 +158,8 @@ export function PortRowItem({
             onClick={() => void togglePin(key).catch((err: unknown) => onFlash(String(err)))}
             className={`grid h-6 w-5 shrink-0 place-items-center transition-opacity duration-150 ${
               d.pinned
-                ? "text-accent"
-                : "text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-accent"
+                ? "text-primary"
+                : "text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-primary"
             }`}
           >
             <Icon.Star filled={d.pinned} />
@@ -262,7 +262,7 @@ function Detail({
               }}
               placeholder={d.project ?? e.process_name}
               spellCheck={false}
-              className="h-6 w-full rounded-badge bg-field px-1.5 text-meta text-ink outline-none focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+              className="h-6 w-full rounded-xs bg-muted px-1.5 text-meta text-foreground outline-none focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
             />
           ) : (
             <button
@@ -271,11 +271,11 @@ function Detail({
                 setDraft(d.label ?? "");
                 setEditing(true);
               }}
-              className="-mx-1 inline-flex items-center gap-1 rounded-badge px-1 text-left text-ink hover:bg-wash"
+              className="-mx-1 inline-flex items-center gap-1 rounded-xs px-1 text-left text-foreground hover:bg-muted"
               title={t("ports.detail.rename")}
             >
-              {d.label ?? <span className="text-ink-3">{t("ports.detail.addLabel")}</span>}
-              <span className="text-ink-3">
+              {d.label ?? <span className="text-muted-foreground">{t("ports.detail.addLabel")}</span>}
+              <span className="text-muted-foreground">
                 <Icon.Tag />
               </span>
             </button>
@@ -331,7 +331,7 @@ function Detail({
       </div>
       {folder.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          <span className="pr-1 text-ui text-ink-3">{t("ports.detail.folder")}</span>
+          <span className="pr-1 text-ui text-muted-foreground">{t("ports.detail.folder")}</span>
           {folder.map((a) => (
             <Button key={a.id} size="sm" icon={a.icon} onClick={a.onSelect} title={a.label}>
               {short[a.id] ?? a.short ?? a.label}
@@ -340,7 +340,7 @@ function Detail({
         </div>
       )}
       <div className="mt-1 flex flex-wrap items-center gap-1">
-        <span className="pr-1 text-ui text-ink-3">{t("ports.detail.explain")}</span>
+        <span className="pr-1 text-ui text-muted-foreground">{t("ports.detail.explain")}</span>
         {explain.map((a) => (
           <Button key={a.id} size="sm" icon={a.icon} onClick={a.onSelect} title={a.label}>
             {short[a.id] ?? a.label}
@@ -348,20 +348,20 @@ function Detail({
         ))}
       </div>
 
-      <div className="mt-2 flex items-center gap-3 border-t border-line pt-2">
-        <p className="flex-1 text-meta leading-snug text-ink-2 [text-wrap:pretty]">{d.safety}</p>
+      <div className="mt-2 flex items-center gap-3 border-t border-border pt-2">
+        <p className="flex-1 text-meta leading-snug text-soft-foreground [text-wrap:pretty]">{d.safety}</p>
         {stop.phase === "idle" &&
           (canStop(row) ? (
             <Button variant="danger" icon={<Icon.Stop />} onClick={() => setStop({ phase: "confirm" })}>
               {t("ports.detail.stop")}
             </Button>
           ) : (
-            <span className="shrink-0 text-fine text-ink-3">{t("ports.detail.protected")}</span>
+            <span className="shrink-0 text-fine text-muted-foreground">{t("ports.detail.protected")}</span>
           ))}
       </div>
 
       {stop.phase !== "idle" && (
-        <div className="rise mt-2 flex flex-wrap items-center justify-end gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
+        <div className="rise mt-2 flex flex-wrap items-center justify-end gap-1.5 rounded-sm bg-muted px-2 py-1.5 text-meta">
           <StopControls state={stop} row={row} onCancel={() => setStop({ phase: "idle" })} onRun={runStop} />
         </div>
       )}
@@ -378,7 +378,7 @@ function revealLabel(): string {
 }
 
 function Dt({ children }: { children: React.ReactNode }) {
-  return <dt className="pt-px text-ui text-ink-3">{children}</dt>;
+  return <dt className="pt-px text-ui text-muted-foreground">{children}</dt>;
 }
 
 function Dd({
@@ -395,7 +395,7 @@ function Dd({
   return (
     <dd
       title={title}
-      className={`truncate text-ink-2 ${mono ? "tnum font-mono text-fine" : ""} ${strike ? "line-through" : ""}`}
+      className={`truncate text-soft-foreground ${mono ? "tnum font-mono text-fine" : ""} ${strike ? "line-through" : ""}`}
     >
       {children}
     </dd>
@@ -420,12 +420,12 @@ function StopControls({
     case "confirm":
       return (
         <>
-          <span className="mr-auto text-ink-2">
+          <span className="mr-auto text-soft-foreground">
             {rich(
               "ports.detail.confirmStop",
               { name: row.entry.process_name, port: row.key.port },
               {
-                b: (s) => <span className="font-medium text-ink">{s}</span>,
+                b: (s) => <span className="font-medium text-foreground">{s}</span>,
                 p: (s) => <span className="tnum font-mono">{s}</span>,
               },
             )}
@@ -437,13 +437,13 @@ function StopControls({
         </>
       );
     case "working":
-      return <span className="text-ink-2">{state.force ? t("ports.detail.forcing") : t("ports.detail.stopping")}</span>;
+      return <span className="text-soft-foreground">{state.force ? t("ports.detail.forcing") : t("ports.detail.stopping")}</span>;
     case "done":
       return <Outcome report={state.report} onForce={() => onRun(true)} onDismiss={onCancel} />;
     case "failed":
       return (
         <>
-          <span className="mr-auto text-danger">{state.message}</span>
+          <span className="mr-auto text-destructive-ink">{state.message}</span>
           <Button onClick={onCancel}>{t("ports.detail.ok")}</Button>
         </>
       );
@@ -472,7 +472,7 @@ function Outcome({
             ? t("ports.outcome.stopped", { ms: report.elapsed_ms })
             : t("ports.outcome.alreadyGone", { ms: report.elapsed_ms });
       return (
-        <span className="inline-flex items-center gap-1 text-live">
+        <span className="inline-flex items-center gap-1 text-success-ink">
           <Icon.Check />
           {verb}
           {report.supervisor_hint ? ` · ${report.supervisor_hint}` : ""}
@@ -482,7 +482,7 @@ function Outcome({
     case "still_running":
       return (
         <>
-          <span className="mr-auto text-accent-ink">{t("ports.outcome.stillRunning")}</span>
+          <span className="mr-auto text-primary-ink">{t("ports.outcome.stillRunning")}</span>
           <Button onClick={onDismiss}>{t("ports.outcome.leaveIt")}</Button>
           <Button variant="danger" icon={<Icon.Bolt />} onClick={onForce}>
             {t("ports.outcome.forceStop")}
@@ -492,14 +492,14 @@ function Outcome({
     case "refused":
       return (
         <>
-          <span className="mr-auto text-accent-ink">{t("ports.outcome.refused", { reason: describeRefusal(o.reason) })}</span>
+          <span className="mr-auto text-primary-ink">{t("ports.outcome.refused", { reason: describeRefusal(o.reason) })}</span>
           <Button onClick={onDismiss}>{t("ports.detail.ok")}</Button>
         </>
       );
     case "permission_denied":
       return (
         <>
-          <span className="mr-auto text-danger">{t("ports.outcome.denied")}</span>
+          <span className="mr-auto text-destructive-ink">{t("ports.outcome.denied")}</span>
           <Button onClick={onDismiss}>{t("ports.detail.ok")}</Button>
         </>
       );

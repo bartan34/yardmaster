@@ -65,8 +65,8 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
   return (
     <div className="flex flex-col gap-2">
       {relay.installed ? (
-        <div className="flex flex-col gap-2 rounded-control bg-wash px-2.5 py-2">
-          <p className="text-meta leading-snug text-ink-2 [text-wrap:pretty]">
+        <div className="flex flex-col gap-2 rounded-sm bg-muted px-2.5 py-2">
+          <p className="text-meta leading-snug text-soft-foreground [text-wrap:pretty]">
             {relay.connected
               ? t("settings.statusline.connected")
               : t("settings.statusline.setUp")}
@@ -78,15 +78,15 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 rounded-control bg-wash px-2.5 py-2">
-          <p className="text-meta leading-snug text-ink-2 [text-wrap:pretty]">
+        <div className="flex flex-col gap-2 rounded-sm bg-muted px-2.5 py-2">
+          <p className="text-meta leading-snug text-soft-foreground [text-wrap:pretty]">
             {withCopy ? (
               rich("settings.statusline.pasteHint", {}, { m: (s) => <span className="font-mono">{s}</span> })
             ) : (
               t("settings.statusline.orLet")
             )}
           </p>
-          {IS_WINDOWS && <p className="text-fine leading-snug text-ink-3">{gitBashNote()}</p>}
+          {IS_WINDOWS && <p className="text-fine leading-snug text-muted-foreground">{gitBashNote()}</p>}
           <div className="flex flex-wrap items-center gap-1.5">
             {withCopy && (
               <>

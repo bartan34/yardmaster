@@ -53,7 +53,7 @@ export function AgentsSection({ agents, query }: { agents: AgentsPayload | null;
         <section aria-label={t("now.tile.sessions")}>
           <SectionLabel
             trailing={
-              waiting > 0 ? <span className="tnum text-fine text-accent-ink">{t("now.agents.waiting", { n: waiting })}</span> : undefined
+              waiting > 0 ? <span className="tnum text-fine text-primary-ink">{t("now.agents.waiting", { n: waiting })}</span> : undefined
             }
           >
             {t("now.agents.heading")}
@@ -85,15 +85,15 @@ export function EndedSection({ agents, query }: { agents: AgentsPayload | null; 
       <SectionLabel>{t("now.agents.finishedHeading")}</SectionLabel>
       <ul className="flex flex-col gap-px">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center gap-2.5 rounded-row px-2.5 py-1.5">
+          <li key={r.key} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5">
             <AgentTile agent={agentId(r.agent)} label={r.agent_label} muted />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-title font-title text-ink-2">{r.title}</span>
-              <span className="block truncate text-meta text-ink-3">
+              <span className="block truncate text-title font-medium text-soft-foreground">{r.title}</span>
+              <span className="block truncate text-meta text-muted-foreground">
                 {[r.agent_label, r.project && r.project !== r.title ? r.project : null].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="tnum shrink-0 text-fine text-ink-3">{r.ended}</span>
+            <span className="tnum shrink-0 text-fine text-muted-foreground">{r.ended}</span>
           </li>
         ))}
       </ul>
@@ -116,26 +116,26 @@ function AgentItem({ row, open, onToggle }: { row: AgentRow; open: boolean; onTo
   const processes = row.live.footprint.pids.length;
 
   return (
-    <li className={`rounded-row ${open ? "bg-wash" : ""}`}>
+    <li className={`rounded-md ${open ? "bg-muted" : ""}`}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         title={d.folder ?? undefined}
-        className="flex w-full items-center gap-2.5 rounded-row px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-wash"
+        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-muted"
       >
         <AgentTile agent={agentId(row.live.agent)} label={d.agent} muted={idle} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className={`truncate text-title font-title ${idle ? "text-ink-2 opacity-60" : "text-ink"}`}>
+            <span className={`truncate text-title font-medium ${idle ? "text-soft-foreground opacity-60" : "text-foreground"}`}>
               {d.title}
             </span>
             <Status row={row} />
           </span>
-          <span className="block truncate text-meta text-ink-3">{meta}</span>
+          <span className="block truncate text-meta text-muted-foreground">{meta}</span>
         </span>
         {d.ports.length > 0 && (
-          <span className="tnum shrink-0 font-mono text-meta text-ink-2">
+          <span className="tnum shrink-0 font-mono text-meta text-soft-foreground">
             {d.ports.map((p) => `:${p}`).join(" ")}
           </span>
         )}
@@ -144,27 +144,27 @@ function AgentItem({ row, open, onToggle }: { row: AgentRow; open: boolean; onTo
         <div className="rise px-2.5 pt-0.5 pb-2.5 pl-[44px]">
           <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta">
             <Term>{t("now.agents.term.folder")}</Term>
-            <dd className="truncate font-mono text-ink-2">{d.folder ?? t("now.agents.notRecorded")}</dd>
+            <dd className="truncate font-mono text-soft-foreground">{d.folder ?? t("now.agents.notRecorded")}</dd>
             {d.worktree && (
-              <dd className="col-start-2 truncate text-ink-3" title={d.worktree_detail ?? undefined}>
+              <dd className="col-start-2 truncate text-muted-foreground" title={d.worktree_detail ?? undefined}>
                 {[d.worktree, d.worktree_detail].filter(Boolean).join(" · ")}
               </dd>
             )}
             {d.host && (
               <>
                 <Term>{t("now.agents.term.where")}</Term>
-                <dd className="text-ink-2">{d.host.replace(/^in /, "")}</dd>
+                <dd className="text-soft-foreground">{d.host.replace(/^in /, "")}</dd>
               </>
             )}
             <Term>{t("now.agents.term.process")}</Term>
-            <dd className="tnum font-mono text-ink-2">
+            <dd className="tnum font-mono text-soft-foreground">
               pid {row.live.pid}
               {row.live.footprint.children.length > 0 ? ` · ${row.live.footprint.children.join(", ")}` : ""}
             </dd>
             {row.live.detached.length > 0 && (
               <>
                 <Term>{t("now.agents.term.detached")}</Term>
-                <dd className="tnum truncate font-mono text-ink-2">
+                <dd className="tnum truncate font-mono text-soft-foreground">
                   {row.live.detached.map((t) => `${t.name} ${t.pid}`).join(", ")}
                 </dd>
               </>
@@ -172,20 +172,20 @@ function AgentItem({ row, open, onToggle }: { row: AgentRow; open: boolean; onTo
             {row.live.session_id && (
               <>
                 <Term>{t("now.agents.term.session")}</Term>
-                <dd className="tnum truncate font-mono text-ink-2">{row.live.session_id}</dd>
+                <dd className="tnum truncate font-mono text-soft-foreground">{row.live.session_id}</dd>
               </>
             )}
           </dl>
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-line pt-2">
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-2">
             {d.can_focus && <FocusButton rowKey={row.key} waiting={d.status === "waiting"} />}
             {d.can_end ? (
               <StopFlow
                 label={t("now.agents.endSession")}
-                confirm={rich("now.agents.confirmEnd", { title: d.title, agent: d.agent, count: processes }, { b: (s) => <span className="font-medium text-ink">{s}</span> })}
+                confirm={rich("now.agents.confirmEnd", { title: d.title, agent: d.agent, count: processes }, { b: (s) => <span className="font-medium text-foreground">{s}</span> })}
                 run={(force) => endAgentSession(row.key, force)}
               />
             ) : (
-              <p className="text-meta text-ink-3">{t("now.agents.runsInDesktop")}</p>
+              <p className="text-meta text-muted-foreground">{t("now.agents.runsInDesktop")}</p>
             )}
           </div>
         </div>
@@ -213,7 +213,7 @@ function FocusButton({ rowKey, waiting }: { rowKey: string; waiting: boolean }) 
   };
   if (state.phase === "done") {
     return (
-      <span className="rise inline-flex items-center gap-1 text-meta text-live" role="status">
+      <span className="rise inline-flex items-center gap-1 text-meta text-success-ink" role="status">
         <Icon.Check />
         {state.text}
       </span>
@@ -221,7 +221,7 @@ function FocusButton({ rowKey, waiting }: { rowKey: string; waiting: boolean }) 
   }
   if (state.phase === "failed") {
     return (
-      <span className="rise inline-flex items-center gap-1.5 text-meta text-danger" role="alert">
+      <span className="rise inline-flex items-center gap-1.5 text-meta text-destructive-ink" role="alert">
         {state.message}
         <Button onClick={() => setState({ phase: "idle" })}>{t("now.agents.ok")}</Button>
       </span>
@@ -253,7 +253,7 @@ function LeftoversSection({
   const { t } = useT();
   return (
     <section aria-label={t("now.agents.leftoverAria")}>
-      <SectionLabel trailing={<span className="tnum text-fine text-ink-3">{agents.leftover_summary}</span>}>
+      <SectionLabel trailing={<span className="tnum text-fine text-muted-foreground">{agents.leftover_summary}</span>}>
         {t("now.agents.leftoverHeading")}
       </SectionLabel>
       <ul className="flex flex-col gap-px">
@@ -280,45 +280,45 @@ function LeftoverItem({ row, open, onToggle }: { row: LeftoverRow; open: boolean
   const d = row.display;
   const meta = [d.agent, d.project, d.meta].filter(Boolean).join(" · ");
   return (
-    <li className={`rounded-row ${open ? "bg-wash" : ""}`}>
+    <li className={`rounded-md ${open ? "bg-muted" : ""}`}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         title={d.folder ?? undefined}
-        className="flex w-full items-center gap-2.5 rounded-row px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-wash"
+        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-muted"
       >
         <AgentTile agent={agentId(row.leftover.agent)} label={d.agent} muted />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-mono text-meta text-ink-2" title={d.command}>
+            <span className="truncate font-mono text-meta text-soft-foreground" title={d.command}>
               {d.command}
             </span>
-            <span className="shrink-0 text-fine text-ink-3">{d.state}</span>
+            <span className="shrink-0 text-fine text-muted-foreground">{d.state}</span>
           </span>
-          <span className="block truncate text-meta text-ink-3">{meta}</span>
+          <span className="block truncate text-meta text-muted-foreground">{meta}</span>
         </span>
         {d.ports.length > 0 && (
-          <span className="tnum shrink-0 font-mono text-meta text-ink-2">
+          <span className="tnum shrink-0 font-mono text-meta text-soft-foreground">
             {d.ports.map((p) => `:${p}`).join(" ")}
           </span>
         )}
       </button>
       {open && (
         <div className="rise px-2.5 pt-0.5 pb-2.5 pl-[44px]">
-          <p className="text-meta leading-snug text-ink-2 [text-wrap:pretty]">{d.explain}</p>
+          <p className="text-meta leading-snug text-soft-foreground [text-wrap:pretty]">{d.explain}</p>
           <dl className="mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta">
             <Term>{t("now.agents.term.folder")}</Term>
-            <dd className="truncate font-mono text-ink-2">{d.folder ?? t("now.agents.notRecorded")}</dd>
+            <dd className="truncate font-mono text-soft-foreground">{d.folder ?? t("now.agents.notRecorded")}</dd>
             <Term>{t("now.agents.term.process")}</Term>
-            <dd className="tnum font-mono text-ink-2">
+            <dd className="tnum font-mono text-soft-foreground">
               {row.leftover.footprint.pids.length > 1
                 ? t("now.agents.pidBelow", { pid: row.leftover.process.pid, n: row.leftover.footprint.pids.length - 1 })
                 : `pid ${row.leftover.process.pid}`}
             </dd>
           </dl>
           {d.stoppable && (
-            <div className="mt-2 border-t border-line pt-2">
+            <div className="mt-2 border-t border-border pt-2">
               <StopFlow
                 label={t("now.agents.stop")}
                 confirm={rich(
@@ -326,7 +326,7 @@ function LeftoverItem({ row, open, onToggle }: { row: LeftoverRow; open: boolean
                     ? "now.agents.confirmStopLeftoverTree"
                     : "now.agents.confirmStopLeftover",
                   { name: row.leftover.process.name },
-                  { m: (s) => <span className="font-mono text-ink">{s}</span> },
+                  { m: (s) => <span className="font-mono text-foreground">{s}</span> },
                 )}
                 run={(force) => stopLeftovers([row.key], force)}
               />
@@ -380,10 +380,10 @@ function StopFlow({
     );
   }
   return (
-    <div className="rise flex flex-wrap items-center justify-end gap-1.5 rounded-control bg-wash px-2 py-1.5 text-meta">
+    <div className="rise flex flex-wrap items-center justify-end gap-1.5 rounded-sm bg-muted px-2 py-1.5 text-meta">
       {flow.phase === "confirm" && (
         <>
-          <span className="mr-auto text-ink-2 [text-wrap:pretty]">{confirm}</span>
+          <span className="mr-auto text-soft-foreground [text-wrap:pretty]">{confirm}</span>
           <Button onClick={reset}>{t("now.agents.cancel")}</Button>
           <Button variant="danger" icon={<Icon.Stop />} onClick={() => go(false)} autoFocus>
             {label}
@@ -391,17 +391,17 @@ function StopFlow({
         </>
       )}
       {flow.phase === "working" && (
-        <span className="text-ink-2">{flow.force ? t("now.agents.forcing") : t("now.agents.stopping")}</span>
+        <span className="text-soft-foreground">{flow.force ? t("now.agents.forcing") : t("now.agents.stopping")}</span>
       )}
       {flow.phase === "done" &&
         (flow.summary.result === "done" ? (
-          <span className="inline-flex items-center gap-1 text-live">
+          <span className="inline-flex items-center gap-1 text-success-ink">
             <Icon.Check />
             {flow.summary.message}
           </span>
         ) : (
           <>
-            <span className={`mr-auto ${flow.summary.result === "denied" ? "text-danger" : "text-accent-ink"}`}>
+            <span className={`mr-auto ${flow.summary.result === "denied" ? "text-destructive-ink" : "text-primary-ink"}`}>
               {flow.summary.message}
             </span>
             <Button onClick={reset}>{flow.summary.can_force ? t("now.agents.leaveIt") : t("now.agents.ok")}</Button>
@@ -414,7 +414,7 @@ function StopFlow({
         ))}
       {flow.phase === "failed" && (
         <>
-          <span className="mr-auto text-danger">{flow.message}</span>
+          <span className="mr-auto text-destructive-ink">{flow.message}</span>
           <Button onClick={reset}>{t("now.agents.ok")}</Button>
         </>
       )}
@@ -434,14 +434,14 @@ function Status({ row }: { row: AgentRow }) {
       );
     case "working":
       return (
-        <span className="inline-flex items-center gap-1 text-fine text-ink-2" title={title}>
-          <span className="working-pulse h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
+        <span className="inline-flex items-center gap-1 text-fine text-soft-foreground" title={title}>
+          <span className="working-pulse h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
           {d.status_label}
         </span>
       );
     case "idle":
       return (
-        <span className="truncate text-fine text-ink-3" title={title}>
+        <span className="truncate text-fine text-muted-foreground" title={title}>
           {d.status_label}
           {d.since ? ` ${d.since}` : ""}
         </span>
@@ -452,5 +452,5 @@ function Status({ row }: { row: AgentRow }) {
 }
 
 function Term({ children }: { children: React.ReactNode }) {
-  return <dt className="pt-px text-ui text-ink-3">{children}</dt>;
+  return <dt className="pt-px text-ui text-muted-foreground">{children}</dt>;
 }

@@ -28,8 +28,8 @@ export function CleanDoneLine({
 }) {
   const { t } = useT();
   return (
-    <div className="rise flex items-center gap-1 rounded-control bg-wash py-0.5 pr-0.5 pl-2 text-meta">
-      <span className={`mr-auto min-w-0 [text-wrap:pretty] ${done.plain ? "text-ink-2" : "text-live"}`}>{done.text}</span>
+    <div className="rise flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-0.5 pl-2 text-meta">
+      <span className={`mr-auto min-w-0 [text-wrap:pretty] ${done.plain ? "text-soft-foreground" : "text-success-ink"}`}>{done.text}</span>
       {done.batch?.restorable && !done.plain && (
         <Button size="sm" onClick={onUndo} disabled={busy} title={t("now.diskParts.undoTitle")}>
           {t("now.diskParts.undo")}
@@ -52,7 +52,7 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
   return (
     <section aria-label={t("now.diskParts.whatGrew")} className="flex flex-col gap-1 px-1.5">
       {/* No span label here: the bars cover 7 days, the deltas the payload's span, which the summary line names. */}
-      <h3 className="text-meta font-semibold text-ink">{t("now.diskParts.whatGrew")}</h3>
+      <h3 className="text-meta font-semibold text-foreground">{t("now.diskParts.whatGrew")}</h3>
       <div className="flex items-stretch gap-3">
         <div
           role="img"
@@ -63,7 +63,7 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
             <span
               key={b.key}
               title={b.title}
-              className={`block min-w-0 flex-1 rounded-[1px] ${b.height === null ? "bg-track" : b.current ? "bg-accent" : "bg-ink-3/60"}`}
+              className={`block min-w-0 flex-1 rounded-[1px] ${b.height === null ? "bg-track" : b.current ? "bg-primary" : "bg-muted-foreground/60"}`}
               style={{ height: `${b.height ?? 18}%` }}
             />
           ))}
@@ -72,16 +72,16 @@ export function GrowthStrip({ growth }: { growth: GrowthPayload | null }) {
           <ul className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
             {rows.map((r) => (
               <li key={r.id} className="flex items-baseline gap-2 text-meta">
-                <span className="min-w-0 flex-1 truncate text-ink-2" title={r.name}>
+                <span className="min-w-0 flex-1 truncate text-soft-foreground" title={r.name}>
                   {r.name}
                 </span>
-                <span className="tnum shrink-0 font-mono text-ink">{r.delta}</span>
+                <span className="tnum shrink-0 font-mono text-foreground">{r.delta}</span>
               </li>
             ))}
           </ul>
         )}
       </div>
-      {rows.length > 0 && growth.summary && <p className="text-fine text-ink-3">{growth.summary}</p>}
+      {rows.length > 0 && growth.summary && <p className="text-fine text-muted-foreground">{growth.summary}</p>}
     </section>
   );
 }
@@ -93,8 +93,8 @@ export function TrashLine({ label }: { label: string }) {
   return (
     <div className="flex flex-col gap-0.5 px-1.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-meta text-ink-2">
-          {rich("now.diskParts.trashLine", { label }, { v: (s) => <span className="tnum font-mono text-ink">{s}</span> })}
+        <span className="min-w-0 flex-1 text-meta text-soft-foreground">
+          {rich("now.diskParts.trashLine", { label }, { v: (s) => <span className="tnum font-mono text-foreground">{s}</span> })}
         </span>
         <Button
           size="sm"
@@ -107,7 +107,7 @@ export function TrashLine({ label }: { label: string }) {
           {t("now.diskParts.showTrash")}
         </Button>
       </div>
-      {error && <span className="text-fine text-ink-3">{error}</span>}
+      {error && <span className="text-fine text-muted-foreground">{error}</span>}
     </div>
   );
 }
@@ -117,16 +117,16 @@ export function StartHereCard({ start, onMove }: { start: StartHere; onMove: () 
   const { t } = useT();
   const target = start.target;
   return (
-    <section aria-label={t("now.diskParts.startHere")} className="mx-1.5 flex flex-col gap-1 rounded-row bg-wash px-2 py-1.5">
+    <section aria-label={t("now.diskParts.startHere")} className="mx-1.5 flex flex-col gap-1 rounded-md bg-muted px-2 py-1.5">
       <div className="flex items-baseline gap-2">
-        <span className="shrink-0 text-fine text-ink-3">{t("now.diskParts.startHere")}</span>
-        <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink" title={target.name}>
+        <span className="shrink-0 text-fine text-muted-foreground">{t("now.diskParts.startHere")}</span>
+        <span className="min-w-0 flex-1 truncate text-ui font-medium text-foreground" title={target.name}>
           {target.name}
         </span>
         <ClassTag cls={target.class} label={target.class_label} />
-        <span className="tnum shrink-0 font-mono text-meta text-ink">{target.size}</span>
+        <span className="tnum shrink-0 font-mono text-meta text-foreground">{target.size}</span>
       </div>
-      {start.why && <p className="text-fine leading-snug text-ink-3 [text-wrap:pretty]">{start.why}</p>}
+      {start.why && <p className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">{start.why}</p>}
       <div className="flex items-center gap-1">
         <Button size="sm" onClick={() => void openReclaimTarget(target.id)} title={t("now.diskParts.showTitle")}>
           {t("now.diskParts.show")}

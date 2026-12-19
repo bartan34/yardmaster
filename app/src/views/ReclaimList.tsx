@@ -34,7 +34,7 @@ export function ReclaimList({
       return next;
     });
   return (
-    <nav aria-label={t("reclaim.list.nav")} className="scroll flex h-full w-[248px] shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-3 pb-3">
+    <nav aria-label={t("reclaim.list.nav")} className="scroll flex h-full w-[248px] shrink-0 flex-col overflow-y-auto border-r border-border px-2 pt-3 pb-3">
       <Entry
         selected={page.kind === "overview"}
         icon={<Icon.Disk />}
@@ -115,8 +115,8 @@ function GroupHeader({
   const cleanable = g.safe > 0;
   return (
     <div
-      className={`group/hd flex items-center rounded-control transition-colors duration-150 ease-out-quick ${
-        selected ? "bg-accent/15" : "hover:bg-wash"
+      className={`group/hd flex items-center rounded-sm transition-colors duration-150 ease-out-quick ${
+        selected ? "bg-primary/15" : "hover:bg-muted"
       }`}
     >
       <button
@@ -124,7 +124,7 @@ function GroupHeader({
         aria-expanded={open}
         aria-label={t(open ? "reclaim.list.fold" : "reclaim.list.unfold", { name: g.label })}
         onClick={onFold}
-        className="grid h-7 w-5 shrink-0 place-items-center text-ink-3 hover:text-ink"
+        className="grid h-7 w-5 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
       >
         <span className={`inline-flex transition-transform duration-150 ease-out-quick ${open ? "" : "-rotate-90"}`}>
           <Icon.Chevron open />
@@ -136,14 +136,14 @@ function GroupHeader({
         aria-current={selected ? "page" : undefined}
         onClick={onOpen}
         className={`flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-meta font-medium ${
-          selected ? "text-accent-ink" : "text-ink-2 hover:text-ink"
+          selected ? "text-primary-ink" : "text-soft-foreground hover:text-foreground"
         }`}
       >
         <GroupIcon id={g.id} />
         <span className="min-w-0 flex-1 truncate">{g.label}</span>
       </button>
       <span
-        className={`tnum shrink-0 whitespace-nowrap pr-2 pl-1 font-mono text-fine text-ink-3 ${
+        className={`tnum shrink-0 whitespace-nowrap pr-2 pl-1 font-mono text-fine text-muted-foreground ${
           cleanable ? "group-focus-within/hd:hidden group-hover/hd:hidden" : ""
         }`}
       >
@@ -154,7 +154,7 @@ function GroupHeader({
           type="button"
           title={t("reclaim.list.cleanTitle", { name: g.label, size: g.safe_label })}
           onClick={onClean}
-          className="mr-1 hidden shrink-0 rounded-control bg-accent/15 px-1.5 py-0.5 text-fine font-medium text-accent-ink transition-colors duration-150 ease-out-quick group-focus-within/hd:inline-flex group-hover/hd:inline-flex hover:bg-accent/25"
+          className="mr-1 hidden shrink-0 rounded-sm bg-primary/15 px-1.5 py-0.5 text-fine font-medium text-primary-ink transition-colors duration-150 ease-out-quick group-focus-within/hd:inline-flex group-hover/hd:inline-flex hover:bg-primary/25"
         >
           {t("reclaim.list.clean", { size: g.safe_label })}
         </button>
@@ -184,13 +184,13 @@ function Entry({
       title={label}
       aria-current={selected ? "page" : undefined}
       onClick={onClick}
-      className={`flex w-full items-center gap-1.5 rounded-control py-1.5 pr-2 text-left text-meta transition-colors duration-150 ease-out-quick ${
+      className={`flex w-full items-center gap-1.5 rounded-sm py-1.5 pr-2 text-left text-meta transition-colors duration-150 ease-out-quick ${
         indent ? "pl-[30px]" : "pl-5"
-      } ${selected ? "bg-accent/15 font-medium text-accent-ink" : "text-ink-2 hover:bg-wash hover:text-ink"}`}
+      } ${selected ? "bg-primary/15 font-medium text-primary-ink" : "text-soft-foreground hover:bg-muted hover:text-foreground"}`}
     >
-      {icon && <span className="inline-flex w-4 shrink-0 justify-center text-ink-3">{icon}</span>}
+      {icon && <span className="inline-flex w-4 shrink-0 justify-center text-muted-foreground">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {size && <span className="tnum shrink-0 font-mono text-fine text-ink-3">{size}</span>}
+      {size && <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{size}</span>}
     </button>
   );
 }

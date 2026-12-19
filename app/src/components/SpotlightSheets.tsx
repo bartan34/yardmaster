@@ -27,22 +27,22 @@ type StepState = "idle" | "now" | "ok";
 /** One box of the stepper: a number (or a spinner, or a tick), a name, one line. */
 function Step({ n, state, title, detail }: { n: number; state: StepState; title: string; detail: string }) {
   return (
-    <div className={`rounded-row px-2.5 pt-2 pb-[9px] ${state === "now" ? "bg-accent/8" : "bg-wash"}`}>
-      <b className="flex items-center gap-[5px] text-ui font-semibold text-ink">
+    <div className={`rounded-md px-2.5 pt-2 pb-[9px] ${state === "now" ? "bg-primary/8" : "bg-muted"}`}>
+      <b className="flex items-center gap-[5px] text-ui font-semibold text-foreground">
         {state === "ok" ? (
-          <span className="inline-flex text-live">
+          <span className="inline-flex text-success-ink">
             <Icon.Check />
           </span>
         ) : state === "now" ? (
-          <span className="spin inline-flex text-accent-ink">
+          <span className="spin inline-flex text-primary-ink">
             <Icon.Refresh />
           </span>
         ) : (
-          <span className="w-4 text-center font-mono text-ink-3">{n}</span>
+          <span className="w-4 text-center font-mono text-muted-foreground">{n}</span>
         )}
         {title}
       </b>
-      <p className="mt-0.5 text-fine leading-[1.35] text-ink-3">{detail}</p>
+      <p className="mt-0.5 text-fine leading-[1.35] text-muted-foreground">{detail}</p>
     </div>
   );
 }
@@ -76,18 +76,18 @@ function ChangeRows({ steps, report }: { steps: SpotlightStep[]; report?: Spotli
         if (out) figure = `${step.indexed_before === null ? "—" : fmtCount(step.indexed_before)} → ${after === null ? "0" : fmtCount(after)}`;
         else figure = after === null ? "0 → …" : `0 → ${fmtCount(after)}`;
         return (
-          <li key={step.path} className="grid grid-cols-[minmax(0,1fr)_120px_16px] items-center gap-2.5 border-b border-line py-[5px] text-meta">
+          <li key={step.path} className="grid grid-cols-[minmax(0,1fr)_120px_16px] items-center gap-2.5 border-b border-border py-[5px] text-meta">
             <span className="min-w-0">
-              <span className="block truncate text-ink">
+              <span className="block truncate text-foreground">
                 {step.label}
-                {!out && <span className="text-ink-3"> · {t("spotlight.apply.indexAgain")}</span>}
+                {!out && <span className="text-muted-foreground"> · {t("spotlight.apply.indexAgain")}</span>}
               </span>
-              <span className={`block truncate text-fine ${result?.error ? "text-danger" : "text-ink-3"}`} title={step.path}>
+              <span className={`block truncate text-fine ${result?.error ? "text-destructive-ink" : "text-muted-foreground"}`} title={step.path}>
                 {result?.error ? stepErrorText(result.error) : tildePath(step.path)}
               </span>
             </span>
-            <span className="tnum text-right font-mono text-fine text-ink-2">{figure}</span>
-            <span className={`inline-flex ${result?.ok ? "text-live" : "text-danger"}`}>
+            <span className="tnum text-right font-mono text-fine text-soft-foreground">{figure}</span>
+            <span className={`inline-flex ${result?.ok ? "text-success-ink" : "text-destructive-ink"}`}>
               {result ? result.ok ? <Icon.Check /> : <Icon.Close /> : null}
             </span>
           </li>
@@ -188,7 +188,7 @@ function PlanSheet({
   let body: ReactNode = null;
   let footer: ReactNode = null;
   if (phase.kind === "loading") {
-    body = <p className="py-2 text-meta text-ink-3">{t("spotlight.apply.checking")}</p>;
+    body = <p className="py-2 text-meta text-muted-foreground">{t("spotlight.apply.checking")}</p>;
     footer = (
       <>
         <span className="grow" />
@@ -196,7 +196,7 @@ function PlanSheet({
       </>
     );
   } else if (phase.kind === "failed") {
-    body = <p className="py-2 text-meta text-danger [text-wrap:pretty]">{t("spotlight.error.action", { message: phase.message })}</p>;
+    body = <p className="py-2 text-meta text-destructive-ink [text-wrap:pretty]">{t("spotlight.error.action", { message: phase.message })}</p>;
     footer = (
       <>
         <span className="grow" />
@@ -209,24 +209,24 @@ function PlanSheet({
         {plan.steps.length > 0 && <Stepper steps={plan.steps} phase="done" />}
         <ChangeRows steps={plan.steps} report={report} />
         {report.forgotten.length > 0 && (
-          <p className="pt-2.5 text-fine text-ink-3">{t("spotlight.apply.forgotten", { count: report.forgotten.length })}</p>
+          <p className="pt-2.5 text-fine text-muted-foreground">{t("spotlight.apply.forgotten", { count: report.forgotten.length })}</p>
         )}
-        <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.apply.catchUp")}</p>
+        <p className="pt-2.5 pb-1 text-fine text-muted-foreground [text-wrap:pretty]">{t("spotlight.apply.catchUp")}</p>
       </>
     );
     footer = (
       <>
-        <span className="inline-flex text-live">
+        <span className="inline-flex text-success-ink">
           <Icon.Check />
         </span>
-        <span className="grow text-meta text-ink">{doneLine(report)}</span>
+        <span className="grow text-meta text-foreground">{doneLine(report)}</span>
         <Button variant="accent" onClick={close} autoFocus>
           {t("common.done")}
         </Button>
       </>
     );
   } else if (plan && plan.steps.length === 0) {
-    body = <p className="py-2 text-meta text-ink-3 [text-wrap:pretty]">{emptyText}</p>;
+    body = <p className="py-2 text-meta text-muted-foreground [text-wrap:pretty]">{emptyText}</p>;
     footer = (
       <>
         <span className="grow" />
@@ -244,7 +244,7 @@ function PlanSheet({
     );
     footer = (
       <>
-        <span className="grow text-fine text-ink-3">{t("spotlight.apply.noPassword")}</span>
+        <span className="grow text-fine text-muted-foreground">{t("spotlight.apply.noPassword")}</span>
         {cancel}
         {go(plan)}
       </>
@@ -427,15 +427,15 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
       }
     >
       <div
-        className={`flex items-center gap-3.5 rounded-row p-[18px] transition-colors duration-150 ease-out-quick ${
-          over ? "bg-accent/18" : "bg-accent/7"
+        className={`flex items-center gap-3.5 rounded-md p-[18px] transition-colors duration-150 ease-out-quick ${
+          over ? "bg-primary/18" : "bg-primary/7"
         }`}
       >
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-row bg-tile text-ink-2">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-soft-foreground">
           <Icon.Folder />
         </span>
         <span className="min-w-0 grow">
-          <span className="block text-title font-semibold text-ink">{t("spotlight.add.drop")}</span>
+          <span className="block text-title font-semibold text-foreground">{t("spotlight.add.drop")}</span>
         </span>
         <Button variant="tint" onClick={choose} disabled={busy}>
           {t("spotlight.add.choose")}
@@ -456,25 +456,25 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
             add();
           }
         }}
-        className="mt-2.5 h-7 w-full rounded-control bg-field px-2 font-mono text-meta text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+        className="mt-2.5 h-7 w-full rounded-sm bg-muted px-2 font-mono text-meta text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
       />
 
       <div aria-live="polite">
         {error ? (
           <Refusal title={null} text={error} />
         ) : checking ? (
-          <p className="px-0.5 pt-2.5 text-meta text-ink-3">{t("spotlight.add.checking")}</p>
+          <p className="px-0.5 pt-2.5 text-meta text-muted-foreground">{t("spotlight.add.checking")}</p>
         ) : verdict && preview ? (
           verdict.ok ? (
-            <div className="rise mt-2.5 flex items-center gap-2.5 rounded-row bg-wash px-3 py-2.5 text-meta">
-              <span className="inline-flex text-live">
+            <div className="rise mt-2.5 flex items-center gap-2.5 rounded-md bg-muted px-3 py-2.5 text-meta">
+              <span className="inline-flex text-success-ink">
                 <Icon.Check />
               </span>
               <span className="min-w-0 grow">
-                <span className="block truncate font-medium text-ink">{name}</span>
-                <span className="block truncate text-fine text-ink-3">{preview.path}</span>
+                <span className="block truncate font-medium text-foreground">{name}</span>
+                <span className="block truncate text-fine text-muted-foreground">{preview.path}</span>
               </span>
-              <span className="tnum shrink-0 font-mono text-fine text-ink-2">{verdict.text}</span>
+              <span className="tnum shrink-0 font-mono text-fine text-soft-foreground">{verdict.text}</span>
             </div>
           ) : (
             <Refusal title={t("spotlight.add.refused", { path: preview.path })} text={verdict.text} />
@@ -482,7 +482,7 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
         ) : null}
       </div>
 
-      <p className="pt-2.5 pb-1 text-fine text-ink-3 [text-wrap:pretty]">{t("spotlight.add.never")}</p>
+      <p className="pt-2.5 pb-1 text-fine text-muted-foreground [text-wrap:pretty]">{t("spotlight.add.never")}</p>
     </SpotlightSheet>
   );
 }
@@ -490,8 +490,8 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
 /** A refused folder: a stop sign, the folder in bold, and why. */
 function Refusal({ title, text }: { title: string | null; text: string }) {
   return (
-    <div className="rise mt-2.5 flex items-start gap-2.5 rounded-row bg-danger/8 px-3 py-2.5 text-meta leading-[1.45] text-ink">
-      <span className="mt-px inline-flex text-danger">
+    <div className="rise mt-2.5 flex items-start gap-2.5 rounded-md bg-destructive/8 px-3 py-2.5 text-meta leading-[1.45] text-foreground">
+      <span className="mt-px inline-flex text-destructive-ink">
         <Icon.Stop />
       </span>
       <span className="min-w-0 grow [text-wrap:pretty]">

@@ -35,7 +35,7 @@ export function SpotlightSheet({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-center bg-dim"
+      className="fixed inset-0 z-40 flex justify-center bg-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !locked) onClose();
       }}
@@ -44,16 +44,16 @@ export function SpotlightSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet-drop flex max-h-[min(600px,calc(100vh-24px))] w-[min(600px,calc(100vw-32px))] flex-col self-start rounded-b-panel bg-surface shadow-(--panel-shadow)"
+        className="sheet-drop flex max-h-[min(600px,calc(100vh-24px))] w-[min(600px,calc(100vw-32px))] flex-col self-start rounded-b-xl bg-background shadow-lg"
       >
         <div className="px-[18px] pt-4 pb-2.5">
-          <h2 id={titleId} className="text-port font-semibold tracking-[-0.015em] text-ink">
+          <h2 id={titleId} className="text-port font-semibold tracking-[-0.015em] text-foreground">
             {title}
           </h2>
-          {subtitle && <p className="mt-[3px] text-meta text-ink-3 [text-wrap:pretty]">{subtitle}</p>}
+          {subtitle && <p className="mt-[3px] text-meta text-muted-foreground [text-wrap:pretty]">{subtitle}</p>}
         </div>
         <div className="scroll min-h-0 flex-1 overflow-y-auto px-[18px] pb-1">{children}</div>
-        <div className="flex items-center gap-1.5 border-t border-line px-[18px] pt-3 pb-3.5">{footer}</div>
+        <div className="flex items-center gap-1.5 border-t border-border px-[18px] pt-3 pb-3.5">{footer}</div>
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ const SVG = {
 } as const;
 
 const BTN =
-  "grid h-5 w-5 place-items-center rounded-control text-ink-3 transition-colors hover:bg-wash-2 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
+  "grid h-5 w-5 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** One row of an `OrderList`. */
 export interface OrderItem {
@@ -64,8 +64,8 @@ export function OrderList({
         <li
           key={t.id}
           data-order-row={t.id}
-          className={`flex items-center gap-0.5 rounded-control px-1 ${
-            drag && drag.over === i && drag.from !== i ? "bg-accent/15" : ""
+          className={`flex items-center gap-0.5 rounded-sm px-1 ${
+            drag && drag.over === i && drag.from !== i ? "bg-primary/15" : ""
           } ${drag?.from === i ? "opacity-50" : ""}`}
         >
           <button

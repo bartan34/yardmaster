@@ -35,7 +35,7 @@ export function UsageKpis({ kpis, range, countLabel }: { kpis: Kpis; range: Usag
         figure={kpis.cache_hit === null ? "—" : fmtPct(kpis.cache_hit, lang)}
         detail={
           <span className="mt-1.5 block h-[2px] rounded-[1px] bg-track" aria-hidden>
-            <span className="block h-full rounded-[1px] bg-series-1" style={{ width: `${(kpis.cache_hit ?? 0) * 100}%` }} />
+            <span className="block h-full rounded-[1px] bg-chart-1" style={{ width: `${(kpis.cache_hit ?? 0) * 100}%` }} />
           </span>
         }
       />
@@ -58,11 +58,11 @@ export function UsageKpis({ kpis, range, countLabel }: { kpis: Kpis; range: Usag
 
 function Kpi({ label, figure, detail, title }: { label: string; figure: string; detail: ReactNode; title?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 pt-2.5 shadow-[inset_0_1px_0_var(--line)]" title={title}>
-      <span className="truncate text-fine text-ink-2">{label}</span>
+    <div className="flex min-w-0 flex-col gap-0.5 pt-2.5 shadow-[inset_0_1px_0_var(--border)]" title={title}>
+      <span className="truncate text-fine text-soft-foreground">{label}</span>
       {/* 5 columns from @5xl: the figure steps down until the row is wide enough again. */}
-      <span className={`${HERO} mt-0.5 mb-px leading-[1.1] text-ink @5xl:text-figure @6xl:text-hero`}>{figure}</span>
-      {typeof detail === "string" ? <span className="truncate text-fine text-ink-3">{detail}</span> : detail}
+      <span className={`${HERO} mt-0.5 mb-px leading-[1.1] text-foreground @5xl:text-figure @6xl:text-hero`}>{figure}</span>
+      {typeof detail === "string" ? <span className="truncate text-fine text-muted-foreground">{detail}</span> : detail}
     </div>
   );
 }

@@ -30,7 +30,7 @@ export function RuleEditor({
   if (editor.phase === "loading") {
     return (
       <Frame label={t("config.ruleEditor.opening", { file: editor.file })}>
-        <p className="shimmer px-0.5 text-ink-2" role="status">
+        <p className="shimmer px-0.5 text-soft-foreground" role="status">
           {t("config.ruleEditor.opening", { file: editor.file })}
         </p>
       </Frame>
@@ -40,9 +40,9 @@ export function RuleEditor({
   const changed = text !== doc.text;
   return (
     <Frame label={t("config.ruleEditor.editLabel", { file: doc.file })}>
-      <p className="px-0.5 text-ui font-medium text-ink">{t("config.ruleEditor.edit", { kind: doc.kind })}</p>
-      <p className="truncate px-0.5 text-meta text-ink-3" title={doc.path}>
-        <span className="font-mono text-ink-2">{doc.file}</span> · {doc.readers}
+      <p className="px-0.5 text-ui font-medium text-foreground">{t("config.ruleEditor.edit", { kind: doc.kind })}</p>
+      <p className="truncate px-0.5 text-meta text-muted-foreground" title={doc.path}>
+        <span className="font-mono text-soft-foreground">{doc.file}</span> · {doc.readers}
       </p>
       <textarea
         aria-label={t("config.ruleEditor.textOf", { file: doc.file })}
@@ -52,10 +52,10 @@ export function RuleEditor({
         autoCorrect="off"
         autoFocus
         onChange={(e) => onText(e.target.value)}
-        className="scroll mt-1.5 h-[36vh] w-full resize-y rounded-row bg-field p-2 font-mono text-fine leading-relaxed whitespace-pre text-ink outline-none transition-[background-color,box-shadow] duration-150 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+        className="scroll mt-1.5 h-[36vh] w-full resize-y rounded-md bg-muted p-2 font-mono text-fine leading-relaxed whitespace-pre text-foreground outline-none transition-[background-color,box-shadow] duration-150 focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
       />
       <div className="mt-2 flex items-center justify-end gap-1.5">
-        <span className="mr-auto truncate px-0.5 text-fine text-ink-3">{t("config.ruleEditor.note")}</span>
+        <span className="mr-auto truncate px-0.5 text-fine text-muted-foreground">{t("config.ruleEditor.note")}</span>
         <Button onClick={onClose}>{t("config.ruleEditor.cancel")}</Button>
         <Button variant="accent" icon={<Icon.Check />} disabled={!changed || busy} onClick={onPreview}>
           {t("config.ruleEditor.preview")}

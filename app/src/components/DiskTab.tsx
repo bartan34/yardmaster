@@ -69,7 +69,7 @@ export function DiskTab() {
   if (!data) {
     return (
       <div className="px-2.5 pt-3">
-        <p className="text-meta text-ink-3">{t("now.diskTab.measuring")}</p>
+        <p className="text-meta text-muted-foreground">{t("now.diskTab.measuring")}</p>
         <SkeletonRows count={3} />
       </div>
     );
@@ -149,9 +149,9 @@ export function DiskTab() {
             levelLabel={data.disk.low ? t("now.diskTab.low") : null}
             marker={(1 - LOW_FREE_SHARE) * 100}
           />
-          <p className="text-fine leading-snug text-ink-3">
+          <p className="text-fine leading-snug text-muted-foreground">
             {t("now.diskTab.tick")}
-            {after && <span className="block text-ink-2">{after}</span>}
+            {after && <span className="block text-soft-foreground">{after}</span>}
           </p>
         </div>
       )}
@@ -159,9 +159,9 @@ export function DiskTab() {
       {data.trash > 0 && <TrashLine label={data.trash_label} />}
 
       <div className="flex items-center gap-2 px-1.5">
-        <span className="min-w-0 flex-1 text-meta text-ink-2">
-          {rich("now.diskTab.safe", { size: data.safe_label }, { v: (s) => <span className="tnum font-mono text-ink">{s}</span> })}
-          {data.scanning && <span className="text-ink-3"> · {t("now.diskTab.measuringNote")}</span>}
+        <span className="min-w-0 flex-1 text-meta text-soft-foreground">
+          {rich("now.diskTab.safe", { size: data.safe_label }, { v: (s) => <span className="tnum font-mono text-foreground">{s}</span> })}
+          {data.scanning && <span className="text-muted-foreground"> · {t("now.diskTab.measuringNote")}</span>}
         </span>
         {data.quick_clean && !sheet && (
           <Button variant="accent" onClick={() => begin(QUICK)} title={data.quick_clean}>
@@ -188,7 +188,7 @@ export function DiskTab() {
           />
         </div>
       )}
-      {!done && autoNote && <p className="px-1.5 text-fine text-ink-3">{autoNote}</p>}
+      {!done && autoNote && <p className="px-1.5 text-fine text-muted-foreground">{autoNote}</p>}
 
       {start && !sheet && (
         <StartHereCard start={start} onMove={() => begin({ kind: "target", id: start.target.id })} />
@@ -206,11 +206,11 @@ export function DiskTab() {
                   type="button"
                   onClick={open}
                   title={row.meta}
-                  className="flex w-full items-center gap-2 rounded-control px-1.5 py-1 text-left hover:bg-wash focus-visible:bg-wash"
+                  className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left hover:bg-muted focus-visible:bg-muted"
                 >
-                  <span className="min-w-0 flex-1 truncate text-ui text-ink">{row.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-ui text-foreground">{row.name}</span>
                   <ClassTag cls={row.class} label={row.class_label} />
-                  <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-ink">{row.size}</span>
+                  <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{row.size}</span>
                 </button>
               </li>
             ))}

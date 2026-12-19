@@ -16,8 +16,8 @@ const SPAN_VALUES: GrowthSpan[] = ["30d", "90d", "1y"];
 export function ReclaimGrowth({ version, onOpen }: { version: number; onOpen: (id: string) => void }) {
   const { t } = useT();
   const series: ChartSeries[] = [
-    { key: "safe", label: t("reclaim.growth.safe"), color: "var(--live)" },
-    { key: "review", label: t("reclaim.growth.review"), color: "var(--accent)" },
+    { key: "safe", label: t("reclaim.growth.safe"), color: "var(--success)" },
+    { key: "review", label: t("reclaim.growth.review"), color: "var(--primary)" },
     { key: "elsewhere", label: t("reclaim.growth.elsewhere"), color: "var(--level-ok)" },
   ];
   const spans: { value: GrowthSpan; label: string }[] = SPAN_VALUES.map((value) => ({
@@ -69,19 +69,19 @@ export function ReclaimGrowth({ version, onOpen }: { version: number; onOpen: (i
         {t("reclaim.growth.title")}
       </SectionLabel>
       {error ? (
-        <p className="px-2.5 text-meta text-ink-3">{error}</p>
+        <p className="px-2.5 text-meta text-muted-foreground">{error}</p>
       ) : !growth ? (
-        <div className="mx-2.5 h-[132px] rounded-row bg-wash" aria-hidden />
+        <div className="mx-2.5 h-[132px] rounded-md bg-muted" aria-hidden />
       ) : (
         <>
           <BarChart bars={bars} series={series} label={t("reclaim.growth.chart")} slots={growth.slots} lead={growth.starts} />
           {growth.summary ? (
-            <p className="px-2.5 pt-2 text-meta text-ink-2 [text-wrap:pretty]">{growth.summary}</p>
+            <p className="px-2.5 pt-2 text-meta text-soft-foreground [text-wrap:pretty]">{growth.summary}</p>
           ) : null}
-          {growth.note ? <p className="px-2.5 pt-1 text-fine text-ink-3 [text-wrap:pretty]">{growth.note}</p> : null}
+          {growth.note ? <p className="px-2.5 pt-1 text-fine text-muted-foreground [text-wrap:pretty]">{growth.note}</p> : null}
           {growth.fastest.length > 0 && (
             <div className="pt-2">
-              <h4 className="px-2.5 pb-0.5 text-fine font-medium text-ink-3">{t("reclaim.growth.fastest")}</h4>
+              <h4 className="px-2.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("reclaim.growth.fastest")}</h4>
               <ul className="flex flex-col">
                 {growth.fastest.map((r) => (
                   <FastRow key={r.id} row={r} onOpen={onOpen} />
@@ -100,13 +100,13 @@ function FastRow({ row, onOpen }: { row: GrowthRow; onOpen: (id: string) => void
   const body = (
     <>
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="truncate text-meta font-medium text-ink" title={row.name}>
+        <span className="truncate text-meta font-medium text-foreground" title={row.name}>
           {row.name}
         </span>
         <ClassTag cls={row.class} label={row.class_label} />
       </span>
-      <span className={`tnum shrink-0 font-mono text-meta ${row.grew ? "text-ink" : "text-live"}`}>{row.delta}</span>
-      <span className="tnum w-20 shrink-0 text-right font-mono text-fine text-ink-3">{t("reclaim.growth.now", { size: row.size })}</span>
+      <span className={`tnum shrink-0 font-mono text-meta ${row.grew ? "text-foreground" : "text-success-ink"}`}>{row.delta}</span>
+      <span className="tnum w-20 shrink-0 text-right font-mono text-fine text-muted-foreground">{t("reclaim.growth.now", { size: row.size })}</span>
     </>
   );
   return (
@@ -115,7 +115,7 @@ function FastRow({ row, onOpen }: { row: GrowthRow; onOpen: (id: string) => void
         <button
           type="button"
           onClick={() => onOpen(row.id)}
-          className="flex w-full items-baseline gap-3 rounded-control px-2.5 py-1.5 text-left transition-colors duration-150 ease-out-quick hover:bg-wash"
+          className="flex w-full items-baseline gap-3 rounded-sm px-2.5 py-1.5 text-left transition-colors duration-150 ease-out-quick hover:bg-muted"
         >
           {body}
         </button>
@@ -165,11 +165,11 @@ export function ReclaimMap({
               <button
                 type="button"
                 onClick={() => onGroup(g.id)}
-                className="flex items-center gap-1.5 rounded-control text-fine text-ink-3 transition-colors duration-150 ease-out-quick hover:text-ink"
+                className="flex items-center gap-1.5 rounded-sm text-fine text-muted-foreground transition-colors duration-150 ease-out-quick hover:text-foreground"
               >
                 <GroupSwatch id={g.id} />
                 {g.label}
-                <span className="tnum font-mono text-ink-2">{g.size}</span>
+                <span className="tnum font-mono text-soft-foreground">{g.size}</span>
               </button>
             </li>
           ))}

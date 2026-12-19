@@ -189,7 +189,7 @@ function TrackSwitch<T extends string>({ value, options, onChange, label, size }
   const { row, ref, place } = useSlidingIndicator(index);
   const { buttons, onKeyDown } = useRovingKeys(options, onChange);
   return (
-    <div className="seg-track inline-flex max-w-full rounded-control p-0.5">
+    <div className="seg-track inline-flex max-w-full rounded-sm p-0.5">
       <div
         ref={row}
         role="radiogroup"
@@ -222,7 +222,7 @@ function TrackSwitch<T extends string>({ value, options, onChange, label, size }
               onKeyDown={onKeyDown(i)}
               className={`seg-item relative z-[1] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[4px] transition-[color,background-color] duration-150 ease-out-quick ${
                 size === "sm" ? "h-5 min-w-7 px-2 text-fine" : "h-6 min-w-8 px-2.5 text-ui"
-              } ${active ? "text-ink" : "text-ink-3 hover:bg-wash hover:text-ink-2"}`}
+              } ${active ? "text-foreground" : "text-muted-foreground hover:bg-muted hover:text-soft-foreground"}`}
             >
               <SteadyLabel strong={active}>{o.label}</SteadyLabel>
             </button>
@@ -243,7 +243,7 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
       ref={row}
       role="tablist"
       aria-label={label}
-      className="seg-scroll relative flex max-w-full min-w-0 items-stretch gap-4 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)]"
+      className="seg-scroll relative flex max-w-full min-w-0 items-stretch gap-4 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)]"
     >
       {options.map((o, i) => {
         const active = i === index;
@@ -263,7 +263,7 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
             onKeyDown={onKeyDown(i)}
             className={`seg-item inline-flex shrink-0 items-center whitespace-nowrap transition-colors duration-150 ease-out-quick ${
               size === "sm" ? "h-6 text-fine" : "h-7 text-ui"
-            } ${active ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}
+            } ${active ? "text-foreground" : "text-muted-foreground hover:text-soft-foreground"}`}
           >
             <SteadyLabel strong={active}>{o.label}</SteadyLabel>
           </button>
@@ -272,7 +272,7 @@ function TabsSwitch<T extends string>({ value, options, onChange, label, size }:
       {place && (
         <span
           aria-hidden
-          className={`seg-rule pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-accent ${place.slide ? "seg-slide" : ""}`}
+          className={`seg-rule pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-primary ${place.slide ? "seg-slide" : ""}`}
           style={{ width: place.w, transform: `translateX(${place.x}px)` }}
         />
       )}
@@ -291,17 +291,17 @@ function MenuSwitch<T extends string>({ value, options, onChange, label, size }:
   return (
     <span
       title={current?.title}
-      className={`seg-menu relative inline-flex max-w-full items-center gap-1.5 rounded-control pr-2 pl-2.5 transition-colors duration-150 ease-out-quick ${
+      className={`seg-menu relative inline-flex max-w-full items-center gap-1.5 rounded-sm pr-2 pl-2.5 transition-colors duration-150 ease-out-quick ${
         size === "sm" ? "h-6 text-fine" : "h-7 text-ui"
       }`}
     >
-      <span aria-hidden className="shrink-0 text-ink-3">
+      <span aria-hidden className="shrink-0 text-muted-foreground">
         {label}
       </span>
-      <span aria-hidden className="min-w-0 truncate font-semibold text-ink">
+      <span aria-hidden className="min-w-0 truncate font-semibold text-foreground">
         {text}
       </span>
-      <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="shrink-0 text-ink-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M2.5 4 5 6.5 7.5 4" />
       </svg>
       <select
@@ -312,7 +312,7 @@ function MenuSwitch<T extends string>({ value, options, onChange, label, size }:
           if (next) onChange(next.value);
         }}
         onKeyDown={(e) => e.stopPropagation()}
-        className="absolute inset-0 h-full w-full cursor-default appearance-none rounded-control opacity-0"
+        className="absolute inset-0 h-full w-full cursor-default appearance-none rounded-sm opacity-0"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} title={o.title}>

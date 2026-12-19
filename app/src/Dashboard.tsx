@@ -170,7 +170,7 @@ export function Dashboard() {
   };
 
   return (
-    <div className="flex h-full bg-surface text-ink">
+    <div className="flex h-full bg-background text-foreground">
       {/* The aside holds the rail's place in the layout (the full width when pinned); the
           nav inside it widens over the view while the pointer or keyboard focus is on it. */}
       <aside className={`relative shrink-0 transition-[width] duration-150 ease-out-quick ${pinned ? OPEN : RAIL}`}>
@@ -184,13 +184,13 @@ export function Dashboard() {
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) schedulePeek(false);
           }}
-          className={`absolute inset-y-0 left-0 z-30 overflow-hidden border-r border-line bg-surface transition-[width,box-shadow] duration-150 ease-out-quick ${
+          className={`absolute inset-y-0 left-0 z-30 overflow-hidden border-r border-border bg-background transition-[width,box-shadow] duration-150 ease-out-quick ${
             open ? OPEN : RAIL
-          } ${open && !pinned ? "shadow-(--panel-shadow)" : ""}`}
+          } ${open && !pinned ? "shadow-lg" : ""}`}
         >
-          <div className="flex h-full w-[188px] flex-col gap-0.5 bg-wash px-2 pt-3 pb-2">
+          <div className="flex h-full w-[188px] flex-col gap-0.5 bg-muted px-2 pt-3 pb-2">
             <div className="mb-2 flex h-7 items-center gap-1.5 pr-0.5 pl-1.5">
-              <span className="shrink-0 text-ink" aria-hidden>
+              <span className="shrink-0 text-foreground" aria-hidden>
                 <Mark accent />
               </span>
               <span
@@ -391,13 +391,13 @@ function NavItem({
       aria-label={label}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex h-8 shrink-0 items-center gap-2 overflow-hidden rounded-control px-2 text-ui font-medium transition-[background-color,color,width] duration-150 ease-out-quick ${
+      className={`flex h-8 shrink-0 items-center gap-2 overflow-hidden rounded-sm px-2 text-ui font-medium transition-[background-color,color,width] duration-150 ease-out-quick ${
         open ? "w-full" : "w-8"
-      } ${active ? "bg-accent/15 text-accent-ink" : "text-ink-2 hover:bg-wash-2 hover:text-ink"}`}
+      } ${active ? "bg-primary/15 text-primary-ink" : "text-soft-foreground hover:bg-accent hover:text-foreground"}`}
     >
       <span className="relative shrink-0 opacity-90">
         {icon}
-        {alert && !open && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
+        {alert && !open && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />}
       </span>
       <span
         className={`flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap transition-opacity duration-150 ${
@@ -406,7 +406,7 @@ function NavItem({
       >
         <span className="flex-1 truncate text-left">{label}</span>
         {readout !== null && (
-          <span className={`tnum font-mono text-fine ${active ? "text-accent-ink" : "text-ink-3"}`}>{readout}</span>
+          <span className={`tnum font-mono text-fine ${active ? "text-primary-ink" : "text-muted-foreground"}`}>{readout}</span>
         )}
       </span>
     </button>

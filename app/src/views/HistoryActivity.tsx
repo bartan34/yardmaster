@@ -135,7 +135,7 @@ export function ActivityPanel({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-5 pb-2">
         <label className="group relative block">
-          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3 transition-colors group-focus-within:text-ink-2">
+          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-soft-foreground">
             <Icon.Search />
           </span>
           <input
@@ -147,7 +147,7 @@ export function ActivityPanel({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className="h-8 w-full rounded-control bg-field pr-9 pl-8 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+            className="h-8 w-full rounded-sm bg-muted pr-9 pl-8 text-body text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
           />
           <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70 transition-opacity group-focus-within:opacity-0">
             <Kbd>{keys("⌘F")}</Kbd>
@@ -238,7 +238,7 @@ function Picker({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-7 max-w-[180px] truncate rounded-control bg-field px-2 text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 hover:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+      className="h-7 max-w-[180px] truncate rounded-sm bg-muted px-2 text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 hover:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
     >
       <option value={ALL}>{all}</option>
       {!listed && <option value={value}>{value}</option>}
@@ -253,7 +253,7 @@ function Picker({
 
 function Notes({ detail, notes }: { detail: string | null; notes: string[] }) {
   return (
-    <div className="px-2.5 pt-4 text-fine text-ink-3">
+    <div className="px-2.5 pt-4 text-fine text-muted-foreground">
       {detail && <p className="tnum">{detail}</p>}
       {notes.map((n) => (
         <p key={n} className="mt-0.5">
@@ -267,8 +267,8 @@ function Notes({ detail, notes }: { detail: string | null; notes: string[] }) {
 function Status({ error, flash }: { error: string | null; flash: string | null }) {
   return (
     <>
-      {error && <p className="mx-1 mb-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p>}
-      {flash && <p className="rise mx-2.5 mb-1 text-meta text-accent-ink">{flash}</p>}
+      {error && <p className="mx-1 mb-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{error}</p>}
+      {flash && <p className="rise mx-2.5 mb-1 text-meta text-primary-ink">{flash}</p>}
     </>
   );
 }
@@ -283,9 +283,9 @@ function useSummary(onSummary: (s: string | null) => void, summary: string | und
 /** Agent dot and name, then the rest of a row's facts, separated by dots. */
 function Meta({ agent, label, parts, title }: { agent: Agent; label: string; parts: string[]; title?: string | undefined }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3" title={title}>
+    <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground" title={title}>
       <VendorDot agent={agentId(agent)} />
-      <span className="shrink-0 text-ink-2">{label}</span>
+      <span className="shrink-0 text-soft-foreground">{label}</span>
       <span className="truncate">{parts.filter(Boolean).map((p) => ` · ${p}`)}</span>
     </span>
   );
@@ -339,7 +339,7 @@ function PromptItem({
   const key = row.session_key;
   const body = (
     <>
-      <span className="line-clamp-3 text-body whitespace-pre-wrap break-words text-ink">{row.text}</span>
+      <span className="line-clamp-3 text-body whitespace-pre-wrap break-words text-foreground">{row.text}</span>
       <Meta
         agent={row.agent}
         label={row.agent_label}
@@ -353,13 +353,13 @@ function PromptItem({
     </>
   );
   return (
-    <li className="group flex items-start gap-1 rounded-row transition-colors duration-150 hover:bg-wash">
+    <li className="group flex items-start gap-1 rounded-md transition-colors duration-150 hover:bg-muted">
       {key ? (
         <button
           type="button"
           onClick={() => onOpen(key)}
           title={t("history.activity.openSession")}
-          className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-row px-2.5 py-1.5 text-left"
+          className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left"
         >
           {body}
         </button>
@@ -433,15 +433,15 @@ function CommandItem({
 }) {
   const { t } = useT();
   return (
-    <li className="group flex items-start gap-1 rounded-row transition-colors duration-150 hover:bg-wash">
+    <li className="group flex items-start gap-1 rounded-md transition-colors duration-150 hover:bg-muted">
       <button
         type="button"
         onClick={() => onOpen(row.session_key)}
         title={t("history.activity.openSession")}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-row px-2.5 py-1.5 text-left"
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left"
       >
         <span className="flex min-w-0 items-start gap-1.5">
-          <span className="line-clamp-2 min-w-0 flex-1 font-mono text-meta break-all text-ink">{row.text}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 font-mono text-meta break-all text-foreground">{row.text}</span>
           {row.risks.map((r) => (
             <Badge key={r} tone="danger">
               {r}
@@ -491,7 +491,7 @@ function FilesList({ filters, set, scannedAt, onOpenSession, onSummary, flash }:
           <>
             {data.projects.map((p) => (
               <section key={p.id} className="mb-1">
-                <SectionLabel trailing={<span className="text-fine text-ink-3">{p.summary}</span>}>
+                <SectionLabel trailing={<span className="text-fine text-muted-foreground">{p.summary}</span>}>
                   <span title={p.folder ?? undefined}>{p.project}</span>
                 </SectionLabel>
                 <ul className="flex flex-col gap-px">
@@ -517,11 +517,11 @@ function FileItem({ row, onOpen }: { row: FileRow; onOpen: (key: string) => void
         type="button"
         onClick={() => onOpen(row.session_key)}
         title={`${row.full}\n${t("history.activity.openLatest")}`}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 rounded-row px-2.5 py-1 text-left transition-colors duration-150 hover:bg-wash"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 rounded-md px-2.5 py-1 text-left transition-colors duration-150 hover:bg-muted"
       >
         <span className="min-w-0">
-          <span className="block truncate font-mono text-meta text-ink">{row.path}</span>
-          <span className="flex min-w-0 items-center gap-1.5 text-fine text-ink-3">
+          <span className="block truncate font-mono text-meta text-foreground">{row.path}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-fine text-muted-foreground">
             {row.agents.map((a) => (
               <VendorDot key={agentId(a)} agent={agentId(a)} />
             ))}
@@ -530,7 +530,7 @@ function FileItem({ row, onOpen }: { row: FileRow; onOpen: (key: string) => void
             </span>
           </span>
         </span>
-        <span className="tnum shrink-0 text-fine text-ink-3" title={row.when}>
+        <span className="tnum shrink-0 text-fine text-muted-foreground" title={row.when}>
           {row.age}
         </span>
       </button>

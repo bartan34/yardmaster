@@ -38,7 +38,7 @@ function StepStatus({ step }: { step: WriteStepRow | undefined }) {
   const { t } = useT();
   if (!step || step.kind === "write") return null;
   return (
-    <p className={`px-0.5 pt-1 text-meta [text-wrap:pretty] ${step.kind === "refuse" ? "text-accent-ink" : "text-ink-3"}`} role="status">
+    <p className={`px-0.5 pt-1 text-meta [text-wrap:pretty] ${step.kind === "refuse" ? "text-primary-ink" : "text-muted-foreground"}`} role="status">
       {step.kind === "refuse" ? t("config.extra.refused", { detail: step.detail }) : step.detail}
     </p>
   );
@@ -51,16 +51,16 @@ function SkillInstallBody({ view, step }: { view: SkillInstallView; step: WriteS
   return (
     <div className="flex flex-col gap-1.5 pt-1">
       <div className="px-0.5">
-        <div className="truncate font-mono text-meta text-ink-2" title={`${view.source} @ ${view.commit}`}>
-          {view.source} <span className="text-ink-3">@ {view.commit}</span>
+        <div className="truncate font-mono text-meta text-soft-foreground" title={`${view.source} @ ${view.commit}`}>
+          {view.source} <span className="text-muted-foreground">@ {view.commit}</span>
         </div>
-        {view.description && <div className="text-meta text-ink-2 [text-wrap:pretty]">{view.description}</div>}
-        <div className="text-meta text-ink-3">
-          {rich("config.extra.installsTo", { target: view.target }, { target: (s) => <span className="font-mono text-ink-2">{s}</span> })} · {view.size}
+        {view.description && <div className="text-meta text-soft-foreground [text-wrap:pretty]">{view.description}</div>}
+        <div className="text-meta text-muted-foreground">
+          {rich("config.extra.installsTo", { target: view.target }, { target: (s) => <span className="font-mono text-soft-foreground">{s}</span> })} · {view.size}
         </div>
       </div>
       {view.problems.length > 0 && (
-        <ul className="px-0.5 text-meta text-accent-ink">
+        <ul className="px-0.5 text-meta text-primary-ink">
           {view.problems.map((p) => (
             <li key={p} className="[text-wrap:pretty]">
               {t("config.extra.warning", { problem: p })}
@@ -69,29 +69,29 @@ function SkillInstallBody({ view, step }: { view: SkillInstallView; step: WriteS
         </ul>
       )}
       {view.others.length > 0 && (
-        <p className="px-0.5 text-meta text-ink-3 [text-wrap:pretty]">
+        <p className="px-0.5 text-meta text-muted-foreground [text-wrap:pretty]">
           {rich("config.extra.others", { skills: view.others.join(", ") }, { skills: (s) => <span className="font-mono">{s}</span> })}
         </p>
       )}
       <ul className="scroll flex max-h-[16vh] flex-col gap-px overflow-y-auto" aria-label={t("config.extra.files")}>
         {view.files.map((f) => (
-          <li key={f.path} className="flex items-baseline gap-2 rounded-row px-1.5 py-0.5 text-fine">
-            <span className="min-w-0 flex-1 truncate font-mono text-ink-2" title={f.path}>
+          <li key={f.path} className="flex items-baseline gap-2 rounded-md px-1.5 py-0.5 text-fine">
+            <span className="min-w-0 flex-1 truncate font-mono text-soft-foreground" title={f.path}>
               {f.path}
             </span>
-            {f.executable && <span className="shrink-0 text-ink-3">{t("config.extra.executable")}</span>}
-            <span className="tnum w-16 shrink-0 text-right font-mono text-ink-3">{f.size}</span>
+            {f.executable && <span className="shrink-0 text-muted-foreground">{t("config.extra.executable")}</span>}
+            <span className="tnum w-16 shrink-0 text-right font-mono text-muted-foreground">{f.size}</span>
           </li>
         ))}
       </ul>
       <div>
-        <div className="px-0.5 pb-0.5 text-fine text-ink-3">
+        <div className="px-0.5 pb-0.5 text-fine text-muted-foreground">
           {view.skill_md_truncated ? t("config.extra.skillMdStart") : "SKILL.md"}
         </div>
         <pre
           tabIndex={0}
           aria-label="SKILL.md"
-          className="scroll max-h-[26vh] overflow-auto rounded-row bg-field p-2 font-mono text-fine whitespace-pre-wrap break-words text-ink-2"
+          className="scroll max-h-[26vh] overflow-auto rounded-md bg-muted p-2 font-mono text-fine whitespace-pre-wrap break-words text-soft-foreground"
         >
           {view.skill_md}
         </pre>
@@ -104,9 +104,9 @@ function SkillInstallBody({ view, step }: { view: SkillInstallView; step: WriteS
 /* --- skill update ----------------------------------------------------------------------- */
 
 const CHANGE_LOOK: Record<SkillUpdateView["files"][number]["change"], { sign: string; tone: string }> = {
-  added: { sign: "+", tone: "text-live" },
-  changed: { sign: "~", tone: "text-ink-2" },
-  removed: { sign: "−", tone: "text-danger" },
+  added: { sign: "+", tone: "text-success-ink" },
+  changed: { sign: "~", tone: "text-soft-foreground" },
+  removed: { sign: "−", tone: "text-destructive-ink" },
 };
 
 function SkillUpdateFiles({ files }: { files: SkillChangeView[] }) {
@@ -114,15 +114,15 @@ function SkillUpdateFiles({ files }: { files: SkillChangeView[] }) {
   return (
     <ul className="scroll flex max-h-[16vh] flex-col gap-px overflow-y-auto" aria-label={t("config.extra.filesChange")}>
       {files.map((f) => (
-        <li key={f.path} className="flex items-baseline gap-2 rounded-row px-1.5 py-0.5 text-fine">
+        <li key={f.path} className="flex items-baseline gap-2 rounded-md px-1.5 py-0.5 text-fine">
           <span className={`w-3 shrink-0 text-center font-mono ${CHANGE_LOOK[f.change].tone}`} aria-hidden>
             {CHANGE_LOOK[f.change].sign}
           </span>
-          <span className="min-w-0 flex-1 truncate font-mono text-ink-2" title={f.path}>
+          <span className="min-w-0 flex-1 truncate font-mono text-soft-foreground" title={f.path}>
             {f.path}
           </span>
-          <span className="shrink-0 text-ink-3">{t(`config.extra.change.${f.change}`)}</span>
-          <span className="tnum w-16 shrink-0 text-right font-mono text-ink-3">{f.size}</span>
+          <span className="shrink-0 text-muted-foreground">{t(`config.extra.change.${f.change}`)}</span>
+          <span className="tnum w-16 shrink-0 text-right font-mono text-muted-foreground">{f.size}</span>
         </li>
       ))}
     </ul>
@@ -134,19 +134,19 @@ function SkillUpdateBody({ view, step }: { view: SkillUpdateView; step: WriteSte
   return (
     <div className="flex flex-col gap-1.5 pt-1">
       <div className="px-0.5">
-        <div className="text-ui text-ink">{view.headline}</div>
-        <div className="truncate font-mono text-meta text-ink-2" title={view.source}>
-          {view.source} <span className="text-ink-3">{view.commits}</span>
+        <div className="text-ui text-foreground">{view.headline}</div>
+        <div className="truncate font-mono text-meta text-soft-foreground" title={view.source}>
+          {view.source} <span className="text-muted-foreground">{view.commits}</span>
         </div>
-        <div className="text-meta text-ink-3">{view.recorded_by}</div>
+        <div className="text-meta text-muted-foreground">{view.recorded_by}</div>
       </div>
       {view.warning && (
-        <p className="px-0.5 text-meta text-accent-ink [text-wrap:pretty]" role="status">
+        <p className="px-0.5 text-meta text-primary-ink [text-wrap:pretty]" role="status">
           {view.warning}
         </p>
       )}
       {view.problems.length > 0 && (
-        <ul className="px-0.5 text-meta text-accent-ink">
+        <ul className="px-0.5 text-meta text-primary-ink">
           {view.problems.map((p) => (
             <li key={p} className="[text-wrap:pretty]">
               {t("config.extra.warning", { problem: p })}
@@ -157,11 +157,11 @@ function SkillUpdateBody({ view, step }: { view: SkillUpdateView; step: WriteSte
       {view.files.length > 0 && <SkillUpdateFiles files={view.files} />}
       {view.diff.length > 0 && (
         <div>
-          <div className="px-0.5 pb-0.5 text-fine text-ink-3">SKILL.md</div>
+          <div className="px-0.5 pb-0.5 text-fine text-muted-foreground">SKILL.md</div>
           <Diff rows={view.diff} />
         </div>
       )}
-      <p className="px-0.5 text-fine text-ink-3 [text-wrap:pretty]">
+      <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">
         {rich("config.extra.updateBackup", { backup: view.backup }, { backup: (s) => <span className="font-mono">{s}</span> })}
       </p>
       <StepStatus step={step} />
@@ -174,9 +174,9 @@ function itemWord(kind: SkillUpdateItemView["kind"]): string {
 }
 
 const ITEM_TONE: Record<SkillUpdateItemView["kind"], string> = {
-  write: "text-ink-2",
-  refuse: "text-accent-ink",
-  skip: "text-ink-3",
+  write: "text-soft-foreground",
+  refuse: "text-primary-ink",
+  skip: "text-muted-foreground",
 };
 
 function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
@@ -198,14 +198,14 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
           const expanded = canExpand && open.has(item.key);
           const header = (
             <>
-              <span className="mt-1 inline-flex h-3 w-3 shrink-0 items-center justify-center text-ink-3 [&_svg]:h-3 [&_svg]:w-3">
+              <span className="mt-1 inline-flex h-3 w-3 shrink-0 items-center justify-center text-muted-foreground [&_svg]:h-3 [&_svg]:w-3">
                 {canExpand && <Icon.Chevron open={expanded} />}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  <span className="font-mono text-ui font-medium text-ink">{v.name}</span>
+                  <span className="font-mono text-ui font-medium text-foreground">{v.name}</span>
                   {v.source && (
-                    <span className="min-w-0 truncate font-mono text-fine text-ink-3" title={`${v.source} ${v.commits}`.trim()}>
+                    <span className="min-w-0 truncate font-mono text-fine text-muted-foreground" title={`${v.source} ${v.commits}`.trim()}>
                       {v.source}
                       {v.commits ? ` ${v.commits}` : ""}
                     </span>
@@ -213,18 +213,18 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
                 </div>
                 <div
                   className={`text-fine [text-wrap:pretty] ${
-                    item.kind === "refuse" ? "text-accent-ink" : item.kind === "write" ? "text-ink-2" : "text-ink-3"
+                    item.kind === "refuse" ? "text-primary-ink" : item.kind === "write" ? "text-soft-foreground" : "text-muted-foreground"
                   }`}
                 >
                   {item.kind === "write" ? v.headline : item.detail}
                 </div>
                 {v.warning && (
-                  <div className="text-fine text-accent-ink [text-wrap:pretty]" role="status">
+                  <div className="text-fine text-primary-ink [text-wrap:pretty]" role="status">
                     {v.warning}
                   </div>
                 )}
                 {!expanded && v.problems.length > 0 && (
-                  <div className="text-fine text-accent-ink [text-wrap:pretty]">
+                  <div className="text-fine text-primary-ink [text-wrap:pretty]">
                     {t("config.extra.warning", { problem: v.problems[0] ?? "" })}
                     {v.problems.length > 1 ? ` · ${t("config.extra.andMore", { count: v.problems.length - 1 })}` : ""}
                   </div>
@@ -234,13 +234,13 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
             </>
           );
           return (
-            <li key={item.key} className="rounded-row bg-wash">
+            <li key={item.key} className="rounded-md bg-muted">
               {canExpand ? (
                 <button
                   type="button"
                   aria-expanded={expanded}
                   onClick={() => toggle(item.key)}
-                  className="flex w-full items-start gap-2 rounded-row px-2 py-1.5 text-left outline-none hover:bg-wash-2 focus-visible:bg-wash-2"
+                  className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent"
                 >
                   {header}
                 </button>
@@ -248,10 +248,10 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
                 <div className="flex items-start gap-2 px-2 py-1.5">{header}</div>
               )}
               {expanded && (
-                <div className="flex flex-col gap-1.5 border-t border-line px-2 py-1.5">
-                  {v.recorded_by && <div className="px-0.5 text-fine text-ink-3">{v.recorded_by}</div>}
+                <div className="flex flex-col gap-1.5 border-t border-border px-2 py-1.5">
+                  {v.recorded_by && <div className="px-0.5 text-fine text-muted-foreground">{v.recorded_by}</div>}
                   {v.problems.length > 0 && (
-                    <ul className="px-0.5 text-fine text-accent-ink">
+                    <ul className="px-0.5 text-fine text-primary-ink">
                       {v.problems.map((p) => (
                         <li key={p} className="[text-wrap:pretty]">
                           {t("config.extra.warning", { problem: p })}
@@ -262,7 +262,7 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
                   {v.files.length > 0 && <SkillUpdateFiles files={v.files} />}
                   {v.diff.length > 0 && (
                     <div>
-                      <div className="px-0.5 pb-0.5 text-fine text-ink-3">SKILL.md</div>
+                      <div className="px-0.5 pb-0.5 text-fine text-muted-foreground">SKILL.md</div>
                       <Diff rows={v.diff} />
                     </div>
                   )}
@@ -272,7 +272,7 @@ function SkillUpdatesBody({ view }: { view: SkillUpdatesView }) {
           );
         })}
       </ul>
-      <p className="px-0.5 text-fine text-ink-3 [text-wrap:pretty]">
+      <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">
         {rich("config.extra.updatesBackup", { backup: view.backup }, { backup: (s) => <span className="font-mono">{s}</span> })}
       </p>
     </div>
@@ -286,19 +286,19 @@ function RuleEditBody({ view, step }: { view: RuleEditView; step: WriteStepRow |
   return (
     <div className="flex flex-col gap-1.5 pt-1">
       <div className="px-0.5">
-        <div className="text-ui text-ink">{view.headline}</div>
-        <div className="truncate text-meta text-ink-3" title={view.file}>
-          <span className="font-mono text-ink-2">{view.file}</span>
+        <div className="text-ui text-foreground">{view.headline}</div>
+        <div className="truncate text-meta text-muted-foreground" title={view.file}>
+          <span className="font-mono text-soft-foreground">{view.file}</span>
           {view.project ? ` · ${view.project}` : ""} · {view.readers}
         </div>
       </div>
       {view.warning && (
-        <p className="px-0.5 text-meta text-accent-ink [text-wrap:pretty]" role="status">
+        <p className="px-0.5 text-meta text-primary-ink [text-wrap:pretty]" role="status">
           {view.warning}
         </p>
       )}
       {view.diff.length > 0 && <Diff rows={view.diff} />}
-      <p className="px-0.5 text-fine text-ink-3 [text-wrap:pretty]">
+      <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">
         {rich("config.extra.ruleBackup", { backup: view.backup }, { backup: (s) => <span className="font-mono">{s}</span> })}
       </p>
       <StepStatus step={step} />
@@ -308,11 +308,11 @@ function RuleEditBody({ view, step }: { view: RuleEditView; step: WriteStepRow |
 
 const DIFF_ROW: Record<Exclude<DiffRowView["tag"], "gap">, { bg: string; sign: string }> = {
   context: { bg: "", sign: " " },
-  add: { bg: "bg-live/10", sign: "+" },
-  remove: { bg: "bg-danger/10", sign: "−" },
+  add: { bg: "bg-success/10", sign: "+" },
+  remove: { bg: "bg-destructive/10", sign: "−" },
 };
 
-/** A line diff: old and new line numbers in a gutter, added lines on `live`, removed on `danger`. */
+/** A line diff: old and new line numbers in a gutter, added lines on `success`, removed on `destructive`. */
 function Diff({ rows }: { rows: DiffRowView[] }) {
   const { t } = useT();
   return (
@@ -320,12 +320,12 @@ function Diff({ rows }: { rows: DiffRowView[] }) {
       tabIndex={0}
       role="table"
       aria-label={t("config.extra.changes")}
-      className="scroll max-h-[40vh] overflow-auto rounded-row bg-field py-1 font-mono text-fine"
+      className="scroll max-h-[40vh] overflow-auto rounded-md bg-muted py-1 font-mono text-fine"
     >
       {rows.map((r, i) => {
         if (r.tag === "gap") {
           return (
-            <div key={i} role="row" className="px-2 py-px text-center text-ink-3" aria-label={t("config.extra.gap")}>
+            <div key={i} role="row" className="px-2 py-px text-center text-muted-foreground" aria-label={t("config.extra.gap")}>
               …
             </div>
           );
@@ -333,16 +333,16 @@ function Diff({ rows }: { rows: DiffRowView[] }) {
         const look = DIFF_ROW[r.tag];
         return (
           <div key={i} role="row" className={`flex min-w-max items-baseline ${look.bg}`}>
-            <span role="cell" className="tnum w-9 shrink-0 select-none pr-1 text-right text-ink-3">
+            <span role="cell" className="tnum w-9 shrink-0 select-none pr-1 text-right text-muted-foreground">
               {r.old ?? ""}
             </span>
-            <span role="cell" className="tnum w-9 shrink-0 select-none pr-1 text-right text-ink-3">
+            <span role="cell" className="tnum w-9 shrink-0 select-none pr-1 text-right text-muted-foreground">
               {r.new ?? ""}
             </span>
-            <span role="cell" aria-label={t(`config.extra.tag.${r.tag}`)} className={`w-4 shrink-0 select-none text-center ${r.tag === "context" ? "text-ink-3" : "text-ink"}`}>
+            <span role="cell" aria-label={t(`config.extra.tag.${r.tag}`)} className={`w-4 shrink-0 select-none text-center ${r.tag === "context" ? "text-muted-foreground" : "text-foreground"}`}>
               {look.sign}
             </span>
-            <span role="cell" className="whitespace-pre pr-3 text-ink">
+            <span role="cell" className="whitespace-pre pr-3 text-foreground">
               {r.text === "" ? " " : r.text}
             </span>
           </div>

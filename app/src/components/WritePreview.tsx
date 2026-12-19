@@ -29,9 +29,9 @@ function stepWord(kind: WriteStepRow["kind"]): string {
 }
 
 const STEP_TONE: Record<WriteStepRow["kind"], string> = {
-  write: "text-ink-2",
-  refuse: "text-accent-ink",
-  skip: "text-ink-3",
+  write: "text-soft-foreground",
+  refuse: "text-primary-ink",
+  skip: "text-muted-foreground",
 };
 
 function outcomeWord(outcome: WriteResultRow["outcome"]): string {
@@ -39,10 +39,10 @@ function outcomeWord(outcome: WriteResultRow["outcome"]): string {
 }
 
 const OUTCOME_TONE: Record<WriteResultRow["outcome"], string> = {
-  done: "text-live",
-  failed: "text-danger",
-  refused: "text-accent-ink",
-  skipped: "text-ink-3",
+  done: "text-success-ink",
+  failed: "text-destructive-ink",
+  refused: "text-primary-ink",
+  skipped: "text-muted-foreground",
 };
 
 /** The preview, confirm and result panel for a change to what agents load. Nothing here decides anything: Rust made every row. */
@@ -63,7 +63,7 @@ export function WritePanel({
       const label = flow.label ?? t("config.write.planning");
       return (
         <Frame label={label}>
-          <p className="shimmer px-0.5 text-ink-2" role="status">
+          <p className="shimmer px-0.5 text-soft-foreground" role="status">
             {label}
           </p>
         </Frame>
@@ -76,7 +76,7 @@ export function WritePanel({
       const nothing = preview.writes === 0;
       return (
         <Frame label={preview.title}>
-          <p className="px-0.5 text-ui font-medium text-ink">{preview.title}</p>
+          <p className="px-0.5 text-ui font-medium text-foreground">{preview.title}</p>
           {preview.extra ? (
             <ExtraBody extra={preview.extra} step={preview.steps[0]} />
           ) : (
@@ -93,11 +93,11 @@ export function WritePanel({
             />
           )}
           <div className="mt-2 flex items-center justify-end gap-1.5">
-            <span className="mr-auto truncate px-0.5 text-fine text-ink-3" title={note}>
+            <span className="mr-auto truncate px-0.5 text-fine text-muted-foreground" title={note}>
               {note}
             </span>
             {applying ? (
-              <span className="shimmer text-ink-2" role="status">
+              <span className="shimmer text-soft-foreground" role="status">
                 {t("config.write.applying")}
               </span>
             ) : (
@@ -122,7 +122,7 @@ export function WritePanel({
     }
     case "done": {
       const { result, title } = flow;
-      const tone = result.failed > 0 ? "text-danger" : result.done > 0 ? "text-live" : "text-ink-2";
+      const tone = result.failed > 0 ? "text-destructive-ink" : result.done > 0 ? "text-success-ink" : "text-soft-foreground";
       return (
         <Frame label={title}>
           <p className={`inline-flex items-center gap-1 px-0.5 text-ui font-medium ${tone}`} role="status">
@@ -157,7 +157,7 @@ export function WritePanel({
       return (
         <Frame label={t("config.write.failed")}>
           <div className="flex items-center gap-1.5">
-            <span className="mr-auto px-0.5 text-danger [text-wrap:pretty]" role="alert">
+            <span className="mr-auto px-0.5 text-destructive-ink [text-wrap:pretty]" role="alert">
               {flow.message}
             </span>
             <Button onClick={onClose} autoFocus>
@@ -172,7 +172,7 @@ export function WritePanel({
 /** The wash card every flow panel (and the rule editor) sits in; scrolls when a preview is tall. */
 export function Frame({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="rise scroll mx-4 mb-2 max-h-[70vh] overflow-y-auto rounded-control bg-wash px-2 py-2 text-meta">
+    <section aria-label={label} className="rise scroll mx-4 mb-2 max-h-[70vh] overflow-y-auto rounded-sm bg-muted px-2 py-2 text-meta">
       {children}
     </section>
   );
@@ -193,13 +193,13 @@ function Rows({ rows }: { rows: RowView[] }) {
   return (
     <ul className="scroll mt-1.5 flex max-h-[30vh] flex-col gap-px overflow-y-auto">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-row px-1.5 py-1">
+        <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-md px-1.5 py-1">
           <div className="min-w-0">
-            <div className="truncate text-ui text-ink">
+            <div className="truncate text-ui text-foreground">
               {r.agent}
-              <span className="text-ink-3"> · {r.item}</span>
+              <span className="text-muted-foreground"> · {r.item}</span>
             </div>
-            <div className={`truncate text-fine text-ink-3 ${r.literal ? "font-mono" : ""}`} title={r.detail}>
+            <div className={`truncate text-fine text-muted-foreground ${r.literal ? "font-mono" : ""}`} title={r.detail}>
               {r.detail}
             </div>
           </div>

@@ -199,22 +199,22 @@ function Secrets({
   if (state.status !== "done") {
     return (
       <div className="rise flex h-64 flex-col items-center justify-center gap-2 px-8 text-center">
-        <span className="mb-1 grid h-10 w-10 place-items-center rounded-full bg-wash text-ink-3" aria-hidden>
+        <span className="mb-1 grid h-10 w-10 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden>
           <Icon.Shield />
         </span>
-        <p className="text-title font-medium text-ink">{t("hygiene.scan.title")}</p>
-        <p className="text-meta leading-snug text-ink-3 [text-wrap:balance]">
+        <p className="text-title font-medium text-foreground">{t("hygiene.scan.title")}</p>
+        <p className="text-meta leading-snug text-muted-foreground [text-wrap:balance]">
           {t("hygiene.scan.hint")}
         </p>
         {status && (
-          <div className="text-fine text-ink-3">
+          <div className="text-fine text-muted-foreground">
             {status.running && <p>{t("hygiene.scan.running")}</p>}
             {status.last && <p>{status.last}</p>}
             <p>{status.schedule}</p>
           </div>
         )}
         {state.status === "error" && (
-          <p className="rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{state.message}</p>
+          <p className="rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{state.message}</p>
         )}
         <div className="mt-1">
           <Button variant="accent" onClick={() => scan()}>
@@ -232,9 +232,9 @@ function Secrets({
     <div className={`transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}>
       <div className="flex items-end gap-3 px-2.5 pt-2 pb-1">
         <div className="min-w-0 flex-1">
-          <div className="text-title font-medium text-ink">{payload.summary}</div>
-          <div className="tnum text-meta text-ink-3">{payload.detail}</div>
-          {status?.last && <div className="text-fine text-ink-3">{status.last}</div>}
+          <div className="text-title font-medium text-foreground">{payload.summary}</div>
+          <div className="tnum text-meta text-muted-foreground">{payload.detail}</div>
+          {status?.last && <div className="text-fine text-muted-foreground">{status.last}</div>}
         </div>
         {chats.ids.length > 0 && (
           <Button
@@ -251,23 +251,23 @@ function Secrets({
         </Button>
       </div>
       {finished && status && !status.running && status.last !== payload.status.last && (
-        <p className="px-2.5 text-fine text-ink-2">{t("hygiene.scan.finished")}</p>
+        <p className="px-2.5 text-fine text-soft-foreground">{t("hygiene.scan.finished")}</p>
       )}
       {chats.skipped > 0 && chats.ids.length > 0 && (
-        <p className="px-2.5 text-fine text-ink-3">
+        <p className="px-2.5 text-fine text-muted-foreground">
           {t("hygiene.archive.skipped", { count: chats.skipped })}
         </p>
       )}
       {preview && <ArchiveReview preview={preview} busy={busy} onCancel={() => setPreview(null)} onMove={move} />}
       {result && (
-        <p className="rise mx-1 mt-1 rounded-control bg-wash px-2 py-1.5 text-meta text-ink [text-wrap:pretty]">
+        <p className="rise mx-1 mt-1 rounded-sm bg-muted px-2 py-1.5 text-meta text-foreground [text-wrap:pretty]">
           {result.message}
           {result.result !== "nothing" && ` ${t("hygiene.archive.stillHeld")}`}
         </p>
       )}
-      {failure && <p className="mx-1 mt-1 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{failure}</p>}
+      {failure && <p className="mx-1 mt-1 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{failure}</p>}
       {payload.groups.length === 0 ? (
-        <p className="px-2.5 pt-4 text-meta text-ink-3">{t("hygiene.empty.none")}</p>
+        <p className="px-2.5 pt-4 text-meta text-muted-foreground">{t("hygiene.empty.none")}</p>
       ) : (
         <ul className="flex flex-col gap-px pt-1">
           {payload.groups.map((g) => (
@@ -275,7 +275,7 @@ function Secrets({
           ))}
         </ul>
       )}
-      <div className="px-2.5 pt-4 text-fine text-ink-3">
+      <div className="px-2.5 pt-4 text-fine text-muted-foreground">
         <p>{t("hygiene.masked")}</p>
         {payload.notes.map((n) => (
           <p key={n} className="mt-0.5">
@@ -328,33 +328,33 @@ function ArchiveReview({
   const { t } = useT();
   const empty = preview.count === 0;
   return (
-    <div className="rise mx-1 mt-1 rounded-control bg-wash px-2 py-2 text-meta">
-      <p className="px-0.5 text-ink [text-wrap:pretty]">{preview.summary}</p>
-      {preview.refused && <p className="mt-0.5 px-0.5 text-ink-3 [text-wrap:pretty]">{preview.refused}</p>}
+    <div className="rise mx-1 mt-1 rounded-sm bg-muted px-2 py-2 text-meta">
+      <p className="px-0.5 text-foreground [text-wrap:pretty]">{preview.summary}</p>
+      {preview.refused && <p className="mt-0.5 px-0.5 text-muted-foreground [text-wrap:pretty]">{preview.refused}</p>}
       {!empty && (
         <ul className="scroll mt-2 flex max-h-40 flex-col gap-px overflow-y-auto">
           {preview.items.map((item) => (
-            <li key={item.key} className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-3 rounded-row px-1.5 py-1">
+            <li key={item.key} className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-3 rounded-md px-1.5 py-1">
               <div className="min-w-0">
-                <div className="truncate text-ui text-ink" title={item.title}>
+                <div className="truncate text-ui text-foreground" title={item.title}>
                   {item.title}
                 </div>
-                <div className="truncate text-fine text-ink-3">{item.detail}</div>
+                <div className="truncate text-fine text-muted-foreground">{item.detail}</div>
               </div>
-              <span className="tnum text-right font-mono text-fine text-ink-2">{item.size}</span>
+              <span className="tnum text-right font-mono text-fine text-soft-foreground">{item.size}</span>
             </li>
           ))}
-          {preview.more > 0 && <li className="px-1.5 py-1 text-fine text-ink-3">{t("hygiene.archive.more", { count: preview.more })}</li>}
+          {preview.more > 0 && <li className="px-1.5 py-1 text-fine text-muted-foreground">{t("hygiene.archive.more", { count: preview.more })}</li>}
         </ul>
       )}
       {!empty && (
-        <p className="mt-2 px-0.5 text-fine text-ink-3 [text-wrap:pretty]">
+        <p className="mt-2 px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">
           {t("hygiene.archive.note")}
         </p>
       )}
       <div className="mt-2 flex items-center justify-end gap-1.5">
         {busy ? (
-          <span className="text-ink-2">{t("hygiene.archive.working")}</span>
+          <span className="text-soft-foreground">{t("hygiene.archive.working")}</span>
         ) : (
           <>
             <Button onClick={onCancel}>{empty ? t("hygiene.ok") : t("hygiene.cancel")}</Button>
@@ -384,7 +384,7 @@ function GroupRow({
   const [open, setOpen] = useState(false);
   const { t } = useT();
   return (
-    <li className="rounded-row hover:bg-wash">
+    <li className="rounded-md hover:bg-muted">
       <button
         type="button"
         aria-expanded={open}
@@ -392,26 +392,26 @@ function GroupRow({
         className="flex w-full items-center gap-3 px-2.5 py-1.5 text-left"
       >
         <div className="min-w-0 flex-1">
-          <div className="text-fine text-ink-3">{group.kind}</div>
+          <div className="text-fine text-muted-foreground">{group.kind}</div>
           <div className="flex items-baseline gap-2">
-            <span className="truncate text-title font-title text-ink">{group.label}</span>
+            <span className="truncate text-title font-medium text-foreground">{group.label}</span>
             {group.key_name && group.key_name !== group.label && (
-              <span className="truncate font-mono text-meta text-ink-3">{group.key_name}</span>
+              <span className="truncate font-mono text-meta text-muted-foreground">{group.key_name}</span>
             )}
             {group.is_new && (
               <span
-                className="text-fine font-medium text-accent-ink"
+                className="text-fine font-medium text-primary-ink"
                 title={t("hygiene.group.newTitle")}
               >
                 {t("hygiene.group.new")}
               </span>
             )}
-            <span className={`text-fine font-medium ${group.confidence === "high" ? "text-accent-ink" : "text-ink-3"}`}>
+            <span className={`text-fine font-medium ${group.confidence === "high" ? "text-primary-ink" : "text-muted-foreground"}`}>
               {group.confidence}
             </span>
           </div>
         </div>
-        <span className="tnum shrink-0 font-mono text-meta text-ink-3">
+        <span className="tnum shrink-0 font-mono text-meta text-muted-foreground">
           {t("hygiene.group.places", { count: group.places })} · {t("hygiene.group.sessions", { count: group.sessions })} ·{" "}
           {t("hygiene.group.files", { count: group.files })}
         </span>
@@ -419,10 +419,10 @@ function GroupRow({
       {open && (
         <ul className="flex flex-col gap-1.5 px-2.5 pb-2">
           {group.hits.map((h) => (
-            <li key={h.key} className="flex flex-col gap-0.5 border-l border-line pl-2.5">
+            <li key={h.key} className="flex flex-col gap-0.5 border-l border-border pl-2.5">
               <div className="flex items-baseline gap-2 text-meta">
-                <span className="text-ink-2">{h.where}</span>
-                <span className="min-w-0 truncate font-mono text-ink-3" title={h.path}>
+                <span className="text-soft-foreground">{h.where}</span>
+                <span className="min-w-0 truncate font-mono text-muted-foreground" title={h.path}>
                   {h.file}:{h.line}
                 </span>
                 {h.session_key && (
@@ -443,11 +443,11 @@ function GroupRow({
                   </span>
                 )}
               </div>
-              {h.session_label && <div className="truncate text-fine text-ink-3">{h.session_label}</div>}
-              <div className="break-all font-mono text-meta text-ink-2">{h.preview}</div>
+              {h.session_label && <div className="truncate text-fine text-muted-foreground">{h.session_label}</div>}
+              <div className="break-all font-mono text-meta text-soft-foreground">{h.preview}</div>
             </li>
           ))}
-          {group.more > 0 && <li className="pl-2.5 text-fine text-ink-3">{t("hygiene.group.more", { count: group.more })}</li>}
+          {group.more > 0 && <li className="pl-2.5 text-fine text-muted-foreground">{t("hygiene.group.more", { count: group.more })}</li>}
         </ul>
       )}
     </li>
@@ -513,18 +513,18 @@ function Risks({ onOpen }: { onOpen: (key: string, index: number) => void }) {
         <FacetPicker label={t("hygiene.risks.project")} value={project} onChange={setProject} all={t("hygiene.risks.allProjects")} facets={payload?.projects} />
       </div>
       {state.status === "error" && (
-        <p className="mx-1 mb-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{state.message}</p>
+        <p className="mx-1 mb-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{state.message}</p>
       )}
       {!payload ? (
         state.status === "error" ? null : <SkeletonRows count={5} />
       ) : (
         <div className={`transition-opacity duration-150 ${state.status === "loading" ? "opacity-60" : ""}`}>
           <div className="px-2.5 pb-1">
-            <div className="text-title font-medium text-ink">{payload.summary}</div>
-            <div className="tnum text-meta text-ink-3">{payload.detail}</div>
+            <div className="text-title font-medium text-foreground">{payload.summary}</div>
+            <div className="tnum text-meta text-muted-foreground">{payload.detail}</div>
           </div>
           {payload.rows.length === 0 ? (
-            <p className="px-2.5 pt-3 text-meta text-ink-3">{t("hygiene.risks.none")}</p>
+            <p className="px-2.5 pt-3 text-meta text-muted-foreground">{t("hygiene.risks.none")}</p>
           ) : (
             <ul className="flex flex-col gap-px pt-1">
               {payload.rows.map((r) => (
@@ -533,9 +533,9 @@ function Risks({ onOpen }: { onOpen: (key: string, index: number) => void }) {
             </ul>
           )}
           {payload.more > 0 && (
-            <p className="px-2.5 pt-2 text-fine text-ink-3">{t("hygiene.risks.more", { count: payload.more })}</p>
+            <p className="px-2.5 pt-2 text-fine text-muted-foreground">{t("hygiene.risks.more", { count: payload.more })}</p>
           )}
-          <div className="px-2.5 pt-4 text-fine text-ink-3">
+          <div className="px-2.5 pt-4 text-fine text-muted-foreground">
             {payload.notes.map((n) => (
               <p key={n} className="mt-0.5">
                 {n}
@@ -569,7 +569,7 @@ function FacetPicker({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-7 max-w-[180px] truncate rounded-control bg-field px-2 text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 hover:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+      className="h-7 max-w-[180px] truncate rounded-sm bg-muted px-2 text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 hover:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
     >
       <option value={ALL_CHOICE}>{all}</option>
       {!listed && <option value={value}>{value}</option>}
@@ -590,14 +590,14 @@ function RiskItem({ row, onOpen }: { row: RiskRowView; onOpen: (key: string, ind
         type="button"
         onClick={() => onOpen(row.session_key, row.index)}
         title={`${row.session_label}\n${t("hygiene.risks.openAudit")}`}
-        className="flex w-full flex-col gap-0.5 rounded-row px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-wash"
+        className="flex w-full flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-muted"
       >
-        <span className="text-fine text-accent-ink">{row.risks.join(" · ")}</span>
+        <span className="text-fine text-primary-ink">{row.risks.join(" · ")}</span>
         <span className="flex items-baseline gap-2">
-          {row.count > 1 && <span className="tnum shrink-0 font-mono text-meta text-ink-3">{row.count}×</span>}
-          <span className="min-w-0 break-all font-mono text-meta text-ink">{row.detail}</span>
+          {row.count > 1 && <span className="tnum shrink-0 font-mono text-meta text-muted-foreground">{row.count}×</span>}
+          <span className="min-w-0 break-all font-mono text-meta text-foreground">{row.detail}</span>
         </span>
-        <span className="flex min-w-0 items-baseline gap-1.5 text-fine text-ink-3">
+        <span className="flex min-w-0 items-baseline gap-1.5 text-fine text-muted-foreground">
           <span className="truncate" title={row.folder ?? undefined}>
             {row.project} · {row.agent}
           </span>
@@ -664,7 +664,7 @@ function Audit({
     };
   }, [picked]);
 
-  if (!data) return error ? <p className="mx-1 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p> : <SkeletonRows count={5} />;
+  if (!data) return error ? <p className="mx-1 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{error}</p> : <SkeletonRows count={5} />;
 
   return (
     <>
@@ -679,7 +679,7 @@ function Audit({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className="h-8 w-full rounded-control bg-field px-2.5 text-body text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+            className="h-8 w-full rounded-sm bg-muted px-2.5 text-body text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
           />
         </label>
       </div>
@@ -695,30 +695,30 @@ function Audit({
                   setPicked(r.key);
                   onClearTarget();
                 }}
-                className={`grid w-full grid-cols-[88px_minmax(0,1fr)_120px_80px] items-center gap-3 rounded-row px-2.5 py-1 text-left ${
-                  active ? "bg-accent/15" : "hover:bg-wash"
+                className={`grid w-full grid-cols-[88px_minmax(0,1fr)_120px_80px] items-center gap-3 rounded-md px-2.5 py-1 text-left ${
+                  active ? "bg-primary/15" : "hover:bg-muted"
                 }`}
               >
-                <span className="truncate text-meta text-ink-3">{r.display.agent}</span>
-                <span className="truncate text-ui text-ink">{r.display.title}</span>
-                <span className="truncate text-meta text-ink-3">{r.display.project}</span>
-                <span className="truncate text-right text-meta text-ink-3">{r.display.active ?? ""}</span>
+                <span className="truncate text-meta text-muted-foreground">{r.display.agent}</span>
+                <span className="truncate text-ui text-foreground">{r.display.title}</span>
+                <span className="truncate text-meta text-muted-foreground">{r.display.project}</span>
+                <span className="truncate text-right text-meta text-muted-foreground">{r.display.active ?? ""}</span>
               </button>
             </li>
           );
         })}
-        {visible.length === 0 && <li className="px-2.5 py-2 text-meta text-ink-3">{t("hygiene.audit.noMatch")}</li>}
+        {visible.length === 0 && <li className="px-2.5 py-2 text-meta text-muted-foreground">{t("hygiene.audit.noMatch")}</li>}
       </ul>
       {visible.length > PICKER_ROWS && (
-        <p className="px-2.5 pt-1 text-fine text-ink-3">{t("hygiene.audit.showing", { shown: PICKER_ROWS, total: visible.length })}</p>
+        <p className="px-2.5 pt-1 text-fine text-muted-foreground">{t("hygiene.audit.showing", { shown: PICKER_ROWS, total: visible.length })}</p>
       )}
 
       {audit.status === "loading" && <SkeletonRows count={3} />}
       {audit.status === "error" && (
-        <p className="mx-1 mt-3 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{audit.message}</p>
+        <p className="mx-1 mt-3 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{audit.message}</p>
       )}
       {audit.status === "done" && <AuditDetail audit={audit.payload} highlight={target?.key === picked ? target.index : undefined} />}
-      {audit.status === "idle" && <p className="px-2.5 pt-4 text-meta text-ink-3">{t("hygiene.audit.pick")}</p>}
+      {audit.status === "idle" && <p className="px-2.5 pt-4 text-meta text-muted-foreground">{t("hygiene.audit.pick")}</p>}
     </>
   );
 }
@@ -734,15 +734,15 @@ function AuditDetail({ audit, highlight }: { audit: AuditPayload; highlight?: nu
   return (
     <div className="rise">
       <section className="px-2.5 pt-3 pb-1">
-        <div className="truncate text-title font-medium text-ink" title={audit.title}>
+        <div className="truncate text-title font-medium text-foreground" title={audit.title}>
           {audit.title}
         </div>
-        <div className="text-meta text-ink-3">{audit.header}</div>
+        <div className="text-meta text-muted-foreground">{audit.header}</div>
         <dl className="flex flex-wrap gap-x-5 gap-y-1 pt-2">
           {audit.counts.map((s) => (
             <div key={s.label}>
-              <dt className="text-fine text-ink-3">{s.label}</dt>
-              <dd className="tnum font-mono text-meta text-ink-2">{s.value}</dd>
+              <dt className="text-fine text-muted-foreground">{s.label}</dt>
+              <dd className="tnum font-mono text-meta text-soft-foreground">{s.value}</dd>
             </div>
           ))}
         </dl>
@@ -767,9 +767,9 @@ function AuditDetail({ audit, highlight }: { audit: AuditPayload; highlight?: nu
 
       <List title={t("hygiene.audit.commands")} empty={t("hygiene.audit.noCommands")}>
         {audit.commands.map((c) => (
-          <li key={c.text} className="flex items-baseline gap-3 rounded-row px-2.5 py-1 hover:bg-wash">
-            <span className="tnum w-8 shrink-0 text-right font-mono text-meta text-ink-3">{c.count}×</span>
-            <span className="min-w-0 break-all font-mono text-meta text-ink-2">{c.text}</span>
+          <li key={c.text} className="flex items-baseline gap-3 rounded-md px-2.5 py-1 hover:bg-muted">
+            <span className="tnum w-8 shrink-0 text-right font-mono text-meta text-muted-foreground">{c.count}×</span>
+            <span className="min-w-0 break-all font-mono text-meta text-soft-foreground">{c.text}</span>
           </li>
         ))}
       </List>
@@ -779,8 +779,8 @@ function AuditDetail({ audit, highlight }: { audit: AuditPayload; highlight?: nu
 
       <details className="group pt-3">
         <summary className="flex cursor-pointer list-none items-baseline justify-between px-2.5 pb-1">
-          <span className="text-ui font-semibold text-ink-2">{t("hygiene.audit.allActions")}</span>
-          <span className="tnum font-mono text-fine text-ink-3">{audit.actions.length}</span>
+          <span className="text-ui font-semibold text-soft-foreground">{t("hygiene.audit.allActions")}</span>
+          <span className="tnum font-mono text-fine text-muted-foreground">{audit.actions.length}</span>
         </summary>
         <ul className="flex flex-col gap-px">
           {audit.actions.map((a) => (
@@ -796,7 +796,7 @@ function List({ title, empty, children }: { title: string; empty: string; childr
   return (
     <>
       <SectionLabel>{title}</SectionLabel>
-      {children.length === 0 ? <p className="px-2.5 text-meta text-ink-3">{empty}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
+      {children.length === 0 ? <p className="px-2.5 text-meta text-muted-foreground">{empty}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
     </>
   );
 }
@@ -806,7 +806,7 @@ function Paths({ title, items }: { title: string; items: string[] }) {
   return (
     <List title={title} empty={t("hygiene.audit.none")}>
       {items.map((p) => (
-        <li key={p} className="break-all rounded-row px-2.5 py-1 font-mono text-meta text-ink-2 hover:bg-wash">
+        <li key={p} className="break-all rounded-md px-2.5 py-1 font-mono text-meta text-soft-foreground hover:bg-muted">
           {p}
         </li>
       ))}
@@ -828,18 +828,18 @@ function ActionLine({
   return (
     <li
       ref={innerRef}
-      className={`grid grid-cols-[40px_64px_minmax(0,1fr)] items-baseline gap-3 rounded-row px-2.5 py-1 ${
-        highlighted ? "bg-accent/15" : "hover:bg-wash"
+      className={`grid grid-cols-[40px_64px_minmax(0,1fr)] items-baseline gap-3 rounded-md px-2.5 py-1 ${
+        highlighted ? "bg-primary/15" : "hover:bg-muted"
       }`}
     >
-      <span className="tnum font-mono text-fine text-ink-3">{action.time}</span>
-      <span className="truncate text-meta text-ink-3" title={action.tool}>
+      <span className="tnum font-mono text-fine text-muted-foreground">{action.time}</span>
+      <span className="truncate text-meta text-muted-foreground" title={action.tool}>
         {action.kind}
       </span>
-      <span className="min-w-0 break-all font-mono text-meta text-ink-2">
+      <span className="min-w-0 break-all font-mono text-meta text-soft-foreground">
         {action.detail ?? action.tool}
         {(showRisks || action.risks.length > 0) && action.risks.length > 0 && (
-          <span className="ml-2 font-sans text-fine text-accent-ink">{action.risks.join(" · ")}</span>
+          <span className="ml-2 font-sans text-fine text-primary-ink">{action.risks.join(" · ")}</span>
         )}
       </span>
     </li>

@@ -67,7 +67,7 @@ function UpdateBar({
       <Button size="sm" disabled={checking || busy} title={t("config.updates.note")} onClick={onCheck}>
         {checking ? t("config.updates.checking") : rows.length > 0 ? t("config.updates.checkAgain") : t("config.updates.check")}
       </Button>
-      <span className={`text-fine ${error ? "text-danger" : available.length > 0 && !checking ? "text-accent-ink" : "text-ink-3"}`}>
+      <span className={`text-fine ${error ? "text-destructive-ink" : available.length > 0 && !checking ? "text-primary-ink" : "text-muted-foreground"}`}>
         {error ??
           (checking
             ? t("config.updates.asking")
@@ -113,7 +113,7 @@ function UpdateMark({
   if (row.state === "available")
     return (
       <span className="flex shrink-0 items-center gap-1.5">
-        <span className="text-fine font-medium text-accent-ink" title={row.note ?? undefined}>
+        <span className="text-fine font-medium text-primary-ink" title={row.note ?? undefined}>
           {row.label}
         </span>
         <Button size="sm" variant="tint" disabled={busy} title={t("config.updates.previewOne", { name })} onClick={() => onUpdate(name)}>
@@ -122,7 +122,7 @@ function UpdateMark({
       </span>
     );
   return (
-    <span className="shrink-0 text-fine text-ink-3" title={row.note ?? undefined}>
+    <span className="shrink-0 text-fine text-muted-foreground" title={row.note ?? undefined}>
       {row.label}
     </span>
   );
@@ -131,13 +131,13 @@ function UpdateMark({
 /* --- cell states --------------------------------------------------------------------- */
 
 const STATE_STYLE: Record<SkillCellState, string> = {
-  link: "text-ink-3",
-  shared: "text-ink-3",
-  copy: "text-ink-2",
-  stale: "text-accent-ink font-medium",
-  own: "text-ink-2",
-  none: "text-ink-3",
-  unsupported: "text-ink-3",
+  link: "text-muted-foreground",
+  shared: "text-muted-foreground",
+  copy: "text-soft-foreground",
+  stale: "text-primary-ink font-medium",
+  own: "text-soft-foreground",
+  none: "text-muted-foreground",
+  unsupported: "text-muted-foreground",
 };
 
 const STATE_PATHS: Record<SkillCellState, ReactNode> = {
@@ -319,15 +319,15 @@ function AddSkill({
                 } else if (ready) onInstall(spec.trim());
               }
             }}
-            className="h-7 w-full rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+            className="h-7 w-full rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
           />
           {show && (
-            <div className="rise absolute top-full left-0 z-30 mt-1 w-[min(34rem,calc(100vw-3rem))] overflow-hidden rounded-row bg-surface shadow-(--panel-shadow)">
+            <div className="rise absolute top-full left-0 z-30 mt-1 w-[min(34rem,calc(100vw-3rem))] overflow-hidden rounded-md bg-background shadow-lg">
               <div className="scroll max-h-64 overflow-y-auto p-1">
-                {searching && <div className="px-2 py-1 text-fine text-ink-3">{t("config.add.searching")}</div>}
-                {searchError && <div className="px-2 py-1 text-fine text-danger">{searchError}</div>}
+                {searching && <div className="px-2 py-1 text-fine text-muted-foreground">{t("config.add.searching")}</div>}
+                {searchError && <div className="px-2 py-1 text-fine text-destructive-ink">{searchError}</div>}
                 {!searching && repos && repos.length === 0 && (
-                  <div className="px-2 py-1 text-fine text-ink-3">{t("config.add.noMatch")}</div>
+                  <div className="px-2 py-1 text-fine text-muted-foreground">{t("config.add.noMatch")}</div>
                 )}
                 {!searching && found.length > 0 && (
                   <ul id="skill-search-results" role="listbox" aria-label={t("config.add.repos")} className="flex flex-col gap-px">
@@ -339,13 +339,13 @@ function AddSkill({
                           title={t("config.add.use", { name: r.name })}
                           onMouseEnter={() => setActive(i)}
                           onClick={() => pick(r.name)}
-                          className={`flex w-full items-baseline gap-2 rounded-row px-2 py-1 text-left ${i === active ? "bg-wash-2" : "hover:bg-wash"}`}
+                          className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left ${i === active ? "bg-accent" : "hover:bg-muted"}`}
                         >
-                          <span className="shrink-0 font-mono text-ui text-ink">{r.name}</span>
-                          <span className="min-w-0 flex-1 truncate text-meta text-ink-3" title={r.description ?? undefined}>
+                          <span className="shrink-0 font-mono text-ui text-foreground">{r.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground" title={r.description ?? undefined}>
                             {r.description ?? t("config.add.noDescription")}
                           </span>
-                          <span className="shrink-0 text-fine text-ink-3">
+                          <span className="shrink-0 text-fine text-muted-foreground">
                             {t("config.add.stars", { stars: r.stars_label })}{r.updated ? ` · ${r.updated}` : ""}
                           </span>
                         </button>
@@ -354,7 +354,7 @@ function AddSkill({
                   </ul>
                 )}
               </div>
-              <div className="border-t border-line px-3 py-1 text-fine text-ink-3">{t("config.add.results")}</div>
+              <div className="border-t border-border px-3 py-1 text-fine text-muted-foreground">{t("config.add.results")}</div>
             </div>
           )}
         </div>
@@ -496,7 +496,7 @@ export function Skills({
             <UsageBar usage={usage} counting={counting} onCount={onCount} />
           </div>
           {sources.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
               <UpdateBar
                 sources={sources}
                 updates={updates}
@@ -508,8 +508,8 @@ export function Skills({
               />
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2">
-            <span className="pr-1 text-fine text-ink-3">{t("config.skills.columns")}</span>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border pt-2">
+            <span className="pr-1 text-fine text-muted-foreground">{t("config.skills.columns")}</span>
             {config.skill_columns.map((c) => {
               const off = isHidden(c);
               return (
@@ -525,17 +525,17 @@ export function Skills({
                   title={off ? t("config.skills.showColumn", { agent: c.agent }) : t("config.skills.hideColumn", { agent: c.agent })}
                   onClick={() => toggleColumn(c.agent_id)}
                 >
-                  <span className={off ? "line-through decoration-ink-3/60" : ""}>{c.agent}</span>
+                  <span className={off ? "line-through decoration-muted-foreground/60" : ""}>{c.agent}</span>
                 </Button>
               );
             })}
-            {hideError && <span className="text-fine text-danger">{hideError}</span>}
+            {hideError && <span className="text-fine text-destructive-ink">{hideError}</span>}
           </div>
         </ConfigBox>
-        <div className="rounded-row bg-wash">
-          <div className="grid items-end gap-3 border-b border-line px-3 py-1.5" style={grid}>
+        <div className="rounded-md bg-muted">
+          <div className="grid items-end gap-3 border-b border-border px-3 py-1.5" style={grid}>
             <span className="flex items-center gap-2">
-              <span className="text-ui font-semibold text-ink-2">{t("config.skills.skill")}</span>
+              <span className="text-ui font-semibold text-soft-foreground">{t("config.skills.skill")}</span>
               {missing > 0 && (
                 <Button
                   size="sm"
@@ -550,21 +550,21 @@ export function Skills({
               )}
             </span>
             {columns.map((c) => (
-              <span key={agentId(c.agent_id)} className="truncate text-right text-fine text-ink-3" title={c.reads_shared ? t("config.skills.readsShared", { agent: c.agent }) : c.agent}>
+              <span key={agentId(c.agent_id)} className="truncate text-right text-fine text-muted-foreground" title={c.reads_shared ? t("config.skills.readsShared", { agent: c.agent }) : c.agent}>
                 {c.agent}
               </span>
             ))}
           </div>
           <ul className="flex flex-col">
             {config.skills.map((s) => (
-              <li key={s.key} className="group/row grid items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 hover:bg-wash/60" style={grid}>
+              <li key={s.key} className="group/row grid items-center gap-3 border-b border-border px-3 py-2 last:border-b-0 hover:bg-muted/60" style={grid}>
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
                 <button
                   type="button"
                   title={sourceOf(s.name) ? `${t("config.skills.open", { name: s.name })}\n${sourceOf(s.name)?.source} · ${sourceOf(s.name)?.recorded_by}` : t("config.skills.open", { name: s.name })}
                   onClick={() => setOpen(s.name)}
-                  className="min-w-0 truncate text-left text-title font-title text-ink hover:underline"
+                  className="min-w-0 truncate text-left text-title font-medium text-foreground hover:underline"
                 >
                   {s.name}
                 </button>
@@ -595,13 +595,13 @@ export function Skills({
                 )}
               </div>
               {s.description && (
-                <div className="truncate text-meta text-ink-3" title={s.description}>
+                <div className="truncate text-meta text-muted-foreground" title={s.description}>
                   {s.description}
                 </div>
               )}
-              {used(s.name) && <div className="truncate text-meta text-ink-3">{used(s.name)?.label}</div>}
+              {used(s.name) && <div className="truncate text-meta text-muted-foreground">{used(s.name)?.label}</div>}
               {s.projects.length > 0 && (
-                <div className="truncate text-meta text-ink-3" title={s.projects.join("\n")}>
+                <div className="truncate text-meta text-muted-foreground" title={s.projects.join("\n")}>
                   {s.projects.join(" · ")}
                 </div>
               )}
@@ -634,15 +634,15 @@ function Legend({ legend }: { legend: AgentConfigPayload["skill_legend"] }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-control text-fine font-medium text-ink-2 hover:text-ink"
+        className="flex items-center gap-1.5 rounded-sm text-fine font-medium text-soft-foreground hover:text-foreground"
       >
         <Chevron open={open} />
         {t("config.skills.legend")}
       </button>
       {open && (
-        <div className="rise mt-1.5 flex flex-col gap-0.5 rounded-row bg-wash px-3 py-2">
+        <div className="rise mt-1.5 flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2">
           {legend.map((l) => (
-            <div key={l.state} className="grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-3 text-fine text-ink-3">
+            <div key={l.state} className="grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-3 text-fine text-muted-foreground">
               <StateMark state={l.state} label={l.label} detail={l.detail} />
               <span>{l.detail}</span>
             </div>
@@ -662,7 +662,7 @@ function SkillProblems({ problems }: { problems: ConfigSkillProblem[] }) {
   const more = details.length > 1 ? ` · ${t("config.extra.andMore", { count: details.length - 1 })}` : "";
   return (
     <div
-      className={`truncate text-meta ${breaksSpec ? "text-accent-ink" : "text-ink-3"}`}
+      className={`truncate text-meta ${breaksSpec ? "text-primary-ink" : "text-muted-foreground"}`}
       title={problems.map((p) => `${p.detail} (${p.file})`).join("\n")}
     >
       {details[0]}
@@ -701,28 +701,28 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
         <Button size="sm" onClick={onBack} title={t("config.detail.backTitle")}>
           {t("config.detail.back")}
         </Button>
-        <span className="min-w-0 truncate text-title font-title text-ink">{name}</span>
+        <span className="min-w-0 truncate text-title font-medium text-foreground">{name}</span>
       </div>
-      {error && <p className="px-2.5 pt-3 text-meta text-danger">{error}</p>}
-      {!detail && !error && <p className="px-2.5 pt-3 text-meta text-ink-3">{t("config.detail.reading")}</p>}
+      {error && <p className="px-2.5 pt-3 text-meta text-destructive-ink">{error}</p>}
+      {!detail && !error && <p className="px-2.5 pt-3 text-meta text-muted-foreground">{t("config.detail.reading")}</p>}
       {detail && (
         <>
-          {detail.description && <p className="px-2.5 pt-2 text-ui text-ink-2">{detail.description}</p>}
-          <p className="px-2.5 pt-1 text-meta text-ink-3">
+          {detail.description && <p className="px-2.5 pt-2 text-ui text-soft-foreground">{detail.description}</p>}
+          <p className="px-2.5 pt-1 text-meta text-muted-foreground">
             {t("config.detail.tokens", { folder: detail.folder, tokens: detail.tokens, index: detail.index_tokens })}
             {count ? ` · ${count.label}` : ""}
           </p>
 
           <SectionLabel>{t("config.detail.loadedBy")}</SectionLabel>
           {detail.loaded_by.length === 0 ? (
-            <p className="px-2.5 text-meta text-ink-3">{t("config.detail.noneLoad")}</p>
+            <p className="px-2.5 text-meta text-muted-foreground">{t("config.detail.noneLoad")}</p>
           ) : (
             <ul className="flex flex-col gap-px">
               {detail.loaded_by.map((l) => (
                 <li key={`${agentId(l.agent_id)}:${l.path}`} className="grid grid-cols-[110px_84px_minmax(0,1fr)] items-baseline gap-3 px-2.5 py-0.5">
-                  <span className="truncate text-ui text-ink">{l.agent}</span>
+                  <span className="truncate text-ui text-foreground">{l.agent}</span>
                   <StateMark state={l.state} label={l.label} detail={l.detail} />
-                  <span className="truncate text-meta text-ink-3" title={l.path}>
+                  <span className="truncate text-meta text-muted-foreground" title={l.path}>
                     {l.scope === "user" ? l.detail : `${l.scope} · ${l.path}`}
                   </span>
                 </li>
@@ -735,7 +735,7 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
               <SectionLabel>{t("config.detail.problems")}</SectionLabel>
               <ul className="flex flex-col gap-px px-2.5">
                 {detail.problems.map((p) => (
-                  <li key={`${p.code}:${p.path}`} className="text-meta text-accent-ink" title={p.file}>
+                  <li key={`${p.code}:${p.path}`} className="text-meta text-primary-ink" title={p.file}>
                     {p.detail}
                   </li>
                 ))}
@@ -749,8 +749,8 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
               <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-2.5 text-meta">
                 {detail.front_matter.map((f) => (
                   <div key={f.key} className="contents">
-                    <dt className="truncate font-mono text-ink-3">{f.key}</dt>
-                    <dd className="break-words text-ink-2">{f.value}</dd>
+                    <dt className="truncate font-mono text-muted-foreground">{f.key}</dt>
+                    <dd className="break-words text-soft-foreground">{f.value}</dd>
                   </div>
                 ))}
               </dl>
@@ -761,10 +761,10 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
           <ul className="flex flex-col gap-px px-2.5">
             {detail.files.map((f) => (
               <li key={f.path} className="flex items-baseline justify-between gap-3 text-meta">
-                <span className="min-w-0 truncate font-mono text-ink-2" title={f.path}>
+                <span className="min-w-0 truncate font-mono text-soft-foreground" title={f.path}>
                   {f.path}
                 </span>
-                <span className="shrink-0 text-ink-3">{f.size}</span>
+                <span className="shrink-0 text-muted-foreground">{f.size}</span>
               </li>
             ))}
           </ul>
@@ -772,7 +772,7 @@ function SkillDetailPanel({ name, usage, onBack }: { name: string; usage: Config
           <SectionLabel>SKILL.md</SectionLabel>
           <div className="flex flex-col gap-1.5 px-2.5 pb-3">
             <Markdown source={detail.markdown} />
-            {detail.truncated && <p className="text-fine text-ink-3">{t("config.detail.truncated")}</p>}
+            {detail.truncated && <p className="text-fine text-muted-foreground">{t("config.detail.truncated")}</p>}
           </div>
         </>
       )}
@@ -793,13 +793,13 @@ function inline(text: string, keyBase: string): ReactNode[] {
     const key = `${keyBase}-${n++}`;
     if (m[1] !== undefined)
       out.push(
-        <code key={key} className="rounded-control bg-wash px-1 font-mono text-meta">
+        <code key={key} className="rounded-sm bg-muted px-1 font-mono text-meta">
           {m[1]}
         </code>,
       );
     else if (m[2] !== undefined)
       out.push(
-        <strong key={key} className="font-semibold text-ink">
+        <strong key={key} className="font-semibold text-foreground">
           {m[2]}
         </strong>,
       );
@@ -878,7 +878,7 @@ function parseBlocks(source: string): Block[] {
 function Markdown({ source }: { source: string }) {
   const { t } = useT();
   const blocks = parseBlocks(source);
-  if (blocks.length === 0) return <p className="text-meta text-ink-3">{t("config.detail.noText")}</p>;
+  if (blocks.length === 0) return <p className="text-meta text-muted-foreground">{t("config.detail.noText")}</p>;
   return (
     <>
       {blocks.map((b, i) => {
@@ -886,39 +886,39 @@ function Markdown({ source }: { source: string }) {
         switch (b.kind) {
           case "heading":
             return (
-              <h4 key={key} className={`pt-1 text-ui font-semibold text-ink ${b.level <= 2 ? "text-title" : ""}`}>
+              <h4 key={key} className={`pt-1 text-ui font-semibold text-foreground ${b.level <= 2 ? "text-title" : ""}`}>
                 {inline(b.text, key)}
               </h4>
             );
           case "code":
             return (
-              <pre key={key} className="overflow-x-auto whitespace-pre rounded-row bg-field p-2 font-mono text-meta text-ink-2">
+              <pre key={key} className="overflow-x-auto whitespace-pre rounded-md bg-muted p-2 font-mono text-meta text-soft-foreground">
                 {b.text}
               </pre>
             );
           case "list": {
             const items = b.items.map((item, j) => <li key={`${key}-${j}`}>{inline(item, `${key}-${j}`)}</li>);
             return b.ordered ? (
-              <ol key={key} className="list-decimal pl-5 text-meta text-ink-2">
+              <ol key={key} className="list-decimal pl-5 text-meta text-soft-foreground">
                 {items}
               </ol>
             ) : (
-              <ul key={key} className="list-disc pl-5 text-meta text-ink-2">
+              <ul key={key} className="list-disc pl-5 text-meta text-soft-foreground">
                 {items}
               </ul>
             );
           }
           case "quote":
             return (
-              <blockquote key={key} className="border-l-2 border-wash-2 pl-2 text-meta text-ink-3">
+              <blockquote key={key} className="border-l-2 border-accent pl-2 text-meta text-muted-foreground">
                 {inline(b.text, key)}
               </blockquote>
             );
           case "rule":
-            return <hr key={key} className="border-wash-2" />;
+            return <hr key={key} className="border-accent" />;
           default:
             return (
-              <p key={key} className="text-meta text-ink-2">
+              <p key={key} className="text-meta text-soft-foreground">
                 {inline(b.text, key)}
               </p>
             );

@@ -66,7 +66,7 @@ export function PricesConsent({ onClose, onEnabled }: { onClose: () => void; onE
       t("usage.prices.askDownload"),
       <>
         {t("usage.prices.askWhat")}
-        <span className="mt-[3px] block break-all font-mono text-fine text-ink-3">{status?.source ?? ""}</span>
+        <span className="mt-[3px] block break-all font-mono text-fine text-muted-foreground">{status?.source ?? ""}</span>
       </>,
     ],
     [t("usage.prices.askSent"), t("usage.prices.askNothingSent")],
@@ -81,11 +81,11 @@ export function PricesConsent({ onClose, onEnabled }: { onClose: () => void; onE
       locked={busy}
       footer={
         <>
-          <span className="mr-auto min-w-0 text-meta text-ink-3">
+          <span className="mr-auto min-w-0 text-meta text-muted-foreground">
             {busy ? (
               <span className="shimmer">{t("usage.prices.downloading")}</span>
             ) : problem ? (
-              <span className="text-danger [text-wrap:pretty]">{problem}</span>
+              <span className="text-destructive-ink [text-wrap:pretty]">{problem}</span>
             ) : (
               t("usage.prices.askOffByDefault")
             )}
@@ -102,8 +102,8 @@ export function PricesConsent({ onClose, onEnabled }: { onClose: () => void; onE
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] pb-3">
         {rows.map(([term, body]) => (
           <div key={term} className="contents">
-            <dt className="pt-[11px] pb-2.5 text-fine text-ink-3 shadow-[inset_0_1px_0_var(--line)]">{term}</dt>
-            <dd className="py-2.5 text-body leading-normal text-ink-2 shadow-[inset_0_1px_0_var(--line)] [text-wrap:pretty]">{body}</dd>
+            <dt className="pt-[11px] pb-2.5 text-fine text-muted-foreground shadow-[inset_0_1px_0_var(--border)]">{term}</dt>
+            <dd className="py-2.5 text-body leading-normal text-soft-foreground shadow-[inset_0_1px_0_var(--border)] [text-wrap:pretty]">{body}</dd>
           </div>
         ))}
       </dl>

@@ -390,7 +390,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
     // The window's ports column sits beside the sessions: a quiet line, not a hero.
     <>
       <SectionLabel>{t("shell.ports.listening")}</SectionLabel>
-      <p className="px-2.5 pt-1 text-meta text-ink-3 [text-wrap:pretty]">
+      <p className="px-2.5 pt-1 text-meta text-muted-foreground [text-wrap:pretty]">
         {query ? t("shell.ports.noMatch") : t("shell.ports.nothingListening", { hint: emptyHint })}
       </p>
     </>
@@ -435,7 +435,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   ) : sessionsShown === 0 ? (
     <>
       <SectionLabel>{t("shell.sessions.label")}</SectionLabel>
-      <p className="px-2.5 pt-1 pb-3 text-meta text-ink-3">
+      <p className="px-2.5 pt-1 pb-3 text-meta text-muted-foreground">
         {query ? t("shell.sessions.noMatch") : t("shell.sessions.none")}
       </p>
     </>
@@ -449,9 +449,9 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   return (
     <div className={`relative h-full ${popover ? "pt-2" : ""}`}>
       {arrowX !== null && (
-        <span className="panel-arrow" style={{ "--arrow-x": `${arrowX}px` } as React.CSSProperties} aria-hidden />
+        <span className="glass-arrow" style={{ "--arrow-x": `${arrowX}px` } as React.CSSProperties} aria-hidden />
       )}
-      <div className={`flex h-full flex-col overflow-hidden text-ink ${popover ? "panel rounded-panel" : ""}`}>
+      <div className={`flex h-full flex-col overflow-hidden text-foreground ${popover ? "glass rounded-xl" : ""}`}>
         <Header
           name={popover ? APP_NAME : t("shell.nav.now")}
           brand={popover}
@@ -568,7 +568,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
               </main>
             )}
 
-            <footer className="flex h-8 items-center gap-2 border-t border-line px-3 text-fine text-ink-3">
+            <footer className="flex h-8 items-center gap-2 border-t border-border px-3 text-fine text-muted-foreground">
               {!onPorts ? (
                 <>
                   <span className="tnum">
@@ -581,7 +581,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   {flash && (
                     <>
                       <span aria-hidden>·</span>
-                      <span className="rise text-accent-ink">{flash}</span>
+                      <span className="rise text-primary-ink">{flash}</span>
                     </>
                   )}
                   <div className="flex-1" />
@@ -601,7 +601,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                     {hiddenCount > 0 && !showAll ? ` · ${t("shell.footer.hidden", { count: hiddenCount })}` : ""}
                   </span>
                   <span aria-hidden>·</span>
-                  {flash ? <span className="rise text-accent-ink">{flash}</span> : <UpdatedAgo at={takenAtMs} />}
+                  {flash ? <span className="rise text-primary-ink">{flash}</span> : <UpdatedAgo at={takenAtMs} />}
                   <div className="flex-1" />
                   {stoppable.length > 1 && (
                     <Button variant="ghost" title={keys(t("shell.footer.stopAllTitle"))} onClick={() => setStopAll("confirm")}>
@@ -617,7 +617,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
               ) : (
                 <div className="rise flex w-full items-center gap-2">
                   <span
-                    className="flex-1 truncate text-ink-2"
+                    className="flex-1 truncate text-soft-foreground"
                     title={t("shell.footer.protectedNote")}
                   >
                     {stopAll === "working"
@@ -669,11 +669,11 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
 
 function Notice({ tone, children }: { tone: "danger" | "warn" | "accent"; children: React.ReactNode }) {
   const tones = {
-    danger: "bg-danger/10 text-danger",
-    warn: "bg-accent/12 text-accent-ink",
-    accent: "bg-accent/10 text-accent-ink",
+    danger: "bg-destructive/10 text-destructive-ink",
+    warn: "bg-primary/12 text-primary-ink",
+    accent: "bg-primary/10 text-primary-ink",
   };
-  return <div className={`rise mx-3 mb-1 rounded-control px-2.5 py-1.5 text-meta ${tones[tone]}`}>{children}</div>;
+  return <div className={`rise mx-3 mb-1 rounded-sm px-2.5 py-1.5 text-meta ${tones[tone]}`}>{children}</div>;
 }
 
 function UpdatedAgo({ at }: { at: number }) {
@@ -687,7 +687,7 @@ function UpdatedAgo({ at }: { at: number }) {
   const s = Math.max(0, Math.round((now - at) / 1000));
   return (
     <span className="tnum inline-flex items-center gap-1">
-      <span className="h-1.5 w-1.5 rounded-full bg-live/80" aria-hidden />
+      <span className="h-1.5 w-1.5 rounded-full bg-success/80" aria-hidden />
       {s < 2 ? t("common.live") : t("common.ago.seconds", { count: s })}
     </span>
   );

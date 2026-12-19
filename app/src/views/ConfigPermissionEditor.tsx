@@ -86,11 +86,11 @@ export function PermissionEditor({
   const kind = editableKind(agent, section.path);
   const preview = (setting: string, values: string[]) => onPreview({ agent, path: section.path, setting, values });
   return (
-    <div className="mx-3 mb-2 rounded-row bg-wash p-2.5">
+    <div className="mx-3 mb-2 rounded-md bg-muted p-2.5">
       {kind === "claude" && <ClaudeEditor section={section} busy={busy} onPreview={preview} />}
       {kind === "codex" && <CodexEditor section={section} busy={busy} onPreview={preview} />}
       <div className="mt-2 flex items-center gap-1.5">
-        <span className="mr-auto truncate text-fine text-ink-3">{t("config.perm.note")}</span>
+        <span className="mr-auto truncate text-fine text-muted-foreground">{t("config.perm.note")}</span>
         <Button size="sm" onClick={onClose}>
           {t("config.perm.done")}
         </Button>
@@ -158,7 +158,7 @@ function ClaudeEditor({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-24 shrink-0 font-mono text-meta font-semibold text-ink">defaultMode</span>
+        <span className="w-24 shrink-0 font-mono text-meta font-semibold text-foreground">defaultMode</span>
         <Segmented size="sm" label={t("config.perm.defaultMode")} value={mode} options={CLAUDE_MODES} onChange={setMode} overflow="scroll" />
         {mode !== "" && mode !== savedMode && (
           <Button size="sm" variant="accent" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview("permissions.defaultMode", [mode])}>
@@ -167,7 +167,7 @@ function ClaudeEditor({
         )}
       </div>
       {!offered && savedMode !== "" && (
-        <p className="text-fine text-ink-3">
+        <p className="text-fine text-muted-foreground">
           {rich("config.perm.unsetMode", { value: savedMode }, { value: (s) => <span className="font-mono">{s}</span> })}
         </p>
       )}
@@ -181,7 +181,7 @@ function ClaudeEditor({
             overflow="scroll"
             options={LISTS.map((k) => ({ value: k, label: `${k} ${count(k)}${changed(k) ? " •" : ""}`, title: listHint(k) }))}
           />
-          <span className="truncate text-fine text-ink-3">{t("config.perm.listLine", { hint: listHint(list) })}</span>
+          <span className="truncate text-fine text-muted-foreground">{t("config.perm.listLine", { hint: listHint(list) })}</span>
         </div>
         <textarea
           aria-label={`permissions.${list}`}
@@ -195,7 +195,7 @@ function ClaudeEditor({
             setDrafts((d) => ({ ...d, [list]: text }));
           }}
           rows={Math.min(14, Math.max(5, count(list) + 1))}
-          className="scroll w-full resize-y rounded-row bg-field p-2 font-mono text-fine leading-relaxed whitespace-pre text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3/70 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+          className="scroll w-full resize-y rounded-md bg-muted p-2 font-mono text-fine leading-relaxed whitespace-pre text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
         />
         <div className="flex items-center justify-end gap-1.5">
           {changed(list) && (
@@ -263,7 +263,7 @@ function Choice({
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-32 shrink-0 font-mono text-meta font-semibold text-ink">{setting}</span>
+        <span className="w-32 shrink-0 font-mono text-meta font-semibold text-foreground">{setting}</span>
         <Segmented size="sm" label={setting} value={value} options={options} onChange={setValue} overflow="scroll" />
         {value !== "" && value !== saved && (
           <Button size="sm" variant="accent" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview(setting, [value])}>
@@ -272,7 +272,7 @@ function Choice({
         )}
       </div>
       {!offered && saved !== "" && (
-        <p className="text-fine text-ink-3">
+        <p className="text-fine text-muted-foreground">
           {rich("config.perm.unsetValue", { value: saved }, { value: (s) => <span className="font-mono">{s}</span> })}
         </p>
       )}

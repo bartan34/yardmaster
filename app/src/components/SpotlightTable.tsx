@@ -66,7 +66,7 @@ export function SpotlightTable({
   return (
     <section aria-label={t("spotlight.folders.title")}>
       <div className="flex items-center justify-between gap-2 pt-4 pb-1.5 pl-0.5">
-        <h3 className="text-meta font-semibold text-ink">{t("spotlight.folders.title")}</h3>
+        <h3 className="text-meta font-semibold text-foreground">{t("spotlight.folders.title")}</h3>
         <span className="flex items-center gap-1.5">
           <Segmented
             size="sm"
@@ -85,8 +85,8 @@ export function SpotlightTable({
           )}
         </span>
       </div>
-      {nothingYet && <p className="pb-1.5 pl-0.5 text-meta text-ink-3 [text-wrap:pretty]">{t("spotlight.folders.hint")}</p>}
-      <div className={`${GRID} border-b border-line py-1 pr-2.5 pl-0.5 text-fine text-ink-3`}>
+      {nothingYet && <p className="pb-1.5 pl-0.5 text-meta text-muted-foreground [text-wrap:pretty]">{t("spotlight.folders.hint")}</p>}
+      <div className={`${GRID} border-b border-border py-1 pr-2.5 pl-0.5 text-fine text-muted-foreground`}>
         <span />
         <span>{t("spotlight.col.folder")}</span>
         <span className="text-right">{t("spotlight.col.indexed")}</span>
@@ -123,11 +123,11 @@ export function SpotlightTable({
       {others.length > 0 && (
         <GroupBlock group={null} rows={[]} count={others.length} enabled={interactive} open={open.has("others")} onToggle={() => toggle("others")}>
           {others.map((path) => (
-            <li key={path} className={`${GRID} rounded-control py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick hover:bg-wash`}>
+            <li key={path} className={`${GRID} rounded-sm py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick hover:bg-muted`}>
               <span />
               <span className="min-w-0">
-                <span className="block truncate text-meta font-medium text-ink-2">{baseName(path)}</span>
-                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-ink-3">
+                <span className="block truncate text-meta font-medium text-soft-foreground">{baseName(path)}</span>
+                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-muted-foreground">
                   <StatusMark status="excluded_by_user" pending={null} />
                   <span>·</span>
                   <span className="truncate" title={path}>
@@ -135,7 +135,7 @@ export function SpotlightTable({
                   </span>
                 </span>
               </span>
-              <span className="tnum text-right font-mono text-meta text-ink-3">0</span>
+              <span className="tnum text-right font-mono text-meta text-muted-foreground">0</span>
               <span />
               <span className="flex items-center justify-end">
                 <SettingsLink />
@@ -208,25 +208,25 @@ function GroupBlock({
           aria-expanded={open}
           aria-label={open ? t("spotlight.group.collapse", { name }) : t("spotlight.group.expand", { name })}
           onClick={onToggle}
-          className="grid h-6 w-6 place-items-center rounded-control text-ink-3 transition-colors duration-150 ease-out-quick hover:bg-wash hover:text-ink"
+          className="grid h-6 w-6 place-items-center rounded-sm text-muted-foreground transition-colors duration-150 ease-out-quick hover:bg-muted hover:text-foreground"
         >
           <Icon.Chevron open={open} />
         </button>
-        <button type="button" onClick={onToggle} className="flex min-w-0 items-center gap-1.5 text-left text-meta font-medium text-ink-2">
+        <button type="button" onClick={onToggle} className="flex min-w-0 items-center gap-1.5 text-left text-meta font-medium text-soft-foreground">
           {group ? (
             <SpotlightGroupIcon group={group} />
           ) : (
-            <span aria-hidden className="shrink-0 text-ink-3">
+            <span aria-hidden className="shrink-0 text-muted-foreground">
               <Icon.Gear />
             </span>
           )}
           <span className="truncate">{name}</span>
-          <span className="shrink-0 text-fine font-normal text-ink-3">· {meta}</span>
-          {waiting > 0 && <span className="shrink-0 text-fine font-normal text-accent-ink">· {t("spotlight.group.waiting", { count: waiting })}</span>}
+          <span className="shrink-0 text-fine font-normal text-muted-foreground">· {meta}</span>
+          {waiting > 0 && <span className="shrink-0 text-fine font-normal text-primary-ink">· {t("spotlight.group.waiting", { count: waiting })}</span>}
         </button>
-        <span className="tnum text-right font-mono text-fine text-ink-3">{indexed > 0 ? fmtCount(indexed) : ""}</span>
+        <span className="tnum text-right font-mono text-fine text-muted-foreground">{indexed > 0 ? fmtCount(indexed) : ""}</span>
         <span
-          className="tnum text-right font-mono text-fine text-ink-3"
+          className="tnum text-right font-mono text-fine text-muted-foreground"
           title={changesSkipped > 0 ? t("spotlight.group.changesSkipped", { skipped: fmtCount(changesSkipped) }) : undefined}
         >
           {counted ? fmtCount(changes) : ""}
@@ -268,16 +268,16 @@ function Row({
   const showSwitch = interactive && (row.status !== "not_indexed" || row.chosen || row.pending !== null || skipped);
   return (
     <li
-      className={`${GRID} rounded-control py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick ${
-        row.pending ? "bg-accent/7" : "hover:bg-wash"
+      className={`${GRID} rounded-sm py-1.5 pr-2.5 pl-0.5 transition-colors duration-150 ease-out-quick ${
+        row.pending ? "bg-primary/7" : "hover:bg-muted"
       }`}
     >
       <span />
       <span className="min-w-0">
-        <span className={`block truncate text-meta font-medium ${muted ? "text-ink-2" : "text-ink"}`} title={candidate.label}>
+        <span className={`block truncate text-meta font-medium ${muted ? "text-soft-foreground" : "text-foreground"}`} title={candidate.label}>
           {candidate.label}
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-ink-3">
+        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-fine text-muted-foreground">
           <StatusMark status={row.status} pending={row.pending} />
           {tildePath(candidate.path) !== candidate.label && (
             <>
@@ -289,15 +289,15 @@ function Row({
           )}
         </span>
       </span>
-      <span className={`tnum text-right font-mono text-meta ${kept || !row.indexed ? "text-ink-3" : "text-ink"}`}>
+      <span className={`tnum text-right font-mono text-meta ${kept || !row.indexed ? "text-muted-foreground" : "text-foreground"}`}>
         {kept ? "0" : row.indexed === null ? "—" : fmtCount(row.indexed)}
       </span>
       <span className="flex min-w-0 flex-col items-end gap-px">
-        <span className={`tnum font-mono text-meta ${(row.changes_24h ?? 0) > 1000 ? "text-ink" : "text-ink-2"}`}>
+        <span className={`tnum font-mono text-meta ${(row.changes_24h ?? 0) > 1000 ? "text-foreground" : "text-soft-foreground"}`}>
           {row.changes_24h === null ? "—" : fmtCount(row.changes_24h)}
         </span>
         {candidate.writer && (
-          <span className="max-w-full truncate text-fine text-ink-3" title={candidate.writer}>
+          <span className="max-w-full truncate text-fine text-muted-foreground" title={candidate.writer}>
             {candidate.writer}
           </span>
         )}

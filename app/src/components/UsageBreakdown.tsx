@@ -55,7 +55,7 @@ function Split({ page, agents }: { page: UsagePage; agents: readonly AgentCount[
   const { lang } = useT();
   const used = agents.filter((a) => a.counted > 0);
   const total = used.reduce((s, a) => s + a.counted, 0);
-  if (total === 0) return <span className="text-ink-3">—</span>;
+  if (total === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <span
       className="flex h-[5px] w-[70px] gap-px overflow-hidden"
@@ -131,7 +131,7 @@ export function UsageBreakdown({ page }: { page: UsagePage }) {
       <button
         type="button"
         onClick={() => pick(key)}
-        className={`inline-flex items-center gap-1 rounded-control text-meta outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent ${sort.key === key ? "text-ink" : "text-ink-3"}`}
+        className={`inline-flex items-center gap-1 rounded-sm text-meta outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary ${sort.key === key ? "text-foreground" : "text-muted-foreground"}`}
       >
         {label}
         <span aria-hidden className={sort.key === key ? "" : "invisible"}>
@@ -141,7 +141,7 @@ export function UsageBreakdown({ page }: { page: UsagePage }) {
     </th>
   );
   const num = (v: string, quiet = false) => (
-    <td className={`tnum whitespace-nowrap px-2 py-2 text-right font-mono last:pr-0 ${quiet ? "text-ink-3" : "text-ink-2"}`}>{v}</td>
+    <td className={`tnum whitespace-nowrap px-2 py-2 text-right font-mono last:pr-0 ${quiet ? "text-muted-foreground" : "text-soft-foreground"}`}>{v}</td>
   );
 
   return (
@@ -162,10 +162,10 @@ export function UsageBreakdown({ page }: { page: UsagePage }) {
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] border-collapse text-ui">
-          <thead className="shadow-[inset_0_-1px_0_var(--line)]">
+          <thead className="shadow-[inset_0_-1px_0_var(--border)]">
             <tr>
               {head("name", t(tab === "model" ? "usage.page.table.model" : tab === "time" ? "usage.page.table.when" : "usage.page.table.project"), "left")}
-              <th scope="col" className="px-2 pb-1.5 text-left text-meta font-normal text-ink-3">
+              <th scope="col" className="px-2 pb-1.5 text-left text-meta font-normal text-muted-foreground">
                 {t("usage.page.table.agents")}
               </th>
               {head("sessions", t("usage.page.table.sessions"))}
@@ -177,33 +177,33 @@ export function UsageBreakdown({ page }: { page: UsagePage }) {
           <tbody>
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={9} className="py-4 text-meta text-ink-3">
+                <td colSpan={9} className="py-4 text-meta text-muted-foreground">
                   {t("usage.page.table.empty")}
                 </td>
               </tr>
             )}
             {sorted.map((r) => (
-              <tr key={r.key} className="border-b border-line">
+              <tr key={r.key} className="border-b border-border">
                 <td className="max-w-[260px] py-2 pr-2" title={r.detail ?? undefined}>
-                  <span className={`block truncate ${r.key ? "text-ink" : "text-ink-3"}`}>{r.label}</span>
+                  <span className={`block truncate ${r.key ? "text-foreground" : "text-muted-foreground"}`}>{r.label}</span>
                 </td>
                 <td className="px-2 py-2">
                   <Split page={page} agents={r.agents} />
                 </td>
                 {num(r.sessions.toLocaleString(lang))}
                 {KIND_COLUMNS.map((c) => (
-                  <td key={c.key} className="tnum whitespace-nowrap px-2 py-2 text-right font-mono text-ink-2">
-                    {counts(c.key) ? fmtTok(r.tokens[c.key], lang) : <span className="text-ink-3">—</span>}
+                  <td key={c.key} className="tnum whitespace-nowrap px-2 py-2 text-right font-mono text-soft-foreground">
+                    {counts(c.key) ? fmtTok(r.tokens[c.key], lang) : <span className="text-muted-foreground">—</span>}
                   </td>
                 ))}
                 {num(r.cache_hit === null ? "—" : fmtPct(r.cache_hit, lang), true)}
-                <td className="tnum whitespace-nowrap py-2 pl-2 text-right font-mono text-ink">{fmtTok(r.counted, lang)}</td>
+                <td className="tnum whitespace-nowrap py-2 pl-2 text-right font-mono text-foreground">{fmtTok(r.counted, lang)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-fine text-ink-3">{t("usage.page.table.foot")}</p>
+      <p className="mt-2 text-fine text-muted-foreground">{t("usage.page.table.foot")}</p>
     </div>
   );
 }

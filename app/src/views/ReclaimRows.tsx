@@ -28,13 +28,13 @@ export function TargetLine({
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <div className="group/row flex w-full items-center rounded-control transition-colors duration-150 ease-out-quick hover:bg-wash">
+      <div className="group/row flex w-full items-center rounded-sm transition-colors duration-150 ease-out-quick hover:bg-muted">
         <button
           type="button"
           aria-expanded={open}
           aria-label={tx(open ? "reclaim.rows.hide" : "reclaim.rows.show", { name: t.name })}
           onClick={() => setOpen(!open)}
-          className="grid h-7 w-6 shrink-0 place-items-center text-ink-3 hover:text-ink"
+          className="grid h-7 w-6 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
         >
           <Icon.Chevron open={open} />
         </button>
@@ -45,20 +45,20 @@ export function TargetLine({
         >
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
-              <span className="truncate text-meta font-medium text-ink" title={t.name}>
+              <span className="truncate text-meta font-medium text-foreground" title={t.name}>
                 {t.name}
               </span>
               <ClassTag cls={t.class} label={t.class_label} />
               {t.via && <ViaTag via={t.via} />}
             </span>
-            <span className="block truncate text-fine text-ink-3" title={t.meta}>
+            <span className="block truncate text-fine text-muted-foreground" title={t.meta}>
               {t.meta}
             </span>
           </span>
-          <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-wash" aria-hidden>
+          <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
             <span className={`block h-full rounded-full ${classFill(t.class)}`} style={{ width: `${Math.max(t.share, 0.01) * 100}%` }} />
           </span>
-          <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-ink">{t.size}</span>
+          <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{t.size}</span>
         </button>
       </div>
       {open && <Peek id={t.id} version={version} onOpen={onOpen} />}
@@ -88,7 +88,7 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
     };
   }, [id, version]);
 
-  if (error) return <p className="pb-1.5 pl-8 text-fine text-danger [text-wrap:pretty]">{error}</p>;
+  if (error) return <p className="pb-1.5 pl-8 text-fine text-destructive-ink [text-wrap:pretty]">{error}</p>;
   if (!detail) {
     return (
       <div className="pl-8">
@@ -99,7 +99,7 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
   const rest = Math.max(0, detail.items.length - PEEK) + detail.more;
   return (
     <div className="pb-1.5 pl-8">
-      <ul className="flex flex-col border-l border-line pl-2">
+      <ul className="flex flex-col border-l border-border pl-2">
         {detail.items.slice(0, PEEK).map((item) => (
           <ItemLine key={item.path} item={item} />
         ))}
@@ -108,7 +108,7 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
         <button
           type="button"
           onClick={() => onOpen(id)}
-          className="ml-2 rounded-control pt-0.5 text-fine text-accent-ink hover:underline"
+          className="ml-2 rounded-sm pt-0.5 text-fine text-primary-ink hover:underline"
         >
           {t("reclaim.rows.more", { count: rest })}
         </button>
@@ -122,17 +122,17 @@ function ItemLine({ item }: { item: ItemRow }) {
   return (
     <li className="py-0.5">
       <div className="flex items-baseline gap-2 px-1">
-        <span className="min-w-0 flex-1 truncate text-fine text-ink-2" title={item.detail}>
+        <span className="min-w-0 flex-1 truncate text-fine text-soft-foreground" title={item.detail}>
           {item.label}
         </span>
         {item.note && (
-          <span className="min-w-0 max-w-[45%] shrink truncate text-fine text-ink-3" title={item.note}>
+          <span className="min-w-0 max-w-[45%] shrink truncate text-fine text-muted-foreground" title={item.note}>
             {item.note}
           </span>
         )}
-        {item.keep && <span className="shrink-0 text-fine text-accent-ink">{item.keep}</span>}
-        <span className="shrink-0 text-fine text-ink-3">{item.age}</span>
-        <span className="tnum w-14 shrink-0 text-right font-mono text-fine text-ink">{item.size}</span>
+        {item.keep && <span className="shrink-0 text-fine text-primary-ink">{item.keep}</span>}
+        <span className="shrink-0 text-fine text-muted-foreground">{item.age}</span>
+        <span className="tnum w-14 shrink-0 text-right font-mono text-fine text-foreground">{item.size}</span>
       </div>
       {item.paths.length > 1 && <Paths paths={item.paths} />}
     </li>
@@ -154,7 +154,7 @@ export function Paths({ paths }: { paths: string[] }) {
   return (
     <ul className="flex flex-col pl-3">
       {paths.map((p) => (
-        <li key={p} className="truncate font-mono text-fine text-ink-3" title={p}>
+        <li key={p} className="truncate font-mono text-fine text-muted-foreground" title={p}>
           {p}
         </li>
       ))}

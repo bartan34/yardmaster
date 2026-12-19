@@ -63,13 +63,13 @@ export function ContextMenu({
     <div
       ref={ref}
       role="menu"
-      className="panel rise fixed z-50 min-w-[190px] rounded-[10px] p-1"
+      className="glass rise fixed z-50 min-w-[190px] rounded-[10px] p-1"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((item, i) =>
         item === "separator" ? (
-          <div key={`sep-${i}`} className="my-1 h-px bg-line" />
+          <div key={`sep-${i}`} className="my-1 h-px bg-border" />
         ) : (
           <button
             key={item.id}
@@ -80,13 +80,13 @@ export function ContextMenu({
               onClose();
               item.onSelect();
             }}
-            className={`flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui transition-colors disabled:opacity-40 ${
-              item.danger ? "text-danger hover:bg-danger/10" : "text-ink hover:bg-accent/15"
+            className={`flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-ui transition-colors disabled:opacity-40 ${
+              item.danger ? "text-destructive-ink hover:bg-destructive/10" : "text-foreground hover:bg-primary/15"
             }`}
           >
             {item.icon && <span className="shrink-0 opacity-75">{item.icon}</span>}
             <span className="flex-1 truncate">{item.label}</span>
-            {item.shortcut && <span className="font-mono text-badge text-ink-3">{item.shortcut}</span>}
+            {item.shortcut && <span className="font-mono text-badge text-muted-foreground">{item.shortcut}</span>}
           </button>
         ),
       )}

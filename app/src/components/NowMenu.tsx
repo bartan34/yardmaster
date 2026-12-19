@@ -113,7 +113,7 @@ export function AnchoredMenu({
           role="dialog"
           aria-label={label}
           onKeyDown={trapTab}
-          className="panel rise scroll fixed z-50 overflow-y-auto rounded-[10px] p-2.5 text-left"
+          className="glass rise scroll fixed z-50 overflow-y-auto rounded-[10px] p-2.5 text-left"
           style={
             pos
               ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }

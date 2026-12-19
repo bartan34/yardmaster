@@ -404,8 +404,8 @@ export function RuntimeTile({
   const glyph = findGlyph(process, framework);
   return (
     <span
-      className={`grid h-6 w-6 shrink-0 place-items-center rounded-control bg-tile ${
-        muted ? "text-ink-3" : "text-ink-2"
+      className={`grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-muted ${
+        muted ? "text-muted-foreground" : "text-soft-foreground"
       }`}
       title={glyph?.title ?? process}
       aria-hidden
@@ -444,7 +444,7 @@ export function AgentTile({ agent, label, muted = false }: { agent: string; labe
   return (
     <span
       data-muted={muted || undefined}
-      className={`agent-tile grid h-6 w-6 shrink-0 place-items-center rounded-control bg-tile ${muted ? "text-ink-3" : "text-ink-2"}`}
+      className={`agent-tile grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-muted ${muted ? "text-muted-foreground" : "text-soft-foreground"}`}
       style={{ "--agent-color": vendorColor(agent) } as CSSProperties}
       title={label}
       aria-hidden
@@ -511,7 +511,7 @@ export function Mark({ size = 20, accent = false }: { size?: number; accent?: bo
         </g>
       </mask>
       <rect width="36" height="36" fill="currentColor" mask={`url(#${id})`} />
-      {accent && <g transform={MARK_FRAME}>{prompt("var(--accent)")}</g>}
+      {accent && <g transform={MARK_FRAME}>{prompt("var(--primary)")}</g>}
     </svg>
   );
 }

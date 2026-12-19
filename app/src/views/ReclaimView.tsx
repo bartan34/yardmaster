@@ -50,18 +50,18 @@ export function ReclaimView({
   if (!space) {
     return (
       <div className="flex h-full min-h-0">
-        <div className="w-[248px] shrink-0 border-r border-line px-2 pt-3">
+        <div className="w-[248px] shrink-0 border-r border-border px-2 pt-3">
           <SkeletonRows count={8} />
         </div>
         <div className="min-w-0 flex-1 px-5 pt-4">
           {error ? (
             <div className="flex items-center gap-2">
-              <p className="text-meta text-danger">{error}</p>
+              <p className="text-meta text-destructive-ink">{error}</p>
               <Button onClick={() => reload(false)}>{t("reclaim.view.retry")}</Button>
             </div>
           ) : (
             <>
-              <p className="text-meta text-ink-3">{t("reclaim.view.measuring")}</p>
+              <p className="text-meta text-muted-foreground">{t("reclaim.view.measuring")}</p>
               <SkeletonRows count={6} />
             </>
           )}
@@ -77,7 +77,7 @@ export function ReclaimView({
       <div className="flex min-w-0 flex-1 flex-col">
         {error && (
           <div className="flex items-center gap-2 px-5 pt-3">
-            <p className="text-meta text-danger">{error}</p>
+            <p className="text-meta text-destructive-ink">{error}</p>
             <Button onClick={() => reload(false)}>{t("reclaim.view.retry")}</Button>
           </div>
         )}

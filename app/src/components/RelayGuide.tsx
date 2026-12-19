@@ -29,8 +29,8 @@ export function HelpButton({ open, onClick, label }: { open: boolean; onClick: (
       aria-label={label}
       aria-expanded={open}
       onClick={onClick}
-      className={`grid h-7 w-7 place-items-center rounded-control text-ui font-medium transition-[background-color,color,transform] duration-150 ease-out-quick hover:bg-wash active:scale-95 ${
-        open ? "bg-accent/15 text-accent-ink" : "text-ink-2 hover:text-ink"
+      className={`grid h-7 w-7 place-items-center rounded-sm text-ui font-medium transition-[background-color,color,transform] duration-150 ease-out-quick hover:bg-muted active:scale-95 ${
+        open ? "bg-primary/15 text-primary-ink" : "text-soft-foreground hover:text-foreground"
       }`}
     >
       ?
@@ -46,16 +46,16 @@ interface MockLine {
 }
 
 const LINE_LOOK: Record<LineKind, { bg: string; sign: string; ink: string }> = {
-  context: { bg: "", sign: " ", ink: "text-ink" },
-  dim: { bg: "", sign: " ", ink: "text-ink-3" },
-  add: { bg: "bg-live/10", sign: "+", ink: "text-ink" },
+  context: { bg: "", sign: " ", ink: "text-foreground" },
+  dim: { bg: "", sign: " ", ink: "text-muted-foreground" },
+  add: { bg: "bg-success/10", sign: "+", ink: "text-foreground" },
 };
 
-/** A file with its name on top; added lines sit on `live` with a "+" gutter, like the rule-edit diff. */
+/** A file with its name on top; added lines sit on `success` with a "+" gutter, like the rule-edit diff. */
 function FileMock({ name, lines }: { name: string; lines: MockLine[] }) {
   return (
-    <div className="overflow-hidden rounded-row bg-field">
-      <div className="border-b border-line px-2 py-1 font-mono text-fine text-ink-3 break-all">{name}</div>
+    <div className="overflow-hidden rounded-md bg-muted">
+      <div className="border-b border-border px-2 py-1 font-mono text-fine text-muted-foreground break-all">{name}</div>
       <div className="py-1 font-mono text-fine">
         {lines.map((l, i) => {
           const look = LINE_LOOK[l.kind];
@@ -63,7 +63,7 @@ function FileMock({ name, lines }: { name: string; lines: MockLine[] }) {
             <div key={i} className={`flex items-baseline ${look.bg}`}>
               <span
                 aria-label={l.kind === "add" ? t("settings.relay.addedLine") : undefined}
-                className={`w-4 shrink-0 select-none text-center ${l.kind === "add" ? "text-live" : "text-ink-3"}`}
+                className={`w-4 shrink-0 select-none text-center ${l.kind === "add" ? "text-success-ink" : "text-muted-foreground"}`}
               >
                 {look.sign}
               </span>
@@ -81,8 +81,8 @@ function Step({ n, last = false, children }: { n: number; last?: boolean; childr
   return (
     <li className="flex gap-2.5">
       <div className="flex w-[18px] shrink-0 flex-col items-center">
-        <span className="tnum grid h-[18px] w-[18px] place-items-center rounded-full bg-field text-fine font-medium text-ink-2">{n}</span>
-        {!last && <span aria-hidden className="mt-1 w-px flex-1 bg-line" />}
+        <span className="tnum grid h-[18px] w-[18px] place-items-center rounded-full bg-muted text-fine font-medium text-soft-foreground">{n}</span>
+        {!last && <span aria-hidden className="mt-1 w-px flex-1 bg-border" />}
       </div>
       <div className={`flex min-w-0 flex-1 flex-col gap-1.5 ${last ? "" : "pb-3"}`}>{children}</div>
     </li>
@@ -90,11 +90,11 @@ function Step({ n, last = false, children }: { n: number; last?: boolean; childr
 }
 
 function StepText({ children }: { children: ReactNode }) {
-  return <p className="pt-px text-meta leading-snug text-ink-2 [text-wrap:pretty]">{children}</p>;
+  return <p className="pt-px text-meta leading-snug text-soft-foreground [text-wrap:pretty]">{children}</p>;
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <span className="font-mono text-ink">{children}</span>;
+  return <span className="font-mono text-foreground">{children}</span>;
 }
 
 export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: () => void }) {
@@ -146,25 +146,25 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
   ];
 
   return (
-    <section aria-label={t("settings.relay.sectionLabel")} className="flex flex-col gap-2.5 rounded-control bg-wash px-2.5 py-2">
+    <section aria-label={t("settings.relay.sectionLabel")} className="flex flex-col gap-2.5 rounded-sm bg-muted px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-ui font-medium text-ink">{t("settings.relay.title")}</h3>
+        <h3 className="text-ui font-medium text-foreground">{t("settings.relay.title")}</h3>
         <button
           type="button"
           title={t("settings.relay.close")}
           aria-label={t("settings.relay.close")}
           onClick={onClose}
-          className="grid h-6 w-6 place-items-center rounded-control text-ink-2 transition-[background-color,color] duration-150 ease-out-quick hover:bg-wash-2 hover:text-ink"
+          className="grid h-6 w-6 place-items-center rounded-sm text-soft-foreground transition-[background-color,color] duration-150 ease-out-quick hover:bg-accent hover:text-foreground"
         >
           <Icon.Close />
         </button>
       </div>
 
-      <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">
+      <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">
         {t("settings.relay.intro")}
       </p>
 
-      {IS_WINDOWS && <p className="text-meta leading-snug text-ink-3 [text-wrap:pretty]">{gitBashNote()}</p>}
+      {IS_WINDOWS && <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{gitBashNote()}</p>}
 
       <Segmented<Path>
         value={path}
@@ -192,7 +192,7 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
           </Step>
           <Step n={3} last>
             <StepText>{t("settings.relay.step3")}</StepText>
-            <p className="text-fine text-ink-3">{t("settings.relay.plansNote")}</p>
+            <p className="text-fine text-muted-foreground">{t("settings.relay.plansNote")}</p>
           </Step>
         </ol>
       ) : (
@@ -211,7 +211,7 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
           </Step>
           <Step n={3} last>
             <StepText>{t("settings.relay.step3")}</StepText>
-            <p className="text-fine text-ink-3">{t("settings.relay.plansNote")}</p>
+            <p className="text-fine text-muted-foreground">{t("settings.relay.plansNote")}</p>
           </Step>
         </ol>
       )}

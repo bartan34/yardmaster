@@ -345,7 +345,7 @@ export function ConfigView({ sessions, onWarnings }: { sessions: SessionsState; 
 
       <main ref={mainRef} className="scroll flex-1 overflow-y-auto px-4 pb-4">
         {(error ?? configError ?? healthError ?? usageError) && (
-          <div className="mx-1 mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
+          <div className="mx-1 mb-2 flex items-center gap-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">
             <span className="mr-auto [text-wrap:pretty]">{error ?? configError ?? healthError ?? usageError}</span>
             {(!data || !config) && (error ?? configError) && (
               <Button
@@ -447,7 +447,7 @@ function Overview({ config, onGo }: { config: AgentConfigPayload; onGo: (f: Conf
   const know = config.findings.filter((f) => f.severity !== "warn");
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <p className="px-2.5 text-meta text-ink-3">{config.summary}</p>
+      <p className="px-2.5 text-meta text-muted-foreground">{config.summary}</p>
       {config.findings.length === 0 ? (
         <Empty title={t("config.overview.emptyTitle")} hint={t("config.overview.emptyHint")} />
       ) : (
@@ -462,9 +462,9 @@ function Overview({ config, onGo }: { config: AgentConfigPayload; onGo: (f: Conf
 
 function SeverityDot({ warn }: { warn: boolean }) {
   return warn ? (
-    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden />
+    <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
   ) : (
-    <span className="h-2 w-2 shrink-0 rounded-full border border-ink-3" aria-hidden />
+    <span className="h-2 w-2 shrink-0 rounded-full border border-muted-foreground" aria-hidden />
   );
 }
 
@@ -483,14 +483,14 @@ function FindingBox({
 }) {
   if (items.length === 0) return null;
   return (
-    <section className="rounded-panel bg-wash" aria-label={title}>
-      <header className="flex items-center gap-2 border-b border-line px-3 py-2">
+    <section className="rounded-xl bg-muted" aria-label={title}>
+      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <SeverityDot warn={warn} />
-        <h3 className="text-title font-semibold text-ink">{title}</h3>
-        <span className="tnum text-meta text-ink-3">{items.length}</span>
-        <span className="ml-auto truncate text-meta text-ink-3">{hint}</span>
+        <h3 className="text-title font-semibold text-foreground">{title}</h3>
+        <span className="tnum text-meta text-muted-foreground">{items.length}</span>
+        <span className="ml-auto truncate text-meta text-muted-foreground">{hint}</span>
       </header>
-      <ul className="flex flex-col divide-y divide-line">
+      <ul className="flex flex-col divide-y divide-border">
         {items.map((f) => (
           <FindingItem key={f.key} finding={f} onGo={onGo} />
         ))}
@@ -512,19 +512,19 @@ function FindingItem({ finding: f, onGo }: { finding: ConfigFinding; onGo: (f: C
   const goLabel = sections().find((s) => s.value === f.section)?.label;
   const body = (
     <>
-      <div className="text-title font-title text-ink [text-wrap:pretty]">{f.message}</div>
-      <div className="truncate text-meta text-ink-3" title={f.path}>
+      <div className="text-title font-medium text-foreground [text-wrap:pretty]">{f.message}</div>
+      <div className="truncate text-meta text-muted-foreground" title={f.path}>
         {[f.agent, f.file, f.project].filter(Boolean).join(" · ")}
       </div>
       {f.copy_line && (
-        <div className="truncate font-mono text-meta text-ink-2" title={t("config.finding.removeFrom", { file: f.file })}>
+        <div className="truncate font-mono text-meta text-soft-foreground" title={t("config.finding.removeFrom", { file: f.file })}>
           {f.copy_line}
         </div>
       )}
     </>
   );
   return (
-    <li className="group/row flex items-start gap-2.5 px-3 py-2 transition-colors duration-150 hover:bg-wash">
+    <li className="group/row flex items-start gap-2.5 px-3 py-2 transition-colors duration-150 hover:bg-muted">
       <span className="mt-[5px]">
         <SeverityDot warn={f.severity === "warn"} />
       </span>
@@ -548,7 +548,7 @@ function FindingItem({ finding: f, onGo }: { finding: ConfigFinding; onGo: (f: C
         </RowActions>
       )}
       {goLabel && (
-        <span className="flex shrink-0 items-center gap-1 self-center text-meta text-ink-3" aria-hidden>
+        <span className="flex shrink-0 items-center gap-1 self-center text-meta text-muted-foreground" aria-hidden>
           {goLabel}
           <span className="-rotate-90">
             <Chevron open={false} />
@@ -631,23 +631,23 @@ function PermissionBox({
   return (
     <section
       data-focus-key={g.key}
-      className="rounded-panel bg-wash transition-colors duration-300 data-[flash]:bg-accent/15"
+      className="rounded-xl bg-muted transition-colors duration-300 data-[flash]:bg-primary/15"
       aria-label={g.agent}
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+        className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
       >
         <Chevron open={open} />
         <AgentTile agent={agentId(g.agent_id)} label={g.agent} />
-        <span className="shrink-0 text-title font-semibold text-ink">{g.agent}</span>
-        <span className="min-w-0 truncate font-mono text-meta text-ink-2" title={g.summary}>
+        <span className="shrink-0 text-title font-semibold text-foreground">{g.agent}</span>
+        <span className="min-w-0 truncate font-mono text-meta text-soft-foreground" title={g.summary}>
           {g.summary}
         </span>
         {g.risky && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-meta text-accent-ink">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-meta text-primary-ink">
             <WarnMark />
             {t("config.permissions.warnings", { count: g.warnings.length })}
           </span>
@@ -656,14 +656,14 @@ function PermissionBox({
       {g.risky && (
         <ul className="flex flex-col gap-0.5 px-3 pb-2 pl-[52px]">
           {g.warnings.map((w) => (
-            <li key={w} className="text-meta text-ink-2 [text-wrap:pretty]">
+            <li key={w} className="text-meta text-soft-foreground [text-wrap:pretty]">
               {w}
             </li>
           ))}
         </ul>
       )}
       {open && (
-        <div className="flex flex-col divide-y divide-line border-t border-line">
+        <div className="flex flex-col divide-y divide-border border-t border-border">
           {g.sections.map((s) => (
             <PermissionPart
               key={s.key}
@@ -713,14 +713,14 @@ function PermissionPart({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+          className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
         >
           <Chevron open={open} />
-          <span className="shrink-0 text-title font-title text-ink">{s.label}</span>
-          <span className="min-w-0 truncate text-meta text-ink-3" title={s.path}>
+          <span className="shrink-0 text-title font-medium text-foreground">{s.label}</span>
+          <span className="min-w-0 truncate text-meta text-muted-foreground" title={s.path}>
             {s.file}
           </span>
-          <span className="tnum ml-auto shrink-0 text-meta text-ink-3">{s.count}</span>
+          <span className="tnum ml-auto shrink-0 text-meta text-muted-foreground">{s.count}</span>
         </button>
         {canEdit && !editing && (
           <span className="mr-2 shrink-0">
@@ -739,18 +739,18 @@ function PermissionPart({
             return (
               <li key={p.key} className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-meta font-semibold text-ink">{p.setting}</span>
-                  {p.values.length > 1 && <span className="tnum text-meta text-ink-3">{p.values.length}</span>}
+                  <span className="font-mono text-meta font-semibold text-foreground">{p.setting}</span>
+                  {p.values.length > 1 && <span className="tnum text-meta text-muted-foreground">{p.values.length}</span>}
                 </div>
                 <ul className="flex flex-col">
                   {shown.map((v, i) => (
-                    <li key={`${v}${i}`} className="truncate font-mono text-meta text-ink-2" title={v}>
+                    <li key={`${v}${i}`} className="truncate font-mono text-meta text-soft-foreground" title={v}>
                       {v}
                     </li>
                   ))}
                 </ul>
                 {more > 0 && (
-                  <button type="button" onClick={() => toggleAll(p.key)} className="self-start text-meta text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+                  <button type="button" onClick={() => toggleAll(p.key)} className="self-start text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                     {all.has(p.key) ? t("config.permissions.showFewer") : t("config.permissions.showAll", { count: p.values.length })}
                   </button>
                 )}
@@ -774,20 +774,20 @@ function TrustPart({ group: g }: { group: ConfigPermissionGroup }) {
         type="button"
         onClick={() => toggle(g.key)}
         aria-expanded={isOpen}
-        className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-wash focus-visible:bg-wash"
+        className="flex w-full min-w-0 items-baseline gap-2 px-3 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
       >
         <Chevron open={isOpen} />
-        <span className="shrink-0 text-title font-title text-ink">{t("config.permissions.trust")}</span>
-        <span className="min-w-0 truncate text-meta text-ink-3">{g.trust_summary}</span>
+        <span className="shrink-0 text-title font-medium text-foreground">{t("config.permissions.trust")}</span>
+        <span className="min-w-0 truncate text-meta text-muted-foreground">{g.trust_summary}</span>
       </button>
       {isOpen && (
         <ul className="flex flex-col px-3 pb-2 pl-[34px]">
           {g.trust.map((p) => (
             <li key={p.key} className="flex min-w-0 items-baseline gap-2 text-meta">
-              <span className="min-w-0 truncate font-mono text-ink-2" title={p.path}>
+              <span className="min-w-0 truncate font-mono text-soft-foreground" title={p.path}>
                 {p.project ?? p.file}
               </span>
-              <span className="ml-auto shrink-0 text-ink-3">{p.values.join(", ")}</span>
+              <span className="ml-auto shrink-0 text-muted-foreground">{p.values.join(", ")}</span>
             </li>
           ))}
         </ul>

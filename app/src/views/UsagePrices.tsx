@@ -51,9 +51,9 @@ const OTHER_COLOR = "var(--kind-3)";
 const isKnown = (id: string): id is KnownAgentId => KNOWN_AGENTS.some((a) => a.value === id);
 
 function modelColor(m: PriceChartModel): string {
-  const base = m.lead === null ? "var(--ink-3)" : vendorColor(agentId(m.lead));
+  const base = m.lead === null ? "var(--muted-foreground)" : vendorColor(agentId(m.lead));
   const pct = SHADE[Math.min(3, m.shade)] ?? 100;
-  return pct === 100 ? base : `color-mix(in oklab, ${base} ${pct}%, var(--surface))`;
+  return pct === 100 ? base : `color-mix(in oklab, ${base} ${pct}%, var(--background))`;
 }
 
 /** An estimate as an element: a quieter ≈ before the amount. */
@@ -61,7 +61,7 @@ function Est({ usd, big = false }: { usd: number; big?: boolean }) {
   const { lang } = useT();
   return (
     <span>
-      <span className={`mr-[0.18em] font-normal text-ink-3 ${big ? "align-[0.28em] text-figure" : ""}`}>≈</span>
+      <span className={`mr-[0.18em] font-normal text-muted-foreground ${big ? "align-[0.28em] text-figure" : ""}`}>≈</span>
       {fmtUsd(usd, lang)}
     </span>
   );
@@ -71,8 +71,8 @@ function Est({ usd, big = false }: { usd: number; big?: boolean }) {
 function Unpriced() {
   const { t } = useT();
   return (
-    <span className="whitespace-nowrap font-sans text-fine text-ink-3" title={t("usage.prices.unpricedTitle")}>
-      <span aria-hidden className="mr-[5px] inline-block h-[7px] w-[7px] rounded-full shadow-[inset_0_0_0_1.25px_var(--ink-3)]" />
+    <span className="whitespace-nowrap font-sans text-fine text-muted-foreground" title={t("usage.prices.unpricedTitle")}>
+      <span aria-hidden className="mr-[5px] inline-block h-[7px] w-[7px] rounded-full shadow-[inset_0_0_0_1.25px_var(--muted-foreground)]" />
       {t("usage.prices.unpriced")}
     </span>
   );
@@ -99,7 +99,7 @@ function QuietButton({
       disabled={disabled}
       title={title}
       onClick={onClick}
-      className="whitespace-nowrap rounded-control px-[7px] py-[3px] text-fine text-ink-3 transition-colors hover:bg-wash hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3 aria-pressed:bg-wash aria-pressed:text-ink"
+      className="whitespace-nowrap rounded-sm px-[7px] py-[3px] text-fine text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
     >
       {children}
     </button>
@@ -170,13 +170,13 @@ export function UsagePrices({
   const header = (
     <header className="flex items-start gap-3 px-5 pt-4 pb-2">
       <nav className="flex min-w-0 flex-1 items-baseline gap-2 text-port font-semibold tracking-[-0.02em]">
-        <button type="button" onClick={onBack} title={t("usage.prices.back")} className="rounded-control text-ink-3 transition-colors hover:text-ink">
+        <button type="button" onClick={onBack} title={t("usage.prices.back")} className="rounded-sm text-muted-foreground transition-colors hover:text-foreground">
           {t("usage.view.title")}
         </button>
-        <span aria-hidden className="font-normal text-ink-3">
+        <span aria-hidden className="font-normal text-muted-foreground">
           /
         </span>
-        <h1 className="min-w-0 truncate text-ink">{t("usage.prices.title")}</h1>
+        <h1 className="min-w-0 truncate text-foreground">{t("usage.prices.title")}</h1>
       </nav>
       <div className="flex shrink-0 items-center gap-1.5">
         <Segmented<PriceRange>
@@ -192,8 +192,8 @@ export function UsagePrices({
 
   const ratesLine =
     status && enabled ? (
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 pb-0.5 text-fine text-ink-3">
-        <span className="font-semibold text-ink">{t("usage.prices.estimated")}</span>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 pb-0.5 text-fine text-muted-foreground">
+        <span className="font-semibold text-foreground">{t("usage.prices.estimated")}</span>
         <span>{t("usage.prices.notWhatYouPay")}</span>
         <span className="flex-1" />
         <span className="whitespace-nowrap" title={status.source}>
@@ -208,13 +208,13 @@ export function UsagePrices({
           type="button"
           onClick={update}
           disabled={working}
-          className="-mx-[5px] -my-px whitespace-nowrap rounded-badge px-[5px] py-px text-fine text-accent-ink hover:bg-wash disabled:bg-transparent disabled:text-ink-3"
+          className="-mx-[5px] -my-px whitespace-nowrap rounded-xs px-[5px] py-px text-fine text-primary-ink hover:bg-muted disabled:bg-transparent disabled:text-muted-foreground"
         >
           {working ? <span className="shimmer">{t("usage.prices.downloading")}</span> : t("usage.prices.update")}
         </button>
       </div>
     ) : status && status.fetched_ms === null ? (
-      <p className="px-5 pb-0.5 text-fine text-ink-3">{t("usage.prices.off.rates")}</p>
+      <p className="px-5 pb-0.5 text-fine text-muted-foreground">{t("usage.prices.off.rates")}</p>
     ) : null;
 
   const problem = error ?? downloadError ?? statusError;
@@ -226,7 +226,7 @@ export function UsagePrices({
   if (!status) body = problem ? null : <SkeletonRows count={5} />;
   else if (!enabled) body = <OffPage onTurnOn={() => setConsent(true)} />;
   else if (!view) body = problem ? null : <SkeletonRows count={5} />;
-  else if (!view.has_rates) body = <p className="pt-4 text-body text-ink-3">{working ? t("usage.prices.downloading") : t("usage.prices.noRates")}</p>;
+  else if (!view.has_rates) body = <p className="pt-4 text-body text-muted-foreground">{working ? t("usage.prices.downloading") : t("usage.prices.noRates")}</p>;
   else
     body = (
       <PriceBody
@@ -247,7 +247,7 @@ export function UsagePrices({
       {ratesLine}
       <main className="scroll @container flex-1 overflow-y-auto px-5 pt-2 pb-6">
         {problem && enabled && (
-          <div className="mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
+          <div className="mb-2 flex items-center gap-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">
             <span className="mr-auto [text-wrap:pretty]">{problem}</span>
             <Button size="sm" onClick={retryProblem} disabled={retryDownload && working}>
               {t("common.retry")}
@@ -305,7 +305,7 @@ function PriceBody({
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
-        <span className="mr-1 text-fine text-ink-3">{t("usage.page.controls.agents")}</span>
+        <span className="mr-1 text-fine text-muted-foreground">{t("usage.page.controls.agents")}</span>
         {view.agents.map((a) => (
           <PriceChip key={agentId(a.agent)} agent={a} onToggle={() => toggle(agentId(a.agent))} />
         ))}
@@ -325,7 +325,7 @@ function PriceBody({
         />
         <Kpi
           label={t("usage.prices.kpi.before", { days: view.days })}
-          figure={prev && prev.change !== null ? <Est usd={prev.total_usd} big /> : <span className="text-ink-3">—</span>}
+          figure={prev && prev.change !== null ? <Est usd={prev.total_usd} big /> : <span className="text-muted-foreground">—</span>}
           detail={
             !prev || !prevRange
               ? t("usage.prices.kpi.beforeNone")
@@ -354,17 +354,17 @@ function PriceBody({
         <Section title={t("usage.prices.savings.title")} sub={view.hourly ? t("usage.prices.savings.subHour") : t("usage.prices.savings.subDay")}>
           <CmpLine>
             <span>
-              <span aria-hidden className="mr-1.5 inline-block h-2 w-3 rounded-[2px] bg-[color-mix(in_oklab,var(--accent)_35%,transparent)]" />
+              <span aria-hidden className="mr-1.5 inline-block h-2 w-3 rounded-[2px] bg-[color-mix(in_oklab,var(--primary)_35%,transparent)]" />
               {t("usage.prices.savings.saved")} <CmpValue>{est(view.cache_savings_usd)}</CmpValue>
             </span>
             <span>{t("usage.prices.savings.between")}</span>
           </CmpLine>
           <Curves
             series={[
-              { key: "list", label: t("usage.prices.savings.list"), values: view.buckets.map((b) => b.list_usd), color: "var(--ink-3)", width: 1.25 },
-              { key: "estimate", label: t("usage.prices.savings.estimate"), values: view.buckets.map((b) => b.cost_usd), color: "var(--ink)", width: 1.5 },
+              { key: "list", label: t("usage.prices.savings.list"), values: view.buckets.map((b) => b.list_usd), color: "var(--muted-foreground)", width: 1.25 },
+              { key: "estimate", label: t("usage.prices.savings.estimate"), values: view.buckets.map((b) => b.cost_usd), color: "var(--foreground)", width: 1.5 },
             ]}
-            band="var(--accent)"
+            band="var(--primary)"
             height={150}
             axisLabel={(v) => fmtUsdAxis(v, lang)}
             valueLabel={est}
@@ -388,7 +388,7 @@ function PriceBody({
         <UnpricedBlock view={view} />
       </Section>
 
-      <div className="mt-11 pt-[11px] text-fine text-ink-3 shadow-[inset_0_1px_0_var(--line)]">
+      <div className="mt-11 pt-[11px] text-fine text-muted-foreground shadow-[inset_0_1px_0_var(--border)]">
         <p className="max-w-[86ch] [text-wrap:pretty]">{t("usage.prices.footnote")}</p>
       </div>
     </>
@@ -405,11 +405,11 @@ function PriceChip({ agent, onToggle }: { agent: PriceAgent; onToggle: () => voi
       aria-pressed={on}
       onClick={onToggle}
       title={agent.unpriced_tokens > 0 ? t("usage.prices.tokensUnpriced", { tokens: fmtTok(agent.unpriced_tokens, lang) }) : undefined}
-      className={`inline-flex items-center gap-1.5 rounded-control px-[7px] py-[3px] text-fine text-ink-2 transition-opacity hover:bg-wash ${on ? "" : "opacity-40"}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm px-[7px] py-[3px] text-fine text-soft-foreground transition-opacity hover:bg-muted ${on ? "" : "opacity-40"}`}
     >
-      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={on ? { background: color } : { boxShadow: "inset 0 0 0 1.5px var(--ink-3)" }} />
+      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={on ? { background: color } : { boxShadow: "inset 0 0 0 1.5px var(--muted-foreground)" }} />
       {agent.label}
-      <span className="tnum font-mono text-ink-3">
+      <span className="tnum font-mono text-muted-foreground">
         {agent.tokens === 0 ? "—" : agent.cost_usd !== null ? `≈ ${fmtUsd(agent.cost_usd, lang)}` : t("usage.prices.unpriced")}
       </span>
     </button>
@@ -418,20 +418,20 @@ function PriceChip({ agent, onToggle }: { agent: PriceAgent; onToggle: () => voi
 
 function Kpi({ label, figure, detail }: { label: string; figure: ReactNode; detail: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 pt-2.5 shadow-[inset_0_1px_0_var(--line)]">
-      <span className="truncate text-fine text-ink-2">{label}</span>
-      <span className={`${HERO} mt-0.5 mb-px leading-[1.1] text-ink`}>{figure}</span>
-      <span className="text-fine text-pretty text-ink-3">{detail}</span>
+    <div className="flex min-w-0 flex-col gap-0.5 pt-2.5 shadow-[inset_0_1px_0_var(--border)]">
+      <span className="truncate text-fine text-soft-foreground">{label}</span>
+      <span className={`${HERO} mt-0.5 mb-px leading-[1.1] text-foreground`}>{figure}</span>
+      <span className="text-fine text-pretty text-muted-foreground">{detail}</span>
     </div>
   );
 }
 
 function CmpLine({ children }: { children: ReactNode }) {
-  return <div className="mb-2.5 flex flex-wrap items-baseline gap-x-[18px] gap-y-1 text-fine text-ink-3">{children}</div>;
+  return <div className="mb-2.5 flex flex-wrap items-baseline gap-x-[18px] gap-y-1 text-fine text-muted-foreground">{children}</div>;
 }
 
 function CmpValue({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {
-  return <span className={`tnum ml-1 font-mono text-title ${quiet ? "text-ink-3" : "text-ink"}`}>{children}</span>;
+  return <span className={`tnum ml-1 font-mono text-title ${quiet ? "text-muted-foreground" : "text-foreground"}`}>{children}</span>;
 }
 
 function Bars({
@@ -564,7 +564,7 @@ function Bars({
         aria={view.hourly ? t("usage.prices.bars.ariaHour") : t("usage.prices.bars.ariaDay")}
         tip={tip}
       />
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-fine text-ink-2">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-fine text-soft-foreground">
         {legend.map((l) => (
           <span key={l.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span aria-hidden className={`h-2 w-2 shrink-0 ${l.square ? "rounded-[2px]" : "rounded-full"}`} style={{ background: l.color }} />
@@ -573,13 +573,13 @@ function Bars({
         ))}
         {showTicks && (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span aria-hidden className="inline-block w-2.5 border-t-[1.5px] border-ink opacity-55" />
+            <span aria-hidden className="inline-block w-2.5 border-t-[1.5px] border-foreground opacity-55" />
             {t("usage.prices.legend.tick")}
           </span>
         )}
         {anyUnpriced && (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-3">
-            <span aria-hidden className="inline-block h-[5px] w-[5px] rounded-full shadow-[inset_0_0_0_1px_var(--ink-3)]" />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
+            <span aria-hidden className="inline-block h-[5px] w-[5px] rounded-full shadow-[inset_0_0_0_1px_var(--muted-foreground)]" />
             {t("usage.prices.legend.unpriced")}
           </span>
         )}
@@ -599,12 +599,12 @@ function Running({ view }: { view: PriceView }) {
     <>
       <CmpLine>
         <span>
-          <span aria-hidden className="mr-1.5 inline-block w-4 border-t-2 border-ink align-middle" />
+          <span aria-hidden className="mr-1.5 inline-block w-4 border-t-2 border-foreground align-middle" />
           {t("usage.prices.running.now")} <CmpValue>{est(view.total_usd)}</CmpValue>
         </span>
         {prev ? (
           <span>
-            <span aria-hidden className="mr-1.5 inline-block w-4 border-t-[1.5px] border-dashed border-ink-3 align-middle" />
+            <span aria-hidden className="mr-1.5 inline-block w-4 border-t-[1.5px] border-dashed border-muted-foreground align-middle" />
             {t("usage.prices.running.before", { days: view.days })} <CmpValue quiet>{est(prev.total_usd)}</CmpValue>
           </span>
         ) : (
@@ -613,8 +613,8 @@ function Running({ view }: { view: PriceView }) {
       </CmpLine>
       <Curves
         series={[
-          { key: "now", label: t("usage.prices.running.now"), values: now, color: "var(--ink)", width: 2, area: true },
-          ...(before ? [{ key: "before", label: t("usage.prices.running.before", { days: view.days }), values: before, color: "var(--ink-3)", width: 1.5, dash: "4 4" }] : []),
+          { key: "now", label: t("usage.prices.running.now"), values: now, color: "var(--foreground)", width: 2, area: true },
+          ...(before ? [{ key: "before", label: t("usage.prices.running.before", { days: view.days }), values: before, color: "var(--muted-foreground)", width: 1.5, dash: "4 4" }] : []),
         ]}
         height={150}
         axisLabel={(v) => fmtUsdAxis(v, lang)}
@@ -639,10 +639,10 @@ const MULT_COLS = "grid grid-cols-[110px_minmax(0,1fr)_84px] items-center gap-[1
 function Multiples({ view, solo, onSolo }: { view: PriceView; solo: string | null; onSolo: (id: string) => void }) {
   const { t } = useT();
   const rows = view.agents.filter((a) => a.tokens > 0);
-  if (rows.length === 0) return <p className="text-meta text-ink-3">{t("usage.prices.agents.none")}</p>;
+  if (rows.length === 0) return <p className="text-meta text-muted-foreground">{t("usage.prices.agents.none")}</p>;
   return (
     <div className="flex flex-col">
-      <div className={`${MULT_COLS} pb-1.5 text-fine text-ink-3`}>
+      <div className={`${MULT_COLS} pb-1.5 text-fine text-muted-foreground`}>
         <span>{t("usage.prices.agents.agent")}</span>
         <span className="truncate">{view.hourly ? t("usage.prices.agents.stripHour") : t("usage.prices.agents.stripDay")}</span>
         <span className="text-right">{t("usage.prices.agents.period")}</span>
@@ -673,11 +673,11 @@ function AgentRow({ view, agent, solo, onSolo }: { view: PriceView; agent: Price
       aria-pressed={solo}
       title={solo ? t("usage.prices.agents.all") : t("usage.prices.agents.only", { agent: agent.label })}
       onClick={onSolo}
-      className={`${MULT_COLS} -mx-1.5 rounded-[6px] px-1.5 py-2.5 text-left shadow-[inset_0_1px_0_var(--line)] transition-[background,opacity] duration-150 ${
-        solo ? "bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]" : "hover:bg-wash"
+      className={`${MULT_COLS} -mx-1.5 rounded-[6px] px-1.5 py-2.5 text-left shadow-[inset_0_1px_0_var(--border)] transition-[background,opacity] duration-150 ${
+        solo ? "bg-[color-mix(in_oklab,var(--primary)_10%,transparent)]" : "hover:bg-muted"
       } ${agent.hidden ? "opacity-40" : ""}`}
     >
-      <span className="flex min-w-0 items-center gap-[7px] text-ui text-ink">
+      <span className="flex min-w-0 items-center gap-[7px] text-ui text-foreground">
         <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
         <span className="truncate">{agent.label}</span>
       </span>
@@ -702,11 +702,11 @@ function AgentRow({ view, agent, solo, onSolo }: { view: PriceView; agent: Price
           />
         )}
       </span>
-      <span className="tnum text-right font-mono text-ui whitespace-nowrap text-ink">{agent.cost_usd !== null ? <Est usd={agent.cost_usd} /> : <Unpriced />}</span>
-      <span className="tnum hidden text-right font-mono text-fine whitespace-nowrap text-ink-2 @2xl:block">
+      <span className="tnum text-right font-mono text-ui whitespace-nowrap text-foreground">{agent.cost_usd !== null ? <Est usd={agent.cost_usd} /> : <Unpriced />}</span>
+      <span className="tnum hidden text-right font-mono text-fine whitespace-nowrap text-soft-foreground @2xl:block">
         {agent.change !== null ? fmtChange(agent.change, lang) : "—"}
       </span>
-      <span className="tnum hidden text-right font-mono text-fine whitespace-nowrap text-ink-3 @2xl:block">
+      <span className="tnum hidden text-right font-mono text-fine whitespace-nowrap text-muted-foreground @2xl:block">
         {agent.cache_savings_usd > 0 ? est(agent.cache_savings_usd) : "—"}
       </span>
     </button>
@@ -715,12 +715,12 @@ function AgentRow({ view, agent, solo, onSolo }: { view: PriceView; agent: Price
 
 function UnpricedBlock({ view }: { view: PriceView }) {
   const { t, lang } = useT();
-  if (view.unpriced.length === 0) return <p className="text-meta text-ink-3">{t("usage.prices.unpricedBlock.none")}</p>;
+  if (view.unpriced.length === 0) return <p className="text-meta text-muted-foreground">{t("usage.prices.unpricedBlock.none")}</p>;
   return (
     <div className="grid grid-cols-1 gap-x-10 gap-y-2.5 @2xl:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
       <div>
-        <div className="tnum font-mono text-hero leading-[1.1] tracking-[-0.045em] text-ink-2">{fmtTok(view.unpriced_tokens, lang)}</div>
-        <p className="mt-1 max-w-[46ch] text-fine text-ink-3 [text-wrap:pretty]">
+        <div className="tnum font-mono text-hero leading-[1.1] tracking-[-0.045em] text-soft-foreground">{fmtTok(view.unpriced_tokens, lang)}</div>
+        <p className="mt-1 max-w-[46ch] text-fine text-muted-foreground [text-wrap:pretty]">
           {t("usage.prices.unpricedBlock.body", { share: fmtPct(view.unpriced_share, lang) })}
         </p>
       </div>
@@ -728,9 +728,9 @@ function UnpricedBlock({ view }: { view: PriceView }) {
         {view.unpriced.map((m, i) => (
           <div
             key={m.key}
-            className={`grid grid-cols-[minmax(0,1fr)_auto_70px] items-baseline gap-3 border-b border-line pb-[7px] text-ui ${i === 0 ? "" : "pt-[7px]"}`}
+            className={`grid grid-cols-[minmax(0,1fr)_auto_70px] items-baseline gap-3 border-b border-border pb-[7px] text-ui ${i === 0 ? "" : "pt-[7px]"}`}
           >
-            <span className={`flex min-w-0 items-center gap-1.5 ${m.model ? "text-ink" : "text-ink-3"}`}>
+            <span className={`flex min-w-0 items-center gap-1.5 ${m.model ? "text-foreground" : "text-muted-foreground"}`}>
               {m.agents.map((a) => (
                 <span
                   key={agentId(a)}
@@ -744,8 +744,8 @@ function UnpricedBlock({ view }: { view: PriceView }) {
                 {m.model || t("usage.prices.notRecorded")}
               </span>
             </span>
-            <span className="whitespace-nowrap text-fine text-ink-3">{t(REASONS[m.reason])}</span>
-            <span className="tnum text-right font-mono text-ink-2">{fmtTok(m.tokens, lang)}</span>
+            <span className="whitespace-nowrap text-fine text-muted-foreground">{t(REASONS[m.reason])}</span>
+            <span className="tnum text-right font-mono text-soft-foreground">{fmtTok(m.tokens, lang)}</span>
           </div>
         ))}
       </div>
@@ -757,17 +757,17 @@ function UnpricedBlock({ view }: { view: PriceView }) {
 function OffPage({ onTurnOn }: { onTurnOn: () => void }) {
   const { t } = useT();
   return (
-    <div className="mt-[26px] max-w-[520px] pt-3 shadow-[inset_0_1px_0_var(--ink-3)]">
-      <p className="text-ui font-semibold text-ink">{t("usage.prices.off.label")}</p>
-      <div className={`${HERO} mt-3.5 mb-3 leading-none text-ink-3`}>
+    <div className="mt-[26px] max-w-[520px] pt-3 shadow-[inset_0_1px_0_var(--muted-foreground)]">
+      <p className="text-ui font-semibold text-foreground">{t("usage.prices.off.label")}</p>
+      <div className={`${HERO} mt-3.5 mb-3 leading-none text-muted-foreground`}>
         <span className="mr-[0.18em] align-[0.28em] text-figure">≈</span>$ —
       </div>
-      <p className="max-w-[56ch] text-body leading-[1.55] text-ink-2 [text-wrap:pretty]">{t("usage.prices.off.body")}</p>
+      <p className="max-w-[56ch] text-body leading-[1.55] text-soft-foreground [text-wrap:pretty]">{t("usage.prices.off.body")}</p>
       <div className="mt-[18px] flex flex-wrap items-center gap-3">
         <Button variant="accent" onClick={onTurnOn}>
           {t("usage.prices.off.turnOn")}
         </Button>
-        <span className="text-fine text-ink-3">{t("usage.prices.off.settings")}</span>
+        <span className="text-fine text-muted-foreground">{t("usage.prices.off.settings")}</span>
       </div>
     </div>
   );

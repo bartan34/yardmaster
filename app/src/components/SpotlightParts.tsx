@@ -36,7 +36,7 @@ const GROUP_GLYPH: Record<SpotlightGroup, () => ReactNode> = {
 export function SpotlightGroupIcon({ group }: { group: SpotlightGroup }) {
   const Glyph = GROUP_GLYPH[group];
   return (
-    <span aria-hidden className="shrink-0 text-ink-3">
+    <span aria-hidden className="shrink-0 text-muted-foreground">
       <Glyph />
     </span>
   );
@@ -106,19 +106,19 @@ export function stepErrorText(error: SpotlightStepError): string {
 type Mark = SpotlightStatus | "pending";
 
 const MARK_CLASS: Record<Mark, string> = {
-  indexed: "bg-accent",
-  excluded_by_yardmaster: "bg-live",
+  indexed: "bg-primary",
+  excluded_by_yardmaster: "bg-success",
   excluded_by_user: "bg-level-ok",
-  not_indexed: "shadow-[inset_0_0_0_1px_var(--ink-3)] opacity-70",
-  pending: "shadow-[inset_0_0_0_1.5px_var(--accent)]",
-  unknown: "bg-ink-3/40",
+  not_indexed: "shadow-[inset_0_0_0_1px_var(--muted-foreground)] opacity-70",
+  pending: "shadow-[inset_0_0_0_1.5px_var(--primary)]",
+  unknown: "bg-muted-foreground/40",
 };
 
 /** Status as a 6 px square and a word; a pending change replaces the word. */
 export function StatusMark({ status, pending }: { status: SpotlightStatus; pending: "exclude" | "include" | null }) {
   const word = pending ? t(`spotlight.status.pending.${pending}`) : t(`spotlight.status.${status}`);
   return (
-    <span className="inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-fine text-ink-3">
+    <span className="inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-fine text-muted-foreground">
       <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${MARK_CLASS[pending ? "pending" : status]}`} />
       {word}
     </span>
@@ -145,7 +145,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
         type="button"
         aria-label={label}
         title={text}
-        className="inline-flex size-4 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:text-ink"
+        className="inline-flex size-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:text-foreground"
       >
         <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
           <circle cx="8" cy="8" r="6.3" />
@@ -155,7 +155,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute top-full left-0 z-20 mt-1 hidden w-64 rounded-row bg-raised p-2 text-meta font-normal text-ink-2 shadow-[var(--panel-shadow)] group-focus-within:block"
+        className="pointer-events-none absolute top-full left-0 z-20 mt-1 hidden w-64 rounded-md bg-card p-2 text-meta font-normal text-soft-foreground shadow-lg group-focus-within:block"
       >
         {text}
       </span>
@@ -191,7 +191,7 @@ export function ChangesChart({ hours, pick, label }: { hours: SpotlightChangeHou
             width={bar}
             height={height}
             rx={0.6}
-            fill="var(--series-1)"
+            fill="var(--chart-1)"
             opacity={v > 0 ? (i === hours.length - 1 ? 1 : 0.55) : 0.3}
           >
             <title>{t("spotlight.impact.changesHour", { time: hm.format(h.at_ms), count: fmtCount(v) })}</title>

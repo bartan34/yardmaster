@@ -67,7 +67,7 @@ export function TokensPanel() {
   return (
     <div className="flex flex-col gap-1">
       {controls}
-      {error && <p className="mx-2.5 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p>}
+      {error && <p className="mx-2.5 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{error}</p>}
       <div className={`flex flex-col gap-1 transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}>
         <Totals usage={usage} compact />
         {usage.agents.length === 0 ? (
@@ -109,7 +109,7 @@ export function TokensPanel() {
                 <button
                   type="button"
                   onClick={() => setAll((a) => !a)}
-                  className="mt-0.5 rounded-row px-2.5 py-1 text-meta text-ink-3 hover:text-ink"
+                  className="mt-0.5 rounded-md px-2.5 py-1 text-meta text-muted-foreground hover:text-foreground"
                 >
                   {all ? t("usage.panel.showFewer") : t("usage.panel.showAll", { count: current.rows.length })}
                 </button>
@@ -122,7 +122,7 @@ export function TokensPanel() {
         <button
           type="button"
           onClick={() => void openDashboard("usage")}
-          className="rounded-row text-meta text-ink-2 hover:text-ink"
+          className="rounded-md text-meta text-soft-foreground hover:text-foreground"
         >
           {t("usage.panel.openUsage")}
         </button>

@@ -149,7 +149,7 @@ const SVG = {
 } as const;
 
 const BTN =
-  "grid h-5 w-5 place-items-center rounded-control text-ink-3 transition-colors hover:bg-wash hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
+  "grid h-5 w-5 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** Drag handle, move up / down, and hide; the two menus below only differ in wording and reveal. */
 function Controls({
@@ -248,7 +248,7 @@ export function BarMenu({ title }: { title: string }) {
         what="bar"
         title={title}
         hideTitle={t("settings.order.hideBar")}
-        className="absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-control bg-surface opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
+        className="absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-sm bg-background opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
       />
     </span>
   );
@@ -266,7 +266,7 @@ export function HideWindowButton({ title, onHide }: { title: string; onHide: () 
       title={t("settings.order.hideBar")}
       aria-label={t("settings.order.hideTitle", { title })}
       onClick={onHide}
-      className={`${BTN} bg-surface opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
+      className={`${BTN} bg-background opacity-0 transition-opacity duration-150 group-hover/gauge:opacity-100 group-focus-within/gauge:opacity-100`}
     >
       <svg {...SVG}>
         <path d="M4 4l8 8M12 4l-8 8" />
@@ -351,8 +351,8 @@ export function SortableCards({
                 aria-hidden
                 className={
                   axis === "grid"
-                    ? `pointer-events-none absolute inset-y-0 z-10 w-0.5 rounded bg-accent ${drag.over < drag.from ? "-left-1" : "-right-1"}`
-                    : `pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-accent ${drag.over < drag.from ? "-top-0.5" : "-bottom-0.5"}`
+                    ? `pointer-events-none absolute inset-y-0 z-10 w-0.5 rounded bg-primary ${drag.over < drag.from ? "-left-1" : "-right-1"}`
+                    : `pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-primary ${drag.over < drag.from ? "-top-0.5" : "-bottom-0.5"}`
                 }
               />
             )}
@@ -369,7 +369,7 @@ export function HiddenDrawer({ hidden, onShow }: { hidden: UsageLimits[]; onShow
   const { t } = useT();
   if (hidden.length === 0) return null;
   return (
-    <p className="px-2.5 py-1.5 text-fine text-ink-3">
+    <p className="px-2.5 py-1.5 text-fine text-muted-foreground">
       {t("settings.order.hidden")}{" "}
       {hidden.map((l, i) => (
         <span key={limitKey(l)}>
@@ -378,7 +378,7 @@ export function HiddenDrawer({ hidden, onShow }: { hidden: UsageLimits[]; onShow
             type="button"
             title={t("settings.order.show", { title: l.title })}
             onClick={() => onShow(limitKey(l))}
-            className="rounded-control text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            className="rounded-sm text-soft-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {l.title}
           </button>
@@ -399,7 +399,7 @@ export function HiddenBars({
   const { t } = useT();
   if (hidden.length === 0) return null;
   return (
-    <p className="text-fine text-ink-3">
+    <p className="text-fine text-muted-foreground">
       {t("settings.order.hidden")}{" "}
       {hidden.map((h, i) => (
         <span key={h.key}>
@@ -408,7 +408,7 @@ export function HiddenBars({
             type="button"
             title={t("settings.order.show", { title: h.label })}
             onClick={() => onShow(h.key)}
-            className="rounded-control text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            className="rounded-sm text-soft-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {h.label}
           </button>

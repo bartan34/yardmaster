@@ -61,7 +61,7 @@ export function UsageLimits({ limits, settings }: { limits: Limits[]; settings: 
         onHide={layout.hide}
       />
       <HiddenDrawer hidden={layout.hidden} onShow={layout.show} />
-      {(layout.error ?? styleError) && <p className="px-2.5 text-fine text-danger">{layout.error ?? styleError}</p>}
+      {(layout.error ?? styleError) && <p className="px-2.5 text-fine text-destructive-ink">{layout.error ?? styleError}</p>}
     </section>
   );
 }
@@ -71,17 +71,17 @@ function LimitsCard({ limits, style }: { limits: Limits; style: LimitStyle }) {
   const bars = useBarLayout(limits);
   const asBars = style === "bar";
   return (
-    <section className="h-full rounded-row bg-wash px-3 py-2.5">
+    <section className="h-full rounded-md bg-muted px-3 py-2.5">
       {/* A long "As of" date wraps under the title rather than squeezing it. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <VendorDot agent={agent} />
-          <span className="text-ui font-medium text-ink">{limits.title}</span>
+          <span className="text-ui font-medium text-foreground">{limits.title}</span>
         </span>
-        <span className="ml-auto whitespace-nowrap text-fine text-ink-3">{limits.as_of}</span>
+        <span className="ml-auto whitespace-nowrap text-fine text-muted-foreground">{limits.as_of}</span>
         <CardMenu title={limits.title} />
       </div>
-      {limits.missing && <p className="mt-1 text-meta text-ink-3">{limits.missing}</p>}
+      {limits.missing && <p className="mt-1 text-meta text-muted-foreground">{limits.missing}</p>}
       {limits.windows.length > 0 &&
         (asBars ? (
           <SortableCards
@@ -119,8 +119,8 @@ function LimitsCard({ limits, style }: { limits: Limits; style: LimitStyle }) {
           <HiddenBars hidden={bars.hidden} onShow={bars.show} />
         </div>
       )}
-      {bars.error && <p className="mt-1 text-fine text-danger">{bars.error}</p>}
-      {limits.stale && <p className="mt-2 text-fine text-ink-3">{limits.stale}</p>}
+      {bars.error && <p className="mt-1 text-fine text-destructive-ink">{bars.error}</p>}
+      {limits.stale && <p className="mt-2 text-fine text-muted-foreground">{limits.stale}</p>}
       {limits.gemini_setup && (
         <div className="mt-2">
           <GeminiConnect setup={limits.gemini_setup} onCheck={() => void refreshVendorLimits("gemini-cli").catch(() => undefined)} />

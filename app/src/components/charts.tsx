@@ -153,7 +153,7 @@ export function BarStrip({
               />
             );
           })}
-          <line x1={0} x2={w} y1={height - 0.5} y2={height - 0.5} style={{ stroke: "var(--line)" }} />
+          <line x1={0} x2={w} y1={height - 0.5} y2={height - 0.5} style={{ stroke: "var(--border)" }} />
         </svg>
       )}
     </div>
@@ -162,7 +162,7 @@ export function BarStrip({
 
 /**
  * A limit as a 2 px line: the fill in the level's colour (clamped at 100 %, the words
- * carry anything past it) on the track, and a 1.5 px `ink-2` pace tick overhanging it
+ * carry anything past it) on the track, and a 1.5 px `soft-foreground` pace tick overhanging it
  * by 3 px. `fill` null draws an empty track (no reading).
  */
 export function ThinMeter({
@@ -195,7 +195,7 @@ export function ThinMeter({
       {marker !== null && marker !== undefined && (
         <span
           title={markerTitle}
-          className="absolute -top-[3px] -bottom-[3px] w-[1.5px] -translate-x-1/2 bg-ink-2"
+          className="absolute -top-[3px] -bottom-[3px] w-[1.5px] -translate-x-1/2 bg-soft-foreground"
           style={{ left: `${Math.min(100, Math.max(0, marker))}%` }}
         />
       )}
@@ -261,16 +261,16 @@ export function ChartTip({
     <div
       ref={tip}
       role="tooltip"
-      className="pointer-events-none absolute z-10 min-w-[168px] rounded-control bg-surface px-2.5 py-2 text-fine"
+      className="pointer-events-none absolute z-10 min-w-[168px] rounded-sm bg-background px-2.5 py-2 text-fine"
       style={{
-        boxShadow: "var(--panel-shadow)",
+        boxShadow: "var(--elev-lg)",
         left: pos?.left ?? x,
         top: pos?.top ?? y,
         visibility: pos ? "visible" : "hidden",
       }}
     >
-      <p className="mb-1 text-ink-3">{title}</p>
-      {rows.length === 0 && empty && <p className="text-ink-3">{empty}</p>}
+      <p className="mb-1 text-muted-foreground">{title}</p>
+      {rows.length === 0 && empty && <p className="text-muted-foreground">{empty}</p>}
       {rows.map((r) => (
         <TipLine
           key={r.key}
@@ -280,12 +280,12 @@ export function ChartTip({
         />
       ))}
       {total && (
-        <div className="mt-1 border-t border-line pt-1">
+        <div className="mt-1 border-t border-border pt-1">
           <TipLine label={total[0]} value={total[1]} quiet />
         </div>
       )}
       {notes && notes.length > 0 && (
-        <div className={total ? "" : "mt-1 border-t border-line pt-1"}>
+        <div className={total ? "" : "mt-1 border-t border-border pt-1"}>
           {notes.map(([label, value]) => (
             <TipLine key={label} label={label} value={value} quiet />
           ))}
@@ -325,9 +325,9 @@ function AxisTicks({ ticks, y, width, label }: { ticks: readonly number[]; y: (v
             x2={width}
             y1={y(t) + 0.5}
             y2={y(t) + 0.5}
-            style={{ stroke: "var(--line)", strokeDasharray: t === 0 ? undefined : "2 3" }}
+            style={{ stroke: "var(--border)", strokeDasharray: t === 0 ? undefined : "2 3" }}
           />
-          <text x={AXIS_LEFT - 8} y={y(t) + 3.5} textAnchor="end" className="fill-ink-3 font-mono text-badge">
+          <text x={AXIS_LEFT - 8} y={y(t) + 3.5} textAnchor="end" className="fill-muted-foreground font-mono text-badge">
             {label(t)}
           </text>
         </g>
@@ -339,7 +339,7 @@ function AxisTicks({ ticks, y, width, label }: { ticks: readonly number[]; y: (v
 function XLabels({ labels, top }: { labels: readonly string[]; top: number }) {
   const n = labels.length;
   return (
-    <div className="flex justify-between font-mono text-badge text-ink-3" style={{ paddingLeft: AXIS_LEFT, marginTop: top }}>
+    <div className="flex justify-between font-mono text-badge text-muted-foreground" style={{ paddingLeft: AXIS_LEFT, marginTop: top }}>
       <span>{labels[0] ?? ""}</span>
       <span>{n > 2 ? (labels[Math.floor((n - 1) / 2)] ?? "") : ""}</span>
       <span>{n > 1 ? (labels[n - 1] ?? "") : ""}</span>
@@ -404,7 +404,7 @@ export function StackedColumns({
         <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={aria} className="block overflow-visible">
           <AxisTicks ticks={scale.ticks} y={y} width={W} label={(v) => axisLabel(v)} />
           {peak === 0 && (
-            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-ink-3 text-meta">
+            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-muted-foreground text-meta">
               {emptyText}
             </text>
           )}
@@ -420,7 +420,7 @@ export function StackedColumns({
                   base += p.value;
                   return <rect key={p.key} x={x0} y={y1} width={bw} height={Math.max(0.8, y0 - y1 - 0.6)} style={{ fill: p.color }} />;
                 })}
-                {marks?.[i] && <circle cx={x0 + bw / 2} cy={height + 5} r={1.6} strokeWidth={1} style={{ fill: "none", stroke: "var(--ink-3)" }} />}
+                {marks?.[i] && <circle cx={x0 + bw / 2} cy={height + 5} r={1.6} strokeWidth={1} style={{ fill: "none", stroke: "var(--muted-foreground)" }} />}
               </g>
             );
           })}
@@ -436,7 +436,7 @@ export function StackedColumns({
                 y2={y(v) + 0.5}
                 strokeWidth={1.5}
                 pointerEvents="none"
-                style={{ stroke: "var(--ink)", opacity: 0.55 }}
+                style={{ stroke: "var(--foreground)", opacity: 0.55 }}
               />
             );
           })}
@@ -536,7 +536,7 @@ export function Curves({
         <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={aria} className="block overflow-visible">
           <AxisTicks ticks={scale.ticks} y={y} width={W} label={(v) => axisLabel(v)} />
           {peak === 0 && (
-            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-ink-3 text-meta">
+            <text x={AXIS_LEFT + (W - AXIS_LEFT) / 2} y={height / 2} textAnchor="middle" className="fill-muted-foreground text-meta">
               {emptyText}
             </text>
           )}
@@ -559,9 +559,9 @@ export function Curves({
           {first && peak > 0 && n > 0 && <circle cx={x(n - 1)} cy={y(first.values[n - 1] ?? 0)} r={2.5} style={{ fill: first.color }} />}
           {hover && (
             <g>
-              <line x1={x(at)} x2={x(at)} y1={PLOT_TOP} y2={height} strokeWidth={1} style={{ stroke: "var(--ink-3)" }} />
+              <line x1={x(at)} x2={x(at)} y1={PLOT_TOP} y2={height} strokeWidth={1} style={{ stroke: "var(--muted-foreground)" }} />
               {series.map((s) => (
-                <circle key={s.key} cx={x(at)} cy={y(s.values[at] ?? 0)} r={3} strokeWidth={1.75} style={{ fill: "var(--surface)", stroke: s.color }} />
+                <circle key={s.key} cx={x(at)} cy={y(s.values[at] ?? 0)} r={3} strokeWidth={1.75} style={{ fill: "var(--background)", stroke: s.color }} />
               ))}
             </g>
           )}
@@ -586,8 +586,8 @@ function TipLine({ label, value, mark, quiet = false }: { label: string; value: 
   return (
     <div className="flex items-center gap-1.5 leading-[1.6]">
       {mark}
-      <span className={quiet ? "text-ink-3" : "text-ink-2"}>{label}</span>
-      <span className="tnum ml-auto pl-3.5 font-mono text-ink">{value}</span>
+      <span className={quiet ? "text-muted-foreground" : "text-soft-foreground"}>{label}</span>
+      <span className="tnum ml-auto pl-3.5 font-mono text-foreground">{value}</span>
     </div>
   );
 }

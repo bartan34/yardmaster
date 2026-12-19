@@ -10,8 +10,8 @@ function DriftMark({ drift }: { drift: ConfigRuleDrift }) {
   const differs = drift.state === "different";
   return (
     <span className="inline-flex min-w-0 shrink items-center gap-1.5 text-meta">
-      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${differs ? "bg-accent" : "bg-ink-3/50"}`} />
-      <span className={`truncate ${differs ? "text-ink-2" : "text-ink-3"}`}>{drift.label}</span>
+      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${differs ? "bg-primary" : "bg-muted-foreground/50"}`} />
+      <span className={`truncate ${differs ? "text-soft-foreground" : "text-muted-foreground"}`}>{drift.label}</span>
     </span>
   );
 }
@@ -53,7 +53,7 @@ export function Rules({
           return (
             <Row key={r.key} focusKey={r.key}>
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="min-w-0 shrink truncate font-mono text-title text-ink" title={r.path}>
+                <span className="min-w-0 shrink truncate font-mono text-title text-foreground" title={r.path}>
                   {r.file}
                 </span>
                 {r.drift && <DriftMark drift={r.drift} />}
@@ -86,8 +86,8 @@ export function Rules({
                   </RowActions>
                 )}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-ink-3">
-                <AgentMarks ids={r.reader_ids} labels={r.readers} className="text-ink-2" />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted-foreground">
+                <AgentMarks ids={r.reader_ids} labels={r.readers} className="text-soft-foreground" />
                 <span className="truncate">{r.scope_label}</span>
                 <span className="tnum" title={t("config.rules.estimate", { adds: r.adds })}>
                   {r.tokens_label}
@@ -124,25 +124,25 @@ function Backups({ path, busy, reload, onRestore }: { path: string; busy: boolea
       cancelled = true;
     };
   }, [path, reload]);
-  if (error) return <p className="pl-3 text-meta text-danger">{error}</p>;
+  if (error) return <p className="pl-3 text-meta text-destructive-ink">{error}</p>;
   if (!list)
     return (
-      <p className="shimmer pl-3 text-meta text-ink-3" role="status">
+      <p className="shimmer pl-3 text-meta text-muted-foreground" role="status">
         {t("config.rules.reading")}
       </p>
     );
   return (
     <div className="rise flex flex-col gap-0.5 pt-1 pb-0.5 pl-3 text-meta">
-      <p className="text-ink-3 [text-wrap:pretty]" title={list.folder}>
+      <p className="text-muted-foreground [text-wrap:pretty]" title={list.folder}>
         {list.note}
       </p>
       {list.rows.length > 0 && (
         <ul className="flex flex-col gap-px">
           {list.rows.map((b) => (
-            <li key={b.name} className="flex min-w-0 items-center gap-2 rounded-control px-1.5 py-0.5 hover:bg-wash-2" title={b.name}>
-              <span className="shrink-0 tnum text-ink-2">{b.taken}</span>
-              <span className="shrink-0 font-mono text-ink-3 tnum">{b.size}</span>
-              <span className="min-w-0 truncate text-ink-3">{b.change}</span>
+            <li key={b.name} className="flex min-w-0 items-center gap-2 rounded-sm px-1.5 py-0.5 hover:bg-accent" title={b.name}>
+              <span className="shrink-0 tnum text-soft-foreground">{b.taken}</span>
+              <span className="shrink-0 font-mono text-muted-foreground tnum">{b.size}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{b.change}</span>
               <span className="ml-auto shrink-0">
                 <Button
                   size="sm"

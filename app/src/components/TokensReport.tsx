@@ -13,7 +13,7 @@ const splits = (): { value: Split; label: string; title: string }[] => [
   { value: "kind", label: t("usage.tokens.splitKind"), title: t("usage.tokens.splitKindTitle") },
 ];
 
-const KIND_COLOR: Record<string, string> = { fresh: "var(--series-1)", cache: "var(--series-2)" };
+const KIND_COLOR: Record<string, string> = { fresh: "var(--chart-1)", cache: "var(--chart-2)" };
 
 /** The period choices, worded in the current language; call while rendering. */
 export const periodOptions = (): { value: Period; label: string; title: string }[] => [
@@ -121,13 +121,13 @@ export function Totals({ usage, compact = false }: { usage: UsagePayload; compac
     <section className="flex flex-wrap items-end gap-x-5 gap-y-2 px-2.5 pt-2 pb-1">
       <div className="min-w-0">
         <div
-          className={`tnum font-mono font-semibold tracking-[-0.02em] text-ink ${compact ? "text-title" : "text-port"}`}
+          className={`tnum font-mono font-semibold tracking-[-0.02em] text-foreground ${compact ? "text-title" : "text-port"}`}
         >
           {usage.total}
         </div>
-        <div className="text-meta text-ink-3">{usage.summary}</div>
+        <div className="text-meta text-muted-foreground">{usage.summary}</div>
         {usage.untracked.map((line) => (
-          <div key={line} className="text-meta text-ink-3">
+          <div key={line} className="text-meta text-muted-foreground">
             {line}
           </div>
         ))}
@@ -135,8 +135,8 @@ export function Totals({ usage, compact = false }: { usage: UsagePayload; compac
       <dl className={`flex flex-wrap gap-y-1 pb-0.5 ${compact ? "gap-x-4" : "gap-x-5"}`}>
         {usage.split.map((s) => (
           <div key={s.label} title={s.title}>
-            <dt className="text-fine text-ink-3">{s.label}</dt>
-            <dd className="tnum font-mono text-meta text-ink-2">{s.value}</dd>
+            <dt className="text-fine text-muted-foreground">{s.label}</dt>
+            <dd className="tnum font-mono text-meta text-soft-foreground">{s.value}</dd>
           </div>
         ))}
       </dl>
@@ -167,7 +167,7 @@ export function Chart({
   const series = legend.map((p) => ({
     key: p.key,
     label: p.label,
-    color: split === "agent" ? vendorColor(agentId(p.agent)) : (KIND_COLOR[p.key] ?? "var(--ink-3)"),
+    color: split === "agent" ? vendorColor(agentId(p.agent)) : (KIND_COLOR[p.key] ?? "var(--muted-foreground)"),
   }));
   const switcher = usage.chart_agents.length > 1 && (
     <Segmented size={compact ? "sm" : "md"} label={t("usage.tokens.splitBy")} value={split} options={splits()} onChange={onSplit} />
@@ -176,7 +176,7 @@ export function Chart({
     <>
       {compact ? (
         <div className="flex items-center justify-between gap-2 px-2.5 pt-1">
-          <span className="text-fine text-ink-3">{usage.chart_title}</span>
+          <span className="text-fine text-muted-foreground">{usage.chart_title}</span>
           {switcher}
         </div>
       ) : (
@@ -213,24 +213,24 @@ function Shares({ rows }: { rows: UsageShare[] }) {
       {rows.map((r) => (
         <li
           key={r.key}
-          className="grid grid-cols-[minmax(0,1fr)_120px_64px_80px] items-center gap-3 rounded-row px-2.5 py-1.5 hover:bg-wash lg:grid-cols-[minmax(0,1fr)_56px_56px_84px] lg:gap-2.5 xl:grid-cols-[minmax(0,1fr)_96px_64px_80px]"
+          className="grid grid-cols-[minmax(0,1fr)_120px_64px_80px] items-center gap-3 rounded-md px-2.5 py-1.5 hover:bg-muted lg:grid-cols-[minmax(0,1fr)_56px_56px_84px] lg:gap-2.5 xl:grid-cols-[minmax(0,1fr)_96px_64px_80px]"
         >
           <div className="flex min-w-0 items-center gap-2">
             {r.agent !== null && <VendorDot agent={agentId(r.agent)} />}
             <div className="min-w-0">
-              <div className="truncate text-title font-title text-ink" title={r.label}>
+              <div className="truncate text-title font-medium text-foreground" title={r.label}>
                 {r.label}
               </div>
               {r.detail && (
-                <div className="truncate text-meta text-ink-3" title={r.detail}>
+                <div className="truncate text-meta text-muted-foreground" title={r.detail}>
                   {r.detail}
                 </div>
               )}
             </div>
           </div>
           <ShareBar row={r} />
-          <span className="tnum text-right font-mono text-meta text-ink-2">{r.value}</span>
-          <span className="truncate text-right text-meta text-ink-3">{r.note}</span>
+          <span className="tnum text-right font-mono text-meta text-soft-foreground">{r.value}</span>
+          <span className="truncate text-right text-meta text-muted-foreground">{r.note}</span>
         </li>
       ))}
     </ul>
@@ -249,7 +249,7 @@ export function ShareBar({ row }: { row: UsageShare }) {
     <div className="h-1.5 overflow-hidden rounded-full bg-track" title={title}>
       <div className="flex h-full gap-[2px]" style={{ width: `${Math.max(row.percent, 1)}%` }}>
         {row.parts.length === 0 ? (
-          <div className="h-full flex-1 bg-series-1" />
+          <div className="h-full flex-1 bg-chart-1" />
         ) : (
           row.parts.map((p) => (
             <div key={p.key} className="h-full" style={{ flexGrow: p.tokens, flexBasis: 0, minWidth: 2, background: vendorColor(agentId(p.agent)) }} />
@@ -263,16 +263,16 @@ export function ShareBar({ row }: { row: UsageShare }) {
 /** One row of the popover's distribution lists: dot, label, a narrow bar, value, percent. */
 export function CompactShareRow({ row }: { row: UsageShare }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_44px_auto_32px] items-center gap-2 rounded-row px-2.5 py-1 hover:bg-wash">
+    <li className="grid grid-cols-[minmax(0,1fr)_44px_auto_32px] items-center gap-2 rounded-md px-2.5 py-1 hover:bg-muted">
       <div className="flex min-w-0 items-center gap-2">
         {row.agent !== null && <VendorDot agent={agentId(row.agent)} />}
-        <span className="truncate text-body text-ink" title={row.detail ? `${row.label}\n${row.detail}` : row.label}>
+        <span className="truncate text-body text-foreground" title={row.detail ? `${row.label}\n${row.detail}` : row.label}>
           {row.label}
         </span>
       </div>
       <ShareBar row={row} />
-      <span className="tnum text-right font-mono text-meta text-ink-2">{row.value}</span>
-      <span className="tnum text-right text-meta text-ink-3">{row.percent}%</span>
+      <span className="tnum text-right font-mono text-meta text-soft-foreground">{row.value}</span>
+      <span className="tnum text-right text-meta text-muted-foreground">{row.percent}%</span>
     </li>
   );
 }

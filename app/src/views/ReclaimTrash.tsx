@@ -72,7 +72,7 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
             <ResultNote result={result} onDismiss={() => setResult(null)} />
           </div>
         )}
-        {error && <p className="pb-2 text-meta text-danger">{error}</p>}
+        {error && <p className="pb-2 text-meta text-destructive-ink">{error}</p>}
         {!data ? (
           error ? null : <SkeletonRows count={4} />
         ) : data.batches.length === 0 ? (
@@ -85,10 +85,10 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
               <li key={b.id} className="pb-3">
                 <div className="flex items-center gap-2 py-1.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-title font-medium text-ink" title={b.title}>
+                    <p className="truncate text-title font-medium text-foreground" title={b.title}>
                       {b.title}
                     </p>
-                    <p className="text-fine text-ink-3">{b.when}</p>
+                    <p className="text-fine text-muted-foreground">{b.when}</p>
                   </div>
                   {b.restorable && (
                     <Button
@@ -104,17 +104,17 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
                 </div>
                 <ul className="flex flex-col">
                   {b.items.map((it) => (
-                    <li key={it.index} className="flex items-center gap-2.5 rounded-control px-2.5 py-1.5 hover:bg-wash">
+                    <li key={it.index} className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 hover:bg-muted">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-meta text-ink" title={it.label}>
+                        <p className="truncate text-meta text-foreground" title={it.label}>
                           {it.label}
                         </p>
-                        <p className="truncate text-fine text-ink-3" title={it.what}>
+                        <p className="truncate text-fine text-muted-foreground" title={it.what}>
                           {it.what}
                         </p>
                       </div>
-                      <span className="tnum shrink-0 font-mono text-fine text-ink-2">{it.size}</span>
-                      <span className="w-36 shrink-0 truncate text-right text-fine text-ink-3" title={it.state_label}>
+                      <span className="tnum shrink-0 font-mono text-fine text-soft-foreground">{it.size}</span>
+                      <span className="w-36 shrink-0 truncate text-right text-fine text-muted-foreground" title={it.state_label}>
                         {it.state_label}
                       </span>
                       <span className="flex w-16 shrink-0 justify-end">
@@ -140,7 +140,7 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
         {data && data.notes.length > 0 && (
           <ul className="flex flex-col gap-0.5 pt-2">
             {data.notes.map((n, i) => (
-              <li key={i} className="text-fine text-ink-3 [text-wrap:pretty]">
+              <li key={i} className="text-fine text-muted-foreground [text-wrap:pretty]">
                 {n}
               </li>
             ))}

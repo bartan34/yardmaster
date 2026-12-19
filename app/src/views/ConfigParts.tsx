@@ -31,7 +31,7 @@ export function Row({ children, focusKey }: { children: ReactNode; focusKey?: st
   return (
     <li
       data-focus-key={focusKey}
-      className="group/row flex flex-col gap-0.5 rounded-row px-2.5 py-1.5 transition-colors duration-300 hover:bg-wash data-[flash]:bg-accent/15"
+      className="group/row flex flex-col gap-0.5 rounded-md px-2.5 py-1.5 transition-colors duration-300 hover:bg-muted data-[flash]:bg-primary/15"
     >
       {children}
     </li>
@@ -73,7 +73,7 @@ export function UsageBar({
       <Button size="sm" disabled={counting} title={usageNote()} onClick={onCount}>
         {counting ? t("config.usage.counting") : usage ? t("config.usage.countAgain") : t("config.usage.count")}
       </Button>
-      <span className="text-fine text-ink-3">
+      <span className="text-fine text-muted-foreground">
         {counting
           ? t("config.usage.reading")
           : usage
@@ -113,7 +113,7 @@ export function AgentMarks({ ids, labels, className = "" }: { ids: Agent[]; labe
 /** The chevron of a row that expands; the row's own button carries the label. */
 export function Chevron({ open }: { open: boolean }) {
   return (
-    <span className="inline-flex h-3 w-3 shrink-0 items-center justify-center self-center text-ink-3 [&_svg]:h-3 [&_svg]:w-3">
+    <span className="inline-flex h-3 w-3 shrink-0 items-center justify-center self-center text-muted-foreground [&_svg]:h-3 [&_svg]:w-3">
       <Icon.Chevron open={open} />
     </span>
   );

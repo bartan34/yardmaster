@@ -88,9 +88,9 @@ export function ReclaimOverview({
         )}
 
         <DiskBar space={space} />
-        <p className={`pt-2 text-body text-ink-2 [text-wrap:pretty] ${space.trash_note ? "" : "pb-3"}`}>{space.summary}</p>
-        {space.trash_note && <p className="pt-0.5 text-meta text-ink-3 [text-wrap:pretty]">{space.trash_note}</p>}
-        <p className="tnum pt-0.5 pb-3 text-meta text-ink-3">{space.freed.line}</p>
+        <p className={`pt-2 text-body text-soft-foreground [text-wrap:pretty] ${space.trash_note ? "" : "pb-3"}`}>{space.summary}</p>
+        {space.trash_note && <p className="pt-0.5 text-meta text-muted-foreground [text-wrap:pretty]">{space.trash_note}</p>}
+        <p className="tnum pt-0.5 pb-3 text-meta text-muted-foreground">{space.freed.line}</p>
 
         <div className="grid grid-cols-4 gap-2">
           <StatCard
@@ -121,7 +121,7 @@ export function ReclaimOverview({
               <button
                 type="button"
                 onClick={() => onPage({ kind: "trash" })}
-                className="rounded-control text-accent-ink hover:underline"
+                className="rounded-sm text-primary-ink hover:underline"
               >
                 {t("reclaim.overview.show")}
               </button>
@@ -185,11 +185,11 @@ export function ReclaimOverview({
             placeholder={t("reclaim.overview.filterPlaceholder")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-control bg-wash px-2 text-meta text-ink outline-none placeholder:text-ink-3 focus-visible:ring-1 focus-visible:ring-accent/60"
+            className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 text-meta text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary/60"
           />
         </div>
         {shownGroups.length === 0 ? (
-          <p className="py-2 text-meta text-ink-3">{t("reclaim.overview.noMatch")}</p>
+          <p className="py-2 text-meta text-muted-foreground">{t("reclaim.overview.noMatch")}</p>
         ) : order === "group" ? (
           shownGroups.map((g) => <GroupBlock key={g.id} g={g} version={space.measured_at_ms} onOpen={open} onGroup={openGroup} />)
         ) : (
@@ -226,19 +226,19 @@ function GroupBlock({
           aria-expanded={open}
           aria-label={t(open ? "reclaim.list.fold" : "reclaim.list.unfold", { name: g.label })}
           onClick={() => setOpen(!open)}
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-control text-ink-3 hover:bg-wash hover:text-ink"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <span className={`inline-flex transition-transform duration-150 ease-out-quick ${open ? "" : "-rotate-90"}`}>
             <Icon.Chevron open />
           </span>
         </button>
         <GroupIcon id={g.id} />
-        <button type="button" onClick={() => onGroup(g.id)} className="min-w-0 truncate rounded-control text-meta font-medium text-ink-2 hover:text-ink hover:underline">
+        <button type="button" onClick={() => onGroup(g.id)} className="min-w-0 truncate rounded-sm text-meta font-medium text-soft-foreground hover:text-foreground hover:underline">
           {g.label}
         </button>
         <span className="flex-1" />
-        {!open && <span className="text-fine text-ink-3">{t("reclaim.group.places", { count: g.targets.length })}</span>}
-        <span className="tnum pr-2.5 font-mono text-fine text-ink-3">{g.size}</span>
+        {!open && <span className="text-fine text-muted-foreground">{t("reclaim.group.places", { count: g.targets.length })}</span>}
+        <span className="tnum pr-2.5 font-mono text-fine text-muted-foreground">{g.size}</span>
       </div>
       {open && (
         <ul className="flex flex-col">
@@ -341,17 +341,17 @@ function SuggestionCard({
   const { t: tx } = useT();
   const t = s.target;
   return (
-    <div className={`flex h-full flex-col gap-1 rounded-row px-3 py-2.5 ${active ? "bg-accent/10" : "bg-wash"}`}>
+    <div className={`flex h-full flex-col gap-1 rounded-md px-3 py-2.5 ${active ? "bg-primary/10" : "bg-muted"}`}>
       <div className="flex items-center gap-1.5">
         <GroupIcon id={t.group} />
-        <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink" title={t.name}>
+        <span className="min-w-0 flex-1 truncate text-meta font-medium text-foreground" title={t.name}>
           {t.name}
         </span>
       </div>
-      <span className="tnum truncate font-mono text-meta text-ink" title={s.headline}>
+      <span className="tnum truncate font-mono text-meta text-foreground" title={s.headline}>
         {s.headline}
       </span>
-      <div className="flex flex-1 flex-col gap-0.5 text-fine text-ink-3 [text-wrap:pretty]">
+      <div className="flex flex-1 flex-col gap-0.5 text-fine text-muted-foreground [text-wrap:pretty]">
         {s.action !== "clean" && (
           <p className="line-clamp-2" title={s.why}>
             {s.why}
@@ -359,7 +359,7 @@ function SuggestionCard({
         )}
         {s.after && (
           <p className="line-clamp-2" title={s.after}>
-            <span className="text-ink-2">{tx("reclaim.overview.whenItGoes")} </span>
+            <span className="text-soft-foreground">{tx("reclaim.overview.whenItGoes")} </span>
             {s.after}
           </p>
         )}
@@ -423,9 +423,9 @@ function DrillPanel({
     review: t("reclaim.overview.noteReview"),
   };
   return (
-    <section className="rise mt-2 rounded-row bg-wash px-3 py-2.5" aria-label={title[kind]}>
+    <section className="rise mt-2 rounded-md bg-muted px-3 py-2.5" aria-label={title[kind]}>
       <div className="flex items-center gap-2 pb-1">
-        <h3 className="text-meta font-medium text-ink">{title[kind]}</h3>
+        <h3 className="text-meta font-medium text-foreground">{title[kind]}</h3>
         <span className="flex-1" />
         {kind === "safe" && space.quick_clean && (
           <Button size="sm" variant="tint" onClick={onCleanAll}>
@@ -436,9 +436,9 @@ function DrillPanel({
           <Icon.Close />
         </IconButton>
       </div>
-      <p className="pb-1.5 text-fine text-ink-3 [text-wrap:pretty]">{note[kind]}</p>
+      <p className="pb-1.5 text-fine text-muted-foreground [text-wrap:pretty]">{note[kind]}</p>
       {rows.length === 0 ? (
-        <p className="py-1 text-meta text-ink-3">{t("reclaim.overview.nothingNow")}</p>
+        <p className="py-1 text-meta text-muted-foreground">{t("reclaim.overview.nothingNow")}</p>
       ) : (
         <ul className="-mx-1 flex flex-col">
           {rows.map((r) => (
@@ -469,21 +469,21 @@ function DrillLine({
   const { t } = useT();
   const target = r.target;
   const go = target !== null ? () => onOpen(target) : r.trash ? onTrash : null;
-  const fill = kind === "free" ? "bg-ink-3/50" : classFill(kind);
+  const fill = kind === "free" ? "bg-muted-foreground/50" : classFill(kind);
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-meta font-medium text-ink" title={r.label}>
+        <span className="block truncate text-meta font-medium text-foreground" title={r.label}>
           {r.label}
         </span>
-        <span className="block truncate text-fine text-ink-3" title={r.meta}>
+        <span className="block truncate text-fine text-muted-foreground" title={r.meta}>
           {r.meta}
         </span>
       </span>
-      <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-wash" aria-hidden>
+      <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
         <span className={`block h-full rounded-full ${fill}`} style={{ width: `${Math.max(r.share, 0.01) * 100}%` }} />
       </span>
-      <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-ink">{r.size}</span>
+      <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{r.size}</span>
     </>
   );
   return (
@@ -492,7 +492,7 @@ function DrillLine({
         <button
           type="button"
           onClick={go}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5 py-1.5 text-left transition-colors duration-150 ease-out-quick hover:bg-wash"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-sm px-1.5 py-1.5 text-left transition-colors duration-150 ease-out-quick hover:bg-muted"
         >
           {body}
         </button>
@@ -521,36 +521,36 @@ function DiskBar({ space }: { space: SpacePayload }) {
   const used = d.total - d.available;
   const rest = Math.max(0, used - space.safe - space.review - space.elsewhere);
   const legend: { label: string; value?: string; swatch: string }[] = [
-    { label: t("reclaim.overview.everythingElse"), swatch: "bg-ink-3/40" },
+    { label: t("reclaim.overview.everythingElse"), swatch: "bg-muted-foreground/40" },
     { label: t("reclaim.growth.elsewhere"), value: space.elsewhere_label, swatch: classFill("elsewhere") },
     { label: t("reclaim.growth.review"), value: space.review_label, swatch: classFill("review") },
     { label: t("reclaim.overview.safeToRemove"), value: space.safe_label, swatch: classFill("safe") },
-    { label: t("reclaim.overview.free"), value: d.free, swatch: "bg-wash-2" },
+    { label: t("reclaim.overview.free"), value: d.free, swatch: "bg-accent" },
   ];
   return (
     <section className="pt-1">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 truncate text-meta text-ink-3" title={d.name}>
+        <span className="min-w-0 truncate text-meta text-muted-foreground" title={d.name}>
           {d.name}
         </span>
         <span className="flex-1" />
-        <span className={`tnum font-mono text-figure font-semibold tracking-[-0.02em] ${d.low ? "text-level-warn" : "text-ink"}`}>
+        <span className={`tnum font-mono text-figure font-semibold tracking-[-0.02em] ${d.low ? "text-level-warn" : "text-foreground"}`}>
           {d.free_label}
         </span>
-        <span className="tnum font-mono text-meta text-ink-3">{d.total_label}</span>
+        <span className="tnum font-mono text-meta text-muted-foreground">{d.total_label}</span>
       </div>
-      <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-wash" role="img" aria-label={t("reclaim.overview.diskLabel", { free: d.free_label, total: d.total_label })}>
-        <span className="h-full bg-ink-3/40" style={{ width: pct(rest) }} />
+      <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={t("reclaim.overview.diskLabel", { free: d.free_label, total: d.total_label })}>
+        <span className="h-full bg-muted-foreground/40" style={{ width: pct(rest) }} />
         <span className={`h-full ${classFill("elsewhere")}`} style={{ width: pct(space.elsewhere) }} />
         <span className={`h-full ${classFill("review")}`} style={{ width: pct(space.review) }} />
         <span className={`h-full ${classFill("safe")}`} style={{ width: pct(space.safe) }} />
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-0.5 pt-1.5">
         {legend.map((l) => (
-          <li key={l.label} className="flex items-center gap-1.5 text-fine text-ink-3">
+          <li key={l.label} className="flex items-center gap-1.5 text-fine text-muted-foreground">
             <span aria-hidden className={`size-1.5 rounded-[1px] ${l.swatch}`} />
             {l.label}
-            {l.value && <span className="tnum font-mono text-ink-2">{l.value}</span>}
+            {l.value && <span className="tnum font-mono text-soft-foreground">{l.value}</span>}
           </li>
         ))}
       </ul>

@@ -54,7 +54,7 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
       {() => (
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-meta text-ink-2">{t("usage.popover.show")}</span>
+            <span className="text-meta text-soft-foreground">{t("usage.popover.show")}</span>
             <Segmented
               size="sm"
               label={t("usage.popover.windowsShown")}
@@ -64,15 +64,15 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
             />
           </div>
           <Switch label={t("usage.popover.pace")} hint={paceHint} checked={settings.popover_pace} onChange={(v) => save({ popover_pace: v })} />
-          <div className="flex flex-col gap-1.5 border-t border-line pt-2">
-            <span className="text-fine text-ink-3">{t("usage.popover.showHere")}</span>
-            {tools.length === 0 && <span className="text-meta text-ink-3">{t("usage.popover.noTools")}</span>}
+          <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+            <span className="text-fine text-muted-foreground">{t("usage.popover.showHere")}</span>
+            {tools.length === 0 && <span className="text-meta text-muted-foreground">{t("usage.popover.noTools")}</span>}
             {tools.map((l) => {
               const key = limitKey(l);
               const on = !settings.popover_limits_hidden.includes(key);
               return (
                 <div key={key} className="flex flex-col gap-0.5">
-                  <label className="flex h-6 cursor-pointer items-center gap-2 rounded-control px-1 text-ui text-ink hover:bg-wash">
+                  <label className="flex h-6 cursor-pointer items-center gap-2 rounded-sm px-1 text-ui text-foreground hover:bg-muted">
                     <input
                       type="checkbox"
                       checked={on}
@@ -80,7 +80,7 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
                         const checked = e.target.checked;
                         save((cur) => ({ popover_limits_hidden: toggle(cur.popover_limits_hidden, key, checked) }));
                       }}
-                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                      className="h-3.5 w-3.5 accent-[var(--primary)]"
                     />
                     <VendorDot agent={key} />
                     <span className="min-w-0 flex-1 truncate">{l.title}</span>
@@ -91,7 +91,7 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
                       return (
                         <label
                           key={w.key}
-                          className="ml-6 flex h-6 cursor-pointer items-center gap-2 rounded-control px-1 text-meta text-ink-2 hover:bg-wash"
+                          className="ml-6 flex h-6 cursor-pointer items-center gap-2 rounded-sm px-1 text-meta text-soft-foreground hover:bg-muted"
                         >
                           <input
                             type="checkbox"
@@ -100,7 +100,7 @@ export function PopoverLimitsMenu({ limits, settings }: { limits: UsageLimits[] 
                               const checked = e.target.checked;
                               save((cur) => ({ popover_windows_hidden: toggle(cur.popover_windows_hidden, id, checked) }));
                             }}
-                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            className="h-3.5 w-3.5 accent-[var(--primary)]"
                           />
                           <span className="min-w-0 flex-1 truncate">{w.label}</span>
                         </label>

@@ -46,7 +46,7 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
     <AnchoredMenu label={t("settings.customizeNow")} icon={<Icon.Sliders />} width={320}>
       {() => (
         <div className="flex flex-col gap-1">
-          <span className="px-1 text-fine text-ink-3">{t("settings.nowCustomize.tiles")}</span>
+          <span className="px-1 text-fine text-muted-foreground">{t("settings.nowCustomize.tiles")}</span>
           <OrderList
             label={t("settings.nowCustomize.tiles")}
             items={tiles.map((x) => ({ id: x.def.id, title: tileTitle(x.def.id, x.def.title), shown: !x.hidden }))}
@@ -55,7 +55,7 @@ export function NowCustomize({ settings }: { settings: AppSettings }) {
               save((cur) => ({ now_tiles_hidden: toggled(cur.now_tiles_hidden, id, on) }))
             }
           />
-          <div className="mt-1 border-t border-line pt-1.5">
+          <div className="mt-1 border-t border-border pt-1.5">
             <Switch
               label={t("settings.nowCustomize.pin")}
               hint={t("settings.nowCustomize.pinHint")}

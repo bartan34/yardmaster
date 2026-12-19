@@ -8,18 +8,18 @@ import { Chevron, messageOf } from "./ConfigParts";
 
 /** The dot of an agent's state; its words sit beside it in ink. */
 const STATE_DOT: Record<McpAgentRow["state"], string> = {
-  connected: "bg-live",
-  broken: "bg-danger",
-  taken: "bg-accent",
-  missing: "bg-ink-3/40",
+  connected: "bg-success",
+  broken: "bg-destructive",
+  taken: "bg-primary",
+  missing: "bg-muted-foreground/40",
 };
 
 const TEST_DOT: Record<HealthOutcome, string> = {
-  ok: "bg-live",
-  needs_sign_in: "bg-accent",
-  failed: "bg-danger",
-  timed_out: "bg-danger",
-  not_checked: "bg-ink-3/50",
+  ok: "bg-success",
+  needs_sign_in: "bg-primary",
+  failed: "bg-destructive",
+  timed_out: "bg-destructive",
+  not_checked: "bg-muted-foreground/50",
 };
 
 /**
@@ -126,7 +126,7 @@ export function YardmasterMcp({
     return (
       <ConfigSection title="Yardmaster" hint={t("config.self.hintShort")}>
         <ConfigBox>
-          {error ? <p className="text-meta text-danger">{error}</p> : <p className="shimmer text-meta text-ink-3">{t("config.self.reading")}</p>}
+          {error ? <p className="text-meta text-destructive-ink">{error}</p> : <p className="shimmer text-meta text-muted-foreground">{t("config.self.reading")}</p>}
         </ConfigBox>
       </ConfigSection>
     );
@@ -160,38 +160,38 @@ export function YardmasterMcp({
     >
       <ConfigBox className="gap-2" >
         <div className="flex min-w-0 items-baseline gap-2 text-meta" title={intro}>
-          <span className="shrink-0 text-ink-3">{t("config.self.agentsRun")}</span>
-          <span className="min-w-0 truncate font-mono text-ink-2" title={overview.command}>
+          <span className="shrink-0 text-muted-foreground">{t("config.self.agentsRun")}</span>
+          <span className="min-w-0 truncate font-mono text-soft-foreground" title={overview.command}>
             {overview.command}
           </span>
         </div>
-        {overview.problem && <p className="rounded-control bg-accent/10 px-2.5 py-1.5 text-meta text-accent-ink [text-wrap:pretty]">{overview.problem}</p>}
+        {overview.problem && <p className="rounded-sm bg-primary/10 px-2.5 py-1.5 text-meta text-primary-ink [text-wrap:pretty]">{overview.problem}</p>}
         {(testing || test) && (
           <div className="flex min-w-0 flex-col gap-0.5">
             {testing ? (
-              <span className="shimmer text-meta text-ink-2" role="status">
+              <span className="shimmer text-meta text-soft-foreground" role="status">
                 {t("config.self.starting")}
               </span>
             ) : (
               test && (
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-ink-2" title={test.detail || test.summary}>
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-soft-foreground" title={test.detail || test.summary}>
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TEST_DOT[test.outcome]}`} aria-hidden />
                   <span className="min-w-0 truncate">{test.summary}</span>
                 </span>
               )
             )}
-            {test && !testing && test.detail && <p className="text-fine text-ink-3 [text-wrap:pretty]">{test.detail}</p>}
+            {test && !testing && test.detail && <p className="text-fine text-muted-foreground [text-wrap:pretty]">{test.detail}</p>}
           </div>
         )}
-        {error && <p className="rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">{error}</p>}
+        {error && <p className="rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{error}</p>}
 
-        <ul className="flex flex-col border-t border-line">
+        <ul className="flex flex-col border-t border-border">
           {overview.agents.map((a) => (
-            <li key={agentId(a.agent_id)} className="group/agent flex min-w-0 flex-col gap-0.5 border-b border-line py-1.5 last:border-b-0">
+            <li key={agentId(a.agent_id)} className="group/agent flex min-w-0 flex-col gap-0.5 border-b border-border py-1.5 last:border-b-0">
               <div className="flex min-w-0 items-center gap-2">
                 <VendorDot agent={agentId(a.agent_id)} />
-                <span className="shrink-0 text-title font-title text-ink">{a.agent}</span>
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-ink-2">
+                <span className="shrink-0 text-title font-medium text-foreground">{a.agent}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-soft-foreground">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${STATE_DOT[a.state]}`} aria-hidden />
                   <span className="truncate" title={a.command ? `${a.label}\n${a.command}` : a.label}>
                     {a.label}
@@ -215,12 +215,12 @@ export function YardmasterMcp({
                   )}
                 </span>
               </div>
-              {a.file && <div className="truncate pl-4 font-mono text-meta text-ink-3" title={a.command ?? a.file}>{a.file}</div>}
+              {a.file && <div className="truncate pl-4 font-mono text-meta text-muted-foreground" title={a.command ?? a.file}>{a.file}</div>}
               {!a.can_remove && (a.state === "connected" || a.state === "broken") && (
-                <p className="pl-4 text-meta text-ink-3">{t("config.self.noRemove", { where: a.manual ?? t("config.self.itsSettings") })}</p>
+                <p className="pl-4 text-meta text-muted-foreground">{t("config.self.noRemove", { where: a.manual ?? t("config.self.itsSettings") })}</p>
               )}
               {!a.can_add && a.state !== "connected" && (
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-meta text-ink-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-meta text-muted-foreground">
                   <span>{t("config.self.noAdd", { where: a.manual ?? t("config.self.itsSettings") })}</span>
                   <Button size="sm" title={t("config.self.copyJsonTitle")} onClick={() => copy(a.agent, overview.snippet)}>
                     {copied === a.agent ? t("config.self.copied") : t("config.self.copyJson")}
@@ -231,13 +231,13 @@ export function YardmasterMcp({
           ))}
         </ul>
 
-        <div className="border-t border-line pt-1.5">
+        <div className="border-t border-border pt-1.5">
           <button
             type="button"
             aria-expanded={toolsOpen}
             title={t("config.self.toolsTitle")}
             onClick={() => setToolsOpen((o) => !o)}
-            className="flex items-center gap-1.5 rounded-control text-left text-ui font-medium text-ink-2 hover:text-ink"
+            className="flex items-center gap-1.5 rounded-sm text-left text-ui font-medium text-soft-foreground hover:text-foreground"
           >
             <Chevron open={toolsOpen} />
             <span>

@@ -55,7 +55,7 @@ function Section({
           aria-label={t(collapsed ? "now.popover.expandSection" : "now.popover.collapseSection", { title })}
           title={t(collapsed ? "now.popover.expand" : "now.popover.collapse")}
           onClick={onFold}
-          className="grid h-5 w-5 shrink-0 place-items-center rounded-control text-ink-3 transition-colors hover:bg-wash-2 hover:text-ink"
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <svg
             width={10}
@@ -76,7 +76,7 @@ function Section({
           type="button"
           title={openTitle}
           onClick={onOpen}
-          className="shrink-0 rounded-control text-meta text-ink-3 transition-colors hover:text-ink"
+          className="shrink-0 rounded-sm text-meta text-muted-foreground transition-colors hover:text-foreground"
         >
           {title}
         </button>
@@ -87,7 +87,7 @@ function Section({
               type="button"
               title={openTitle}
               onClick={onOpen}
-              className="tnum min-w-0 truncate rounded-control text-fine text-ink-2 hover:text-ink"
+              className="tnum min-w-0 truncate rounded-sm text-fine text-soft-foreground hover:text-foreground"
             >
               {summary}
             </button>
@@ -102,7 +102,7 @@ function Section({
           type="button"
           title={openTitle}
           onClick={onOpen}
-          className="flex w-full min-w-0 flex-col gap-1.5 rounded-row px-2.5 pt-0.5 pb-2 text-left transition-colors duration-150 ease-out-quick hover:bg-wash"
+          className="flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2.5 pt-0.5 pb-2 text-left transition-colors duration-150 ease-out-quick hover:bg-muted"
         >
           {children}
         </button>
@@ -151,12 +151,12 @@ export function NowPopover({
             : "",
           content: (
             <span className="flex items-baseline gap-2">
-              <span className="tnum font-mono text-figure font-semibold tracking-[-0.02em] text-ink">
+              <span className="tnum font-mono text-figure font-semibold tracking-[-0.02em] text-foreground">
                 {agents ? running : "—"}
               </span>
-              <span className="text-meta text-ink-3">{t("now.popover.running")}</span>
-              {waiting > 0 && <span className="tnum text-meta text-accent-ink">{t("now.popover.waitingForYou", { n: waiting })}</span>}
-              {finished > 0 && <span className="tnum text-meta text-ink-3">{t("now.popover.finished", { n: finished })}</span>}
+              <span className="text-meta text-muted-foreground">{t("now.popover.running")}</span>
+              {waiting > 0 && <span className="tnum text-meta text-primary-ink">{t("now.popover.waitingForYou", { n: waiting })}</span>}
+              {finished > 0 && <span className="tnum text-meta text-muted-foreground">{t("now.popover.finished", { n: finished })}</span>}
             </span>
           ),
         };
@@ -180,7 +180,7 @@ export function NowPopover({
   return (
     <div className="flex flex-col pb-1">
       {shown.length === 0 && (
-        <p className="px-2.5 py-2 text-meta text-ink-3">{t("now.popover.allHidden")}</p>
+        <p className="px-2.5 py-2 text-meta text-muted-foreground">{t("now.popover.allHidden")}</p>
       )}
       {shown.map(({ def, collapsed }) => {
         const b = body(def.id);

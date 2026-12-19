@@ -91,7 +91,7 @@ export function Settings({ payload, onClose }: Props) {
   return (
     <main className="scroll rise flex-1 overflow-y-auto px-3 pb-3">
       <div className="flex items-center justify-between pt-1 pb-2">
-        <h2 className="text-title font-semibold tracking-[-0.01em] text-ink">{t("settings.title")}</h2>
+        <h2 className="text-title font-semibold tracking-[-0.01em] text-foreground">{t("settings.title")}</h2>
         {onClose && <Button onClick={onClose}>{t("settings.done")}</Button>}
       </div>
       <div className="flex justify-center pb-1">
@@ -170,11 +170,11 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
             }}
             placeholder={t("settings.shortcut.disabled")}
             spellCheck={false}
-            className="h-7 flex-1 rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+            className="h-7 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
           />
-          <span className="text-fine text-ink-3">{t("settings.shortcut.toggles")}</span>
+          <span className="text-fine text-muted-foreground">{t("settings.shortcut.toggles")}</span>
         </div>
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {t("settings.shortcut.hint")}
         </p>
       </Section>
@@ -287,7 +287,7 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
       </Section>
 
       {build && (
-        <p className="border-t border-line py-3 text-meta text-ink-3">
+        <p className="border-t border-border py-3 text-meta text-muted-foreground">
           {t("settings.buildLine", { version: build.version, build: build.build })}
         </p>
       )}
@@ -399,7 +399,7 @@ function LimitsSettings({ settings, save }: { settings: AppSettings; save: Save 
         </PastedSecret>
       )}
       {status && (
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {t("settings.limits.status", {
             cli: status.cli_found ? t("settings.limits.found") : t("settings.limits.notFound"),
             signin: status.credentials_file
@@ -500,7 +500,7 @@ function OtherVendorLimits({
         />
       </Field>
       {cursor === "app" && status && !status.cursor_app_found && (
-        <p className="text-fine leading-snug text-ink-3">{t("settings.cursor.notFound")}</p>
+        <p className="text-fine leading-snug text-muted-foreground">{t("settings.cursor.notFound")}</p>
       )}
       {cursor === "app" && status?.cursor_keychain && !keychainShown && <KeychainField settings={settings} save={save} />}
       {cursor === "cookie" && (
@@ -628,9 +628,9 @@ function ClaudeFolderField({ settings, save }: { settings: AppSettings; save: Sa
         autoComplete="off"
         spellCheck={false}
         aria-label={t("settings.folder.title")}
-        className="h-7 min-w-0 rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+        className="h-7 min-w-0 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
       />
-      <p className="text-fine leading-snug text-ink-3">
+      <p className="text-fine leading-snug text-muted-foreground">
         {rich("settings.folder.help", {}, { m: (s) => <span className="font-mono">{s}</span> })}
       </p>
     </Field>
@@ -685,7 +685,7 @@ function PastedSecret({
           autoComplete="off"
           spellCheck={false}
           aria-label={label}
-          className="h-7 min-w-0 flex-1 rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+          className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
         />
         <Button variant="tint" disabled={busy || value.trim() === ""} onClick={() => submit(value.trim())}>
           {t("settings.save")}
@@ -696,7 +696,7 @@ function PastedSecret({
           </Button>
         )}
       </div>
-      <p className="text-fine leading-snug text-ink-3">{children}</p>
+      <p className="text-fine leading-snug text-muted-foreground">{children}</p>
       {error && <Problem>{error}</Problem>}
     </Field>
   );
@@ -729,17 +729,17 @@ function ClaudeLimits() {
       title={t("settings.statusLine.title")}
       trailing={
         relay && (
-          <span className={`text-fine ${relay.connected ? "text-ink-2" : "text-ink-3"}`}>{relay.last}</span>
+          <span className={`text-fine ${relay.connected ? "text-soft-foreground" : "text-muted-foreground"}`}>{relay.last}</span>
         )
       }
     >
-      <p className="text-fine leading-snug text-ink-3">
+      <p className="text-fine leading-snug text-muted-foreground">
         {rich("settings.statusLine.intro", {}, { m: (s) => <Mono>{s}</Mono> })}
       </p>
       {relay && (
         <>
           <Snippet text={relay.script_line} copied={copied === "line"} onCopy={() => copy("line", relay.script_line)} />
-          <p className="text-fine leading-snug text-ink-3">
+          <p className="text-fine leading-snug text-muted-foreground">
             {rich("settings.statusLine.noLine", {}, { m: (s) => <Mono>{s}</Mono> })}
           </p>
           <Snippet text={relay.command} copied={copied === "command"} onCopy={() => copy("command", relay.command)} />
@@ -754,8 +754,8 @@ function ClaudeLimits() {
 function Snippet({ text, copied, onCopy }: { text: string; copied: boolean; onCopy: () => void }) {
   const { t } = useT();
   return (
-    <div className="flex items-start gap-2 rounded-control bg-field px-2 py-1.5">
-      <code className="min-w-0 flex-1 font-mono text-fine leading-snug break-all text-ink-2 select-text">{text}</code>
+    <div className="flex items-start gap-2 rounded-sm bg-muted px-2 py-1.5">
+      <code className="min-w-0 flex-1 font-mono text-fine leading-snug break-all text-soft-foreground select-text">{text}</code>
       <Button onClick={onCopy}>{copied ? t("settings.relay.copied") : t("settings.copy")}</Button>
     </div>
   );
@@ -796,16 +796,16 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             overflow="menu"
           />
         </Field>
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           <button
             type="button"
             onClick={() => void openInBrowser(TRANSLATING_URL).catch(() => undefined)}
-            className="rounded-control text-accent-ink underline-offset-2 hover:underline"
+            className="rounded-sm text-primary-ink underline-offset-2 hover:underline"
           >
             {t("settings.language.help")}
           </button>
         </p>
-        {resolved !== "en" && <p className="text-fine leading-snug text-ink-3">{t("settings.language.coreNote")}</p>}
+        {resolved !== "en" && <p className="text-fine leading-snug text-muted-foreground">{t("settings.language.coreNote")}</p>}
       </Section>
 
       <Section title={t("settings.theme.title")}>
@@ -914,7 +914,7 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             onChange={(v) => void save({ window_height: v })}
           />
         </Field>
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {t("settings.window.hint", {
             wmin: WINDOW_WIDTH.min,
             wmax: WINDOW_WIDTH.max,
@@ -1050,12 +1050,12 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
         title={t("settings.menubar.preview")}
         trailing={
           preview && (
-            <span className="tnum text-fine text-ink-3">{t("settings.menubar.width", { width: Math.round(preview.width / 2) })}</span>
+            <span className="tnum text-fine text-muted-foreground">{t("settings.menubar.width", { width: Math.round(preview.width / 2) })}</span>
           )
         }
       >
         <MenuBarStrip preview={preview} />
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {cut > 0
             ? t("settings.menubar.cut", { count: cut })
             : t("settings.menubar.fits")}{" "}
@@ -1078,7 +1078,7 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
         <Section title={t("settings.menubar.panelOnly")}>
           <ul className="flex flex-col gap-px">
             {panel.map((m) => (
-              <li key={m} className="flex items-center gap-2 rounded-row px-2 py-1.5 hover:bg-wash">
+              <li key={m} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted">
                 <ModuleName module={m} />
                 <Button size="sm" onClick={() => setSlots([...slots, slot(m, m === "mark" ? "text" : "stacked")])}>
                   {t("settings.add")}
@@ -1130,8 +1130,8 @@ function ModuleName({ module }: { module: MenuModule }) {
   const m = moduleInfo(module);
   return (
     <div className="min-w-0 flex-1">
-      <div className="text-ui text-ink">{m.name}</div>
-      <div className="text-fine leading-snug text-ink-3 [text-wrap:pretty]">{m.hint}</div>
+      <div className="text-ui text-foreground">{m.name}</div>
+      <div className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">{m.hint}</div>
     </div>
   );
 }
@@ -1215,13 +1215,13 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
               if (el) rows.current.set(s.module, el);
               else rows.current.delete(s.module);
             }}
-            className={`grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 rounded-row px-1 py-1.5 ${dragging === s.module ? "bg-wash-2" : "hover:bg-wash"} ${fits ? "" : "opacity-55"}`}
+            className={`grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 rounded-md px-1 py-1.5 ${dragging === s.module ? "bg-accent" : "hover:bg-muted"} ${fits ? "" : "opacity-55"}`}
           >
             <button
               type="button"
               aria-label={t("settings.slots.move", { name: m.name })}
               title={t("settings.order.drag")}
-              className="grid h-6 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-control text-ink-3 hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none active:cursor-grabbing"
+              className="grid h-6 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-muted-foreground hover:text-soft-foreground focus-visible:shadow-[0_0_0_2px_var(--primary)] focus-visible:outline-none active:cursor-grabbing"
               onPointerDown={startHandle(baseIndex)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -1234,8 +1234,8 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
               <GripGlyph />
             </button>
             <div className="min-w-0 pt-0.5">
-              <div className="text-ui text-ink">{m.name}</div>
-              <div className="text-fine leading-snug text-ink-3 [text-wrap:pretty]">
+              <div className="text-ui text-foreground">{m.name}</div>
+              <div className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">
                 {fits ? m.hint : t("settings.slots.noFit")}
               </div>
             </div>
@@ -1286,8 +1286,8 @@ function MenuBarStrip({ preview }: { preview: MenuBarPreview | null }) {
   }, [preview]);
 
   return (
-    <div className="flex h-9 items-center justify-end gap-3 overflow-hidden rounded-control bg-bar px-3 text-ink">
-      <span className="text-fine whitespace-nowrap text-ink-2">{t("settings.menubar.sampleClock")}</span>
+    <div className="flex h-9 items-center justify-end gap-3 overflow-hidden rounded-sm bg-bar px-3 text-foreground">
+      <span className="text-fine whitespace-nowrap text-soft-foreground">{t("settings.menubar.sampleClock")}</span>
       <span className="inline-flex items-center rounded-[5px] bg-bar-2 px-1.5 py-[3px]">
         {preview ? (
           <canvas
@@ -1300,8 +1300,8 @@ function MenuBarStrip({ preview }: { preview: MenuBarPreview | null }) {
           <span className="h-[18px] w-[18px]" />
         )}
       </span>
-      <span className="h-2.5 w-4 shrink-0 rounded-[2px] bg-ink/60" aria-hidden />
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-ink/60" aria-hidden />
+      <span className="h-2.5 w-4 shrink-0 rounded-[2px] bg-foreground/60" aria-hidden />
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-foreground/60" aria-hidden />
     </div>
   );
 }
@@ -1332,7 +1332,7 @@ function Keys({ payload }: { payload: ConfigPayload }) {
   return (
     <div className="rise">
       <Section title={t("settings.keys.title")}>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-meta text-ink-2">
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-meta text-soft-foreground">
           <Key keys={["↑", "↓"]} v={t("settings.keys.select")} />
           <Key keys={["↩"]} v={t("settings.keys.expand")} />
           <Key keys={["⌘", "O"]} v={t("settings.keys.open")} />
@@ -1344,16 +1344,16 @@ function Keys({ payload }: { payload: ConfigPayload }) {
           <Key keys={["⌘", ","]} v={t("settings.keys.settings")} />
           <Key keys={["esc"]} v={t("settings.keys.esc")} />
         </dl>
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {rich("settings.keys.commands", {}, { m: (s) => <Mono>{s}</Mono> })}
         </p>
       </Section>
 
       <Section title={t("settings.configFile.title")}>
-        <p className="font-mono text-fine leading-snug break-all text-ink-3">
+        <p className="font-mono text-fine leading-snug break-all text-muted-foreground">
           {payload.path ?? t("settings.configFile.unknown")}
         </p>
-        <p className="text-fine leading-snug text-ink-3">
+        <p className="text-fine leading-snug text-muted-foreground">
           {t("settings.configFile.help")}
         </p>
         {payload.error && <Problem>{payload.error}</Problem>}
@@ -1419,7 +1419,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             { value: "every_6_hours", label: t("settings.hygiene.sixHours") },
           ]}
         />
-        <p className="pt-1 text-fine leading-snug text-ink-3">
+        <p className="pt-1 text-fine leading-snug text-muted-foreground">
           {t("settings.reclaim.measureHint")}
         </p>
       </Field>
@@ -1436,7 +1436,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             { value: "low_space", label: t("settings.reclaim.lowSpace") },
           ]}
         />
-        <p className="pt-1 text-fine leading-snug text-ink-3">
+        <p className="pt-1 text-fine leading-snug text-muted-foreground">
           {t("settings.reclaim.autoHint")}
         </p>
       </Field>
@@ -1451,15 +1451,15 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
           onChange={(v) => void saveThen({ low_space_gb: v })}
         />
       </Field>
-      {status?.last && <p className="px-0.5 text-fine text-ink-3">{status.last}</p>}
-      {status?.next && <p className="px-0.5 text-fine text-ink-3">{status.next}</p>}
+      {status?.last && <p className="px-0.5 text-fine text-muted-foreground">{status.last}</p>}
+      {status?.next && <p className="px-0.5 text-fine text-muted-foreground">{status.next}</p>}
       {status?.preview && (
         <div className="px-0.5">
-          <p className="text-fine text-ink-3">
+          <p className="text-fine text-muted-foreground">
             {status.preview.summary} ·{" "}
             <button
               type="button"
-              className="text-accent-ink hover:underline"
+              className="text-primary-ink hover:underline"
               aria-expanded={showPreview}
               onClick={() => setShowPreview((v) => !v)}
             >
@@ -1469,11 +1469,11 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
           {showPreview && (
             <ul className="flex flex-col pt-1">
               {status.preview.targets.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 py-0.5 text-meta text-ink">
+                <li key={x.id} className="flex items-center gap-2 py-0.5 text-meta text-foreground">
                   <span className="min-w-0 flex-1 truncate" title={x.name}>
                     {x.name}
                   </span>
-                  <span className="tnum shrink-0 font-mono text-fine text-ink-3">{x.size}</span>
+                  <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{x.size}</span>
                 </li>
               ))}
             </ul>
@@ -1481,11 +1481,11 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
         </div>
       )}
       {settings.auto_clean !== "off" && status?.skipped.map((s) => (
-        <p key={s.id} className="flex items-center gap-2 px-0.5 text-fine text-ink-3">
+        <p key={s.id} className="flex items-center gap-2 px-0.5 text-fine text-muted-foreground">
           <span className="min-w-0 flex-1">{t("settings.reclaim.skipped", { name: s.name })}</span>
           <button
             type="button"
-            className="shrink-0 text-accent-ink hover:underline"
+            className="shrink-0 text-primary-ink hover:underline"
             onClick={() => {
               setIncludeError(null);
               void autoCleanInclude(s.id)
@@ -1502,14 +1502,14 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
         <div className={`flex flex-col gap-2 pt-1 transition-opacity duration-150 ${off ? "opacity-45" : ""}`}>
           {groups.map((g) => (
             <div key={g.group}>
-              <h4 className="px-0.5 pb-0.5 text-fine font-medium text-ink-3">{g.group}</h4>
+              <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{g.group}</h4>
               <ul className="flex flex-col">
                 {g.targets.map((x) => (
                   <li key={x.id}>
-                    <label className="flex items-center gap-2 rounded-control px-0.5 py-1 text-meta text-ink">
+                    <label className="flex items-center gap-2 rounded-sm px-0.5 py-1 text-meta text-foreground">
                       <input
                         type="checkbox"
-                        className="size-3.5 shrink-0 accent-[var(--accent)]"
+                        className="size-3.5 shrink-0 accent-[var(--primary)]"
                         checked={settings.auto_clean_targets.includes(x.id)}
                         disabled={off}
                         onChange={(e) => void toggleTarget(x.id, e.target.checked)}
@@ -1517,7 +1517,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
                       <span className="min-w-0 flex-1 truncate" title={x.name}>
                         {x.name}
                       </span>
-                      <span className="tnum shrink-0 font-mono text-fine text-ink-3">{x.size ?? t("settings.reclaim.notFound")}</span>
+                      <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{x.size ?? t("settings.reclaim.notFound")}</span>
                     </label>
                   </li>
                 ))}
@@ -1528,7 +1528,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
       )}
       <ReclaimNotices settings={settings} save={save} />
       <div className="pt-1">
-        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-ink-3">{t("settings.reclaim.build")}</h4>
+        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.reclaim.build")}</h4>
         <div className="flex flex-col gap-1.5">
           <Switch
             label={t("settings.reclaim.agentFolders")}
@@ -1536,7 +1536,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             checked={settings.reclaim_agent_folders}
             onChange={(v) => void save({ reclaim_agent_folders: v })}
           />
-          <p className="px-0.5 text-fine text-ink-3">{t("settings.reclaim.alsoLook")}</p>
+          <p className="px-0.5 text-fine text-muted-foreground">{t("settings.reclaim.alsoLook")}</p>
           <FolderList
             paths={settings.reclaim_roots}
             onChange={(paths) => save({ reclaim_roots: paths })}
@@ -1553,7 +1553,7 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
         </div>
       </div>
       <div className="pt-1">
-        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-ink-3">{t("settings.reclaim.never")}</h4>
+        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.reclaim.never")}</h4>
         <FolderList
           paths={settings.reclaim_exclude}
           onChange={(paths) => save({ reclaim_exclude: paths })}
@@ -1608,7 +1608,7 @@ function FolderList({
         <ul className="flex flex-col gap-0.5">
           {paths.map((p) => (
             <li key={p} className="flex items-center gap-2 px-0.5">
-              <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink" title={p}>
+              <span className="min-w-0 flex-1 truncate font-mono text-meta text-foreground" title={p}>
                 {p}
               </span>
               <Button size="sm" onClick={() => void onChange(paths.filter((x) => x !== p))}>
@@ -1631,14 +1631,14 @@ function FolderList({
           placeholder={placeholder}
           aria-label={ariaLabel}
           spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-control bg-field px-2 font-mono text-ui text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-ink-3 focus:bg-wash-2 focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,transparent)]"
+          className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
         />
         <Button size="sm" disabled={text.trim() === "" || busy} onClick={add}>
           {t("settings.add")}
         </Button>
       </div>
-      {error && <p className="px-0.5 text-fine text-danger">{error}</p>}
-      <p className="px-0.5 text-fine text-ink-3">{help}</p>
+      {error && <p className="px-0.5 text-fine text-destructive-ink">{error}</p>}
+      <p className="px-0.5 text-fine text-muted-foreground">{help}</p>
     </div>
   );
 }
@@ -1648,7 +1648,7 @@ function ReclaimNotices({ settings, save }: { settings: AppSettings; save: Save 
   const { t } = useT();
   return (
     <div className="pt-1">
-      <h4 className="px-0.5 pb-0.5 text-fine font-medium text-ink-3">{t("settings.notifications.title")}</h4>
+      <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.notifications.title")}</h4>
       <div className="flex flex-col gap-1.5">
         <Switch
           label={t("settings.notices.low")}
@@ -1690,7 +1690,7 @@ function ReclaimNotices({ settings, save }: { settings: AppSettings; save: Save 
             onChange={(v) => void save({ reclaim_growth_gb: v })}
           />
         </Field>
-        <p className="px-0.5 text-fine leading-snug text-ink-3">
+        <p className="px-0.5 text-fine leading-snug text-muted-foreground">
           {IS_WINDOWS ? t("settings.notices.footerWin") : t("settings.notices.footer")}
         </p>
       </div>
@@ -1700,9 +1700,9 @@ function ReclaimNotices({ settings, save }: { settings: AppSettings; save: Save 
 
 function Section({ title, trailing, children }: { title: string; trailing?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="border-t border-line py-3 first:border-t-0">
+    <section className="border-t border-border py-3 first:border-t-0">
       <div className="mb-1.5 flex items-center justify-between">
-        <h3 className="text-ui font-semibold text-ink-2">{title}</h3>
+        <h3 className="text-ui font-semibold text-soft-foreground">{title}</h3>
         {trailing}
       </div>
       <div className="flex flex-col gap-1.5">{children}</div>
@@ -1720,11 +1720,11 @@ function Labelled({ icon, children }: { icon: React.ReactNode; children: React.R
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
-  return <span className="font-mono text-ink-2">{children}</span>;
+  return <span className="font-mono text-soft-foreground">{children}</span>;
 }
 
 function Problem({ children }: { children: React.ReactNode }) {
-  return <p className="text-fine leading-snug text-danger">{children}</p>;
+  return <p className="text-fine leading-snug text-destructive-ink">{children}</p>;
 }
 
 function Key({ keys: list, v }: { keys: string[]; v: string }) {

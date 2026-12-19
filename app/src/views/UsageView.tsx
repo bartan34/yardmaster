@@ -172,7 +172,7 @@ export function UsageView({
 
       <main className="scroll @container flex-1 overflow-y-auto px-5 pt-2 pb-6">
         {loadError && (
-          <div className="mb-2 flex items-center gap-2 rounded-control bg-danger/10 px-2.5 py-1.5 text-meta text-danger">
+          <div className="mb-2 flex items-center gap-2 rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">
             <span className="mr-auto [text-wrap:pretty]">{loadError}</span>
             {(!data || !page) && (
               <Button size="sm" onClick={retry}>
@@ -188,12 +188,12 @@ export function UsageView({
             <UsageKpis kpis={page.kpis} range={range} countLabel={t(countKpi)} />
 
             <div className="mt-[30px] flex flex-wrap items-center gap-x-1.5 gap-y-2">
-              <span className="mr-1 text-fine text-ink-3">{t("usage.page.controls.agents")}</span>
+              <span className="mr-1 text-fine text-muted-foreground">{t("usage.page.controls.agents")}</span>
               {page.agents.map((c) => (
                 <AgentChip key={agentId(c.agent)} card={c} onToggle={() => toggle(agentId(c.agent))} />
               ))}
               <span className="flex-1" />
-              <span className="mr-1 text-fine text-ink-3">{t("usage.page.controls.count")}</span>
+              <span className="mr-1 text-fine text-muted-foreground">{t("usage.page.controls.count")}</span>
               <Segmented<UsageCount>
                 value={count}
                 onChange={setCount}
@@ -206,10 +206,10 @@ export function UsageView({
             <Section
               title={t("usage.page.agents.title")}
               sub={solo ? t("usage.page.agents.solo") : t("usage.page.agents.hint")}
-              trailing={<span className="text-fine text-ink-3">{t("usage.page.agents.limitsNote")}</span>}
+              trailing={<span className="text-fine text-muted-foreground">{t("usage.page.agents.limitsNote")}</span>}
             >
               {page.agents.length === 0 ? (
-                <p className="text-meta text-ink-3">{t("usage.page.agents.none")}</p>
+                <p className="text-meta text-muted-foreground">{t("usage.page.agents.none")}</p>
               ) : (
                 // As many 200 px cards as fit (four at the default width), stretched to the row.
                 <div className="grid gap-x-7 gap-y-4 px-2.5 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
@@ -247,7 +247,7 @@ export function UsageView({
             {page.untracked.length > 0 && (
               <div className="mt-4 flex flex-col gap-0.5">
                 {page.untracked.map((line) => (
-                  <p key={line} className="text-fine text-ink-3 [text-wrap:pretty]">
+                  <p key={line} className="text-fine text-muted-foreground [text-wrap:pretty]">
                     {line}
                   </p>
                 ))}

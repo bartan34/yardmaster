@@ -42,7 +42,7 @@ export function ReclaimGroup({
     return (
       <div className="flex flex-col items-start gap-2 px-5 py-3">
         {back}
-        <p className="text-meta text-ink-3">{t("reclaim.group.gone")}</p>
+        <p className="text-meta text-muted-foreground">{t("reclaim.group.gone")}</p>
       </div>
     );
   }
@@ -53,12 +53,12 @@ export function ReclaimGroup({
         <div>{back}</div>
         <div className="flex items-center gap-2">
           <GroupIcon id={g.id} />
-          <h2 className="min-w-0 truncate text-title font-semibold text-ink" title={g.label}>
+          <h2 className="min-w-0 truncate text-title font-semibold text-foreground" title={g.label}>
             {g.label}
           </h2>
-          <span className="tnum ml-auto shrink-0 font-mono text-ui text-ink">{g.size}</span>
+          <span className="tnum ml-auto shrink-0 font-mono text-ui text-foreground">{g.size}</span>
         </div>
-        <p className="text-meta text-ink-3">
+        <p className="text-meta text-muted-foreground">
           {t("reclaim.group.places", { count: g.targets.length })}
           {g.safe > 0
             ? ` · ${t("reclaim.group.safeIn", { size: g.safe_label, count: safeCount })}`
