@@ -28,6 +28,10 @@ const SCAN = ["click('Scan now')", "sleep(1800)"];
 // Scrolls every scroll area back to the top (a sheet that opened mid-page).
 const TOP = "document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; })";
 const SKILL_FIELD = "input[placeholder^='owner/repo']";
+// Reclaim's own list of groups and targets: the overview names the same targets again
+// (suggestions, the map, the ledger), so a target is clicked inside this list.
+const RECLAIM_LIST = "nav[aria-label=\"Reclaim\"]";
+const inList = (name) => `click('${name}', 0, '${RECLAIM_LIST}')`;
 
 // The landing page is dark only, so its figures are captured in dark only.
 const DARK = { schemes: ["dark"] };
@@ -65,20 +69,22 @@ const DOCS = [
   { name: "now-menu", ...tab("now"), steps: ["rightClick('storefront/web')"] },
   // Reclaim
   { name: "reclaim-overview", ...tab("reclaim") },
-  { name: "reclaim-target", ...tab("reclaim"), steps: ["click('npm cache')"] },
+  { name: "reclaim-target", ...tab("reclaim"), steps: [inList("npm cache")] },
   { name: "reclaim-quick", ...tab("reclaim"), steps: ["click('Quick clean')", "sleep(800)", TOP] },
-  { name: "reclaim-chosen", ...tab("reclaim"), steps: ["click('Android virtual devices')", "css('main [role=checkbox]', 0)", "css('main [role=checkbox]', 1)", "blur()"] },
-  { name: "reclaim-elsewhere", ...tab("reclaim"), steps: ["click('Docker virtual disk')"] },
-  { name: "reclaim-simulator", ...tab("reclaim"), steps: ["click('Simulator devices')", "click('Run…')", "sleep(800)", "blur()"] },
-  { name: "reclaim-idle", ...tab("reclaim"), steps: ["click('Idle projects')"] },
+  { name: "reclaim-chosen", ...tab("reclaim"), steps: [inList("Android virtual devices"), "css('main [role=checkbox]', 0)", "css('main [role=checkbox]', 1)", "blur()"] },
+  { name: "reclaim-elsewhere", ...tab("reclaim"), steps: [inList("Docker virtual disk")] },
+  { name: "reclaim-simulator", ...tab("reclaim"), steps: [inList("Simulator devices"), "click('Run…')", "sleep(800)", "blur()"] },
+  { name: "reclaim-idle", ...tab("reclaim"), steps: [inList("Idle projects")] },
   {
     name: "reclaim-downloads",
     ...tab("settings"),
     steps: [
       "css('[aria-label=\"Old installers in Downloads\"]')",
       "click('Reclaim', 0, 'aside')",
+      // The overview on screen was measured before the setting changed.
+      "css('[aria-label=\"Measure again\"]')",
       "sleep(1500)",
-      "click('Old installers and archives')",
+      inList("Old installers and archives"),
       "css('main [role=checkbox]', 1)",
       "blur()",
     ],
@@ -93,8 +99,8 @@ const DOCS = [
   { name: "history-prompts", ...tab("history"), steps: ["click('Prompts')", "sleep(800)"] },
   { name: "history-commands", ...tab("history"), steps: ["click('Commands')", "click('Risky only')", "sleep(600)", "blur()"] },
   // Usage
-  { name: "usage-tokens", ...tab("usage"), steps: ["scrollTo('Tokens')", "click('7 d')", "blur()"] },
-  { name: "usage-limits", ...tab("usage") },
+  { name: "usage-tokens", ...tab("usage"), steps: ["click('7 d')", "blur()"] },
+  { name: "usage-limits", ...tab("usage"), steps: ["scrollTo('Limits', 0, 36)"] },
   { name: "popover-limits", ...POP, steps: ["click('Limits')"] },
   { name: "popover-sessions", ...POP, steps: ["click('Sessions')"] },
   // Config
@@ -119,7 +125,7 @@ const DOCS = [
   { name: "hygiene-finding", ...tab("hygiene"), steps: [...SCAN, "click('GitHub token')", "blur()"] },
   { name: "hygiene-archive", ...tab("hygiene"), steps: [...SCAN, "click('Move all 2 chats with findings to the Trash')", "sleep(800)", "blur()"] },
   { name: "hygiene-risks", ...tab("hygiene"), steps: ["scrollTo('Risky actions')", "sleep(600)"] },
-  { name: "hygiene-audit", ...tab("hygiene"), steps: ["scrollTo('Session audit')", "click('Pick a session')", "sleep(800)", "click('Add a health check endpoint')", "sleep(1000)", "blur()"] },
+  { name: "hygiene-audit", ...tab("hygiene"), steps: ["scrollTo('Session audit')", "click('Pick a session')", "sleep(800)", "click('Add a health check endpoint')", "sleep(1000)", "scrollTo('Session audit')", "blur()"] },
   { name: "settings-hygiene", ...tab("settings"), steps: ["click('Notifications')", "scrollTo('Hygiene')"] },
   { name: "settings-appearance", ...tab("settings"), steps: ["click('Appearance')"] },
 ];
