@@ -112,18 +112,25 @@ Set by `hooks/useAppearance.ts` only:
 - `data-text`: `small` 0.92, `medium` 1, `large` 1.1, as `--text-scale`.
 - `data-weight`: `light`, `regular`, `bold`, setting `--w-regular`, `--w-medium`,
   `--w-strong`, `--w-figure` (default 400 / 550 / 650 / 650).
-- `--panel-alpha`: the user's 70 to 100 % panel opacity (default 0.95), which feeds the
-  glass floor below.
+- `--panel-alpha`: the user's 70 to 100 % panel opacity (default 0.95). The tray panel
+  window uses it as is; glass inside a window goes through the floor below.
 - `data-agent-icons="mono"`: agent tiles lose their vendor colour.
 
 ## Glass and elevation
 
-Floating surfaces (popovers, menus, dialogs, the popover window) are frosted: `.glass` is
-the `popover` background at `--glass-alpha`, a 1 px inset `--popover-border`, `--elev-lg`,
-and `backdrop-filter: blur(24px) saturate(1.6)`. `.glass-sm` is the same at `--elev-md`.
+Floating surfaces inside a window (popovers, menus, dialogs, sheets) are frosted: `.glass`
+is the `popover` background at `--glass-alpha`, a 1 px inset `--popover-border`,
+`--elev-lg`, and `backdrop-filter: blur(24px) saturate(1.6)`. `.glass-sm` is the same at
+`--elev-md`.
+
+The tray panel window is `.glass-window`: `popover-window`, the same colour at exactly
+`--panel-alpha`, with the same border and shadow and no backdrop filter. In a transparent
+macOS window WebKit's blur samples the desktop and starts a moment after the window
+shows, so a blurred panel opens at one density and settles at another; and the opacity
+is the user's choice, so it gets no floor.
 
 `--glass-alpha` is `clamp(0.9, 0.9 + (panel-alpha - 0.7) / 3, 1)`: whatever the user sets,
-the surface stays 90 to 100 % opaque. That floor is not cosmetic. With it, text keeps 4.5:1
+glass inside a window stays 90 to 100 % opaque. That floor is not cosmetic. With it, text keeps 4.5:1
 and marks 3:1 over white, black, and saturated wallpapers, in both schemes, on all seven
 presets (checked). Do not lower it, and do not put text on a glass surface that is not
 `popover`.

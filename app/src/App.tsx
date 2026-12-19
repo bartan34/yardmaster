@@ -411,7 +411,7 @@ function PortsView({ ports, config }: PortsViewProps) {
       {arrowX !== null && (
         <span className="glass-arrow" style={{ "--arrow-x": `${arrowX}px` } as React.CSSProperties} aria-hidden />
       )}
-      <div className="glass flex h-full flex-col overflow-hidden rounded-xl text-foreground">
+      <div className="glass-window flex h-full flex-col overflow-hidden rounded-xl text-foreground">
         <Header
           name={APP_NAME}
           brand
