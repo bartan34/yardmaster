@@ -257,19 +257,23 @@ caveat (`packaging/homebrew/yardmaster-app.rb.tmpl`).
 
 ## 9. Recording the README GIF
 
-`docs/demo.gif` is recorded from the real UI with fixture data, so it needs no screen
+`docs/images/demo.gif` is recorded from the real UI with fixture data, so it needs no screen
 recording and shows no one's machine:
 
 1. `pnpm --dir app dev` (the UI in a browser on :1420 with the mock backend).
 2. In another terminal: `pnpm --dir site demo-gif`. It drives headless Chrome through
    ⌘1…⌘6 (Now, Reclaim, History, Usage, Config with its MCP list, Hygiene after a
-   scan), 1120×720, dark, and writes `docs/demo.gif` (about 250 KB). `SCHEME=light`
+   scan), 1120×720, dark, and writes `docs/images/demo.gif` (about 360 KB). `SCHEME=light`
    records the light theme; `CHROME=…` points at another Chrome binary.
 3. Look at the frames before committing; re-record after a visible UI change.
 
-The README embeds it as `![Yardmaster demo](docs/demo.gif)`. A screen recording of the
+The README embeds it as an `<img>` of `docs/images/demo.gif`. A screen recording of the
 tray popover (QuickTime or `cmd+shift+5`, then `gifski --fps 15 --width 800`) is still
 the way to show the popover itself.
+
+The README screenshots (`docs/images/*-light.webp` and `*-dark.webp`) come from the same
+mock UI: with `pnpm --dir app dev` running, `pnpm --dir site shots readme` writes both
+themes of every screen the README shows.
 
 ## 10. Checklist before the first public release
 
