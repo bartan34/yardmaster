@@ -54,7 +54,7 @@ export function LimitLine({
           {dot}
         </span>{" "}
         <span className="whitespace-nowrap">
-          <b className="font-semibold text-foreground">{w.used}</b>
+          <b className="font-strong text-foreground">{w.used}</b>
           {dot}
         </span>{" "}
         <span className="whitespace-nowrap">{reset}</span>

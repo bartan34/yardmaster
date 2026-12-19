@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /*
   Small hand-made SVG chart primitives for the Usage page (docs/design.md § Data):
@@ -6,7 +6,22 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
   the plot's edges, the maths behind the running-total curves, and, for the Prices
   page, stacked columns with comparison ticks and smoothed curves with an optional
   band between two of them. No chart library.
+
+  Studio marks: bars and column tops round by 2.5 px, older buckets at 45 %, meters
+  with round ends (4 px in cards, 6 px for a featured limit, 2 px in dense rows),
+  curves 2 px with an optional gradient wash, tooltips on glass.
 */
+
+/** Radius of a bar's or column's top corners. */
+const BAR_R = 2.5;
+
+/** A bar from (x, y) `w` wide and `h` tall with only its top corners rounded by `r`. */
+function topRounded(x: number, y: number, w: number, h: number, r: number): string {
+  const rr = Math.min(r, w / 2, h);
+  const f = (v: number) => v.toFixed(2);
+  if (rr <= 0.2) return `M${f(x)},${f(y)}H${f(x + w)}V${f(y + h)}H${f(x)}Z`;
+  return `M${f(x)},${f(y + h)}V${f(y + rr)}Q${f(x)},${f(y)} ${f(x + rr)},${f(y)}H${f(x + w - rr)}Q${f(x + w)},${f(y)} ${f(x + w)},${f(y + rr)}V${f(y + h)}Z`;
+}
 
 /** Width of `ref`'s element, kept current with a ResizeObserver; 0 until measured. */
 export function useWidth<T extends HTMLElement>(ref: RefObject<T | null>): number {
@@ -88,8 +103,8 @@ export function niceScale(peak: number, count = 4): { max: number; ticks: number
 }
 
 /**
- * Bar-strip sparkline: one thin bar per bucket on a hairline baseline, the current
- * bucket in full colour and the others at 50 %; while one is marked, it is full and the
+ * Bar-strip sparkline: one thin bar per bucket on a hairline baseline, tops rounded, the
+ * current bucket in full colour and the others at 45 %; while one is marked, it is full and the
  * rest drop to 25 %. Measures its own width; `onMark` reports the bucket under the
  * pointer (null on leave).
  */
@@ -122,9 +137,9 @@ export function BarStrip({
   const n = values.length;
   const peak = Math.max(1, shared ?? 0, ...values);
   const slot = w / Math.max(1, n);
-  const bw = Math.max(0.8, slot - (slot > 5 ? 1.6 : slot > 2.5 ? 0.9 : 0.4));
+  const bw = Math.max(0.8, slot - (slot > 5 ? 2 : slot > 2.5 ? 0.9 : 0.4));
   const now = current ?? n - 1;
-  const opacity = (i: number) => (marked === null ? (i === now ? 1 : 0.5) : i === marked ? 1 : 0.25);
+  const opacity = (i: number) => (marked === null ? (i === now ? 1 : 0.45) : i === marked ? 1 : 0.25);
   const pick = (clientX: number) => {
     const r = box.current?.getBoundingClientRect();
     if (!r || r.width === 0 || n === 0) return;
@@ -143,12 +158,9 @@ export function BarStrip({
           {values.map((v, i) => {
             const h = v > 0 ? Math.max(1.5, (v / peak) * (height - 2)) : 0;
             return (
-              <rect
+              <path
                 key={i}
-                x={i * slot + (slot - bw) / 2}
-                y={height - 1 - h}
-                width={bw}
-                height={h}
+                d={topRounded(i * slot + (slot - bw) / 2, height - 1 - h, bw, h, BAR_R)}
                 style={{ fill: color, opacity: opacity(i), transition: "opacity 120ms" }}
               />
             );
@@ -160,10 +172,14 @@ export function BarStrip({
   );
 }
 
+/** Meter thickness: 2 px in dense rows, 4 px in cards (default), 6 px for a featured limit. */
+export type MeterThickness = 2 | 4 | 6;
+const METER_H: Record<MeterThickness, string> = { 2: "h-[2px]", 4: "h-1", 6: "h-1.5" };
+
 /**
- * A limit as a 2 px line: the fill in the level's colour (clamped at 100 %, the words
- * carry anything past it) on the track, and a 1.5 px `soft-foreground` pace tick overhanging it
- * by 3 px. `fill` null draws an empty track (no reading).
+ * A limit as a line with round ends: the fill in the level's colour (clamped at 100 %, the
+ * words carry anything past it) on the track, and a 2 px `soft-foreground` pace tick
+ * overhanging it by 3 px. `fill` null draws an empty track (no reading).
  */
 export function ThinMeter({
   fill,
@@ -172,6 +188,7 @@ export function ThinMeter({
   label,
   valueText,
   markerTitle,
+  thickness = 4,
 }: {
   fill: number | null;
   color: string;
@@ -179,6 +196,7 @@ export function ThinMeter({
   label: string;
   valueText?: string | undefined;
   markerTitle?: string | undefined;
+  thickness?: MeterThickness;
 }) {
   const p = fill === null ? 0 : Math.min(100, Math.max(0, fill));
   return (
@@ -189,13 +207,13 @@ export function ThinMeter({
       aria-valuemax={fill === null ? undefined : 100}
       aria-valuenow={fill === null ? undefined : Math.round(p)}
       aria-valuetext={valueText}
-      className={`relative h-[2px] rounded-[1px] bg-track ${fill === null ? "opacity-60" : ""}`}
+      className={`relative ${METER_H[thickness]} rounded-full bg-track ${fill === null ? "opacity-60" : ""}`}
     >
-      {p > 0 && <div className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${Math.max(p, 1)}%`, background: color }} />}
+      {p > 0 && <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(p, 1.5)}%`, background: color }} />}
       {marker !== null && marker !== undefined && (
         <span
           title={markerTitle}
-          className="absolute -top-[3px] -bottom-[3px] w-[1.5px] -translate-x-1/2 bg-soft-foreground"
+          className="absolute -top-[3px] -bottom-[3px] w-[2px] -translate-x-1/2 rounded-full bg-soft-foreground"
           style={{ left: `${Math.min(100, Math.max(0, marker))}%` }}
         />
       )}
@@ -261,9 +279,8 @@ export function ChartTip({
     <div
       ref={tip}
       role="tooltip"
-      className="pointer-events-none absolute z-10 min-w-[168px] rounded-sm bg-background px-2.5 py-2 text-fine"
+      className="glass-sm pointer-events-none absolute z-10 min-w-[168px] rounded-md px-3 py-2 text-fine"
       style={{
-        boxShadow: "var(--elev-lg)",
         left: pos?.left ?? x,
         top: pos?.top ?? y,
         visibility: pos ? "visible" : "hidden",
@@ -387,7 +404,7 @@ export function StackedColumns({
   const peak = Math.max(0, ...sums);
   const scale = niceScale(Math.max(peak, ...(ticks ?? []).map((v) => v ?? 0)), 3);
   const slot = (W - AXIS_LEFT) / Math.max(1, n);
-  const bw = Math.max(1, slot - (slot > 8 ? 2.5 : slot > 4 ? 1.5 : 0.6));
+  const bw = Math.max(1, slot - (slot > 8 ? 3 : slot > 4 ? 1.5 : 0.6));
   const y = (v: number) => PLOT_TOP + (height - PLOT_TOP) - (v / scale.max) * (height - PLOT_TOP);
   const rest = (i: number) => (hover ? (i === hover.i ? 1 : 0.3) : i === current ? 1 : 0.85);
   const move = (clientX: number, clientY: number) => {
@@ -418,7 +435,9 @@ export function StackedColumns({
                   const y1 = y(base + p.value);
                   const y0 = y(base);
                   base += p.value;
-                  return <rect key={p.key} x={x0} y={y1} width={bw} height={Math.max(0.8, y0 - y1 - 0.6)} style={{ fill: p.color }} />;
+                  const top = base >= (sums[i] ?? 0) - 1e-9;
+                  const h = Math.max(0.8, y0 - y1 - (top ? 0 : 1));
+                  return <path key={p.key} d={topRounded(x0, y1, bw, h, top ? BAR_R : 0)} style={{ fill: p.color }} />;
                 })}
                 {marks?.[i] && <circle cx={x0 + bw / 2} cy={height + 5} r={1.6} strokeWidth={1} style={{ fill: "none", stroke: "var(--muted-foreground)" }} />}
               </g>
@@ -465,11 +484,11 @@ export interface CurveSeries {
   label: string;
   values: readonly number[];
   color: string;
-  /** Stroke width; 1.5 when omitted. */
+  /** Stroke width; 2 when omitted. */
   width?: number;
   /** An SVG dash pattern: "4 4". */
   dash?: string;
-  /** A 5 % wash of the colour under the curve. */
+  /** A wash of the colour under the curve, 22 % at the top fading to nothing. */
   area?: boolean;
 }
 
@@ -530,6 +549,7 @@ export function Curves({
           .join(" L")
       : null;
   const at = hover?.i ?? 0;
+  const uid = useId().replace(/:/g, "");
   return (
     <div ref={plot} className="relative" onPointerMove={(e) => move(e.clientX, e.clientY)} onPointerLeave={() => setHover(null)}>
       {width > 0 && (
@@ -540,28 +560,38 @@ export function Curves({
               {emptyText}
             </text>
           )}
+          <defs>
+            {series.map((s, j) =>
+              s.area ? (
+                <linearGradient key={s.key} id={`${uid}-${j}`} x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" style={{ stopColor: s.color, stopOpacity: 0.22 }} />
+                  <stop offset="1" style={{ stopColor: s.color, stopOpacity: 0 }} />
+                </linearGradient>
+              ) : null,
+            )}
+          </defs>
           {lower && paths[0] && <path d={`${paths[0]} L${lower} Z`} style={{ fill: band ?? undefined, fillOpacity: 0.22, stroke: "none" }} />}
           {series.map((s, j) => (
             <g key={s.key}>
               {s.area && peak > 0 && (
-                <path d={`${paths[j] ?? ""} L${x(n - 1)},${height} L${x(0)},${height} Z`} style={{ fill: s.color, fillOpacity: 0.05 }} />
+                <path d={`${paths[j] ?? ""} L${x(n - 1)},${height} L${x(0)},${height} Z`} style={{ fill: `url(#${uid}-${j})` }} />
               )}
               <path
                 d={paths[j] ?? ""}
                 fill="none"
-                strokeWidth={s.width ?? 1.5}
+                strokeWidth={s.width ?? 2}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 style={{ stroke: s.color, strokeDasharray: s.dash }}
               />
             </g>
           ))}
-          {first && peak > 0 && n > 0 && <circle cx={x(n - 1)} cy={y(first.values[n - 1] ?? 0)} r={2.5} style={{ fill: first.color }} />}
+          {first && peak > 0 && n > 0 && <circle cx={x(n - 1)} cy={y(first.values[n - 1] ?? 0)} r={3} style={{ fill: first.color }} />}
           {hover && (
             <g>
-              <line x1={x(at)} x2={x(at)} y1={PLOT_TOP} y2={height} strokeWidth={1} style={{ stroke: "var(--muted-foreground)" }} />
+              <line x1={x(at)} x2={x(at)} y1={PLOT_TOP} y2={height} strokeWidth={1} style={{ stroke: "var(--muted-foreground)", strokeDasharray: "2 2" }} />
               {series.map((s) => (
-                <circle key={s.key} cx={x(at)} cy={y(s.values[at] ?? 0)} r={3} strokeWidth={1.75} style={{ fill: "var(--background)", stroke: s.color }} />
+                <circle key={s.key} cx={x(at)} cy={y(s.values[at] ?? 0)} r={3.2} strokeWidth={1.5} style={{ fill: s.color, stroke: "var(--card)" }} />
               ))}
             </g>
           )}

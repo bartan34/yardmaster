@@ -80,7 +80,7 @@ function NumberGauge({ label, w }: { label: string; w: UsageMeter }) {
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(100, Math.max(0, w.fill)))}
         aria-valuetext={[w.used, w.level_label, w.pace?.label].filter(Boolean).join(", ")}
-        className={`tnum font-mono text-port font-semibold ${w.reset_since ? "text-muted-foreground" : "text-foreground"}`}
+        className={`numeral text-figure ${w.reset_since ? "text-muted-foreground" : "text-foreground"}`}
       >
         {value}
       </span>

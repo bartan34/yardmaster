@@ -314,6 +314,9 @@
   --font-weight-medium: var(--w-medium);
   --font-weight-strong: var(--w-strong);
   --font-weight-figure: var(--w-figure);
+  /* Legacy names still in screen code follow the weight setting too; new code uses font-strong. */
+  --font-weight-semibold: var(--w-strong);
+  --font-weight-bold: var(--w-strong);
 
   --radius-xs: 6px;
   --radius-sm: 8px;
