@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/icons";
-import { Button, SectionLabel, SkeletonRows } from "../components/ui";
+import { Dialog, DialogWarning } from "../components/Dialog";
+import { GroupTile } from "../components/groups";
+import { Button, Checkbox, Notice, SkeletonRows, Spinner } from "../components/ui";
 import { useReclaimEvents } from "../hooks/useSpace";
 import { useT } from "../i18n";
 import { copyText, previewOwnerCommand, runOwnerCommand, spaceSizeLabel, spaceTarget } from "../lib/ipc";
-import type { ItemRow, OwnerPreview, OwnerResult, ReclaimResult, TargetDetail } from "../types";
-import { CleanSheet, ClassTag, ResultNote } from "./ReclaimClean";
+import type { ItemRow, OwnerPreview, OwnerResult, ReclaimResult, SpacePayload, TargetDetail } from "../types";
+import { ClassTag, CleanDialog, ResultNote } from "./ReclaimClean";
+import { Crumbs, PageHead } from "./ReclaimHead";
 import { Paths, ViaTag } from "./ReclaimRows";
 
 /**
@@ -16,11 +19,16 @@ import { Paths, ViaTag } from "./ReclaimRows";
  */
 export function ReclaimTarget({
   id,
+  space,
   onBack,
+  onGroup,
   onChanged,
 }: {
   id: string;
+  /** For the breadcrumb (the target's group). */
+  space: SpacePayload;
   onBack: () => void;
+  onGroup: (id: string) => void;
   onChanged: () => void;
 }) {
   const { t } = useT();
@@ -116,29 +124,44 @@ export function ReclaimTarget({
       return next;
     });
 
-  const back = (
-    <Button size="sm" icon={<span className="inline-flex rotate-180"><Icon.Chevron open={false} /></span>} onClick={onBack}>
-      {t("reclaim.group.all")}
-    </Button>
+  // The breadcrumb comes from the overview payload; the page itself from `spaceTarget`.
+  const group = space.groups.find((g) => g.targets.some((row) => row.id === id));
+  const name = detail?.row.name ?? group?.targets.find((row) => row.id === id)?.name ?? id;
+  const crumbs = (
+    <Crumbs
+      parts={[
+        { label: t("reclaim.group.all"), onClick: onBack },
+        ...(group ? [{ label: group.label, onClick: () => onGroup(group.id) }] : []),
+        { label: name },
+      ]}
+    />
   );
 
   if (error && !detail) {
     return (
-      <div className="flex flex-col items-start gap-2 px-3 py-2">
-        {back}
-        <p className="text-meta text-destructive-ink [text-wrap:pretty]">{error}</p>
-        <Button size="sm" onClick={() => void load()}>
-          {t("reclaim.view.retry")}
-        </Button>
-      </div>
+      <>
+        {crumbs}
+        <Notice
+          tone="destructive"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              {t("reclaim.view.retry")}
+            </Button>
+          }
+        >
+          {error}
+        </Notice>
+      </>
     );
   }
   if (!detail) {
     return (
-      <div className="px-3 py-2">
-        {back}
-        <SkeletonRows count={5} />
-      </div>
+      <>
+        {crumbs}
+        <div className="card p-4">
+          <SkeletonRows count={5} />
+        </div>
+      </>
     );
   }
 
@@ -146,51 +169,68 @@ export function ReclaimTarget({
   const movable = detail.items.filter((i) => i.movable);
   const safeMovable = movable.filter((i) => i.class === "safe");
   const selectable = movable.length > 0;
+  const allPicked = movable.length > 0 && movable.every((i) => picked.has(i.path));
 
   return (
-    <div className="flex flex-col gap-3 px-3 py-2">
-      <div className="flex flex-col gap-1.5">
-        <div>{back}</div>
-        <div className="flex items-baseline gap-2">
-          <h2 className="min-w-0 truncate text-title font-semibold text-foreground" title={row.name}>
-            {row.name}
-          </h2>
-          <ClassTag cls={row.class} label={row.class_label} />
-          {row.via && <ViaTag via={row.via} />}
-          <span className="tnum ml-auto shrink-0 font-mono text-ui text-foreground">{row.size}</span>
+    <>
+      {crumbs}
+      <PageHead
+        tile={<GroupTile id={row.group} size="lg" />}
+        title={row.name}
+        sub={
+          <>
+            <span className="tnum font-mono text-soft-foreground">{row.size}</span>
+            {row.meta ? ` · ${row.meta}` : ""}
+          </>
+        }
+      >
+        <ClassTag cls={row.class} label={row.class_label} />
+        {row.via && <ViaTag via={row.via} />}
+      </PageHead>
+
+      <dl className="card grid grid-cols-2 gap-x-5 gap-y-3 p-4 text-ui text-soft-foreground [text-wrap:pretty] @max-[700px]/reclaim:grid-cols-1">
+        <div>
+          <dt className="pb-0.5 text-meta text-muted-foreground">{t("reclaim.target.whatItIs")}</dt>
+          <dd>{detail.about}</dd>
         </div>
-        <p className="text-meta text-muted-foreground [text-wrap:pretty]">{row.meta}</p>
-      </div>
+        <div>
+          <dt className="pb-0.5 text-meta text-muted-foreground">{t("reclaim.target.whenItGoes")}</dt>
+          <dd>{detail.after}</dd>
+        </div>
+        {detail.roots.length > 0 && (
+          <div className="col-span-full">
+            <dt className="pb-0.5 text-meta text-muted-foreground">{t("reclaim.target.where")}</dt>
+            <dd className="font-mono text-meta break-all text-soft-foreground">{detail.roots.join(", ")}</dd>
+          </div>
+        )}
+      </dl>
 
-      <div className="flex flex-col gap-2 text-meta text-soft-foreground [text-wrap:pretty]">
-        <p>{detail.about}</p>
-        <p className="rounded-sm bg-muted px-2 py-1.5">
-          <span className="font-medium text-foreground">{t("reclaim.overview.whenItGoes")} </span>
-          {detail.after}
-        </p>
-      </div>
-
-      {error && <p className="text-meta text-destructive-ink [text-wrap:pretty]">{error}</p>}
+      {error && <Notice tone="destructive">{error}</Notice>}
 
       {detail.busy && (
-        <p className="flex items-start gap-1.5 text-meta text-primary-ink [text-wrap:pretty]">
-          <span className="mt-px shrink-0">
-            <Icon.Clock />
-          </span>
+        <Notice tone="warning" icon={<Icon.Clock />}>
           {detail.busy}
-        </p>
+        </Notice>
       )}
 
       {handoff && (
-        <div className="flex flex-col gap-1.5">
-          <p className="text-meta text-soft-foreground [text-wrap:pretty]">{handoff.how}</p>
+        <section className="card flex flex-col gap-2.5 p-4" aria-label={t("reclaim.growth.elsewhere")}>
+          <div className="flex items-center gap-2.5">
+            <ClassTag cls="elsewhere" label={t("reclaim.growth.elsewhere")} />
+            {handoff.app && <span className="text-meta text-muted-foreground">{t("reclaim.target.managedBy", { app: handoff.app })}</span>}
+          </div>
+          <p className="text-ui text-soft-foreground [text-wrap:pretty]">{handoff.how}</p>
           {handoff.command && (
-            <div className="flex items-center gap-2 rounded-sm bg-muted px-2 py-1">
+            <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted py-1.5 pr-1.5 pl-3">
+              <span aria-hidden className="shrink-0 font-mono text-meta text-muted-foreground">
+                $
+              </span>
               <code className="min-w-0 flex-1 truncate font-mono text-meta text-foreground" title={handoff.command}>
                 {handoff.command}
               </code>
               <Button
-                size="sm"
+                size="xs"
+                variant="ghost"
                 icon={copied ? <Icon.Check /> : <Icon.Copy />}
                 onClick={() => {
                   const command = handoff.command;
@@ -205,7 +245,8 @@ export function ReclaimTarget({
               </Button>
               {handoff.runnable && (
                 <Button
-                  size="sm"
+                  size="xs"
+                  variant="secondary"
                   icon={<Icon.Terminal />}
                   disabled={running}
                   onClick={() => {
@@ -218,162 +259,163 @@ export function ReclaimTarget({
               )}
             </div>
           )}
-          {handoff.app && <p className="text-fine text-muted-foreground">{t("reclaim.target.managedBy", { app: handoff.app })}</p>}
-          {running && (
-            <OwnerSheet
-              target={id}
-              onClose={() => setRunning(false)}
-              onDone={(r) => {
-                setRunning(false);
-                setOwnerResult(r);
-                if (r.result !== "refused") {
-                  void load();
-                  onChanged();
-                }
-              }}
-            />
-          )}
           {ownerResult && <OwnerNote result={ownerResult} onDismiss={() => setOwnerResult(null)} />}
-        </div>
-      )}
-
-      {result && (
-        <ResultNote result={result} onDismiss={() => setResult(null)} />
-      )}
-
-      {detail.items.length > 0 && (
-        <section>
-          <div className="-mx-2.5">
-            <SectionLabel
-              trailing={
-                movable.length > 0 ? (
-                  <span className="tnum font-mono text-fine text-muted-foreground">{t("reclaim.target.selected", { count: chosen.length })}</span>
-                ) : undefined
-              }
-            >
-              {t("reclaim.target.items")}
-            </SectionLabel>
-          </div>
-          {movable.length > 0 && (
-            <div className="flex items-center gap-1 pb-1">
-              {/* A review target has no safe items: the user picks each, or all of them on purpose. */}
-              {safeMovable.length > 0 ? (
-                <Button size="sm" disabled={cleaning} onClick={() => setPicked(new Set(safeMovable.map((i) => i.path)))}>
-                  {t("reclaim.target.selectAllSafe")}
-                </Button>
-              ) : (
-                <Button size="sm" disabled={cleaning} onClick={() => setPicked(new Set(movable.map((i) => i.path)))}>
-                  {t("reclaim.target.selectAll")}
-                </Button>
-              )}
-              <Button size="sm" disabled={cleaning || picked.size === 0} onClick={() => setPicked(new Set())}>
-                {t("reclaim.target.selectNone")}
-              </Button>
-            </div>
-          )}
-          <ul className="flex flex-col">
-            {detail.items.map((item) => (
-              <li key={item.path}>
-                <label
-                  className={`flex items-center gap-2 rounded-sm px-1 py-1 focus-within:bg-muted hover:bg-muted ${
-                    item.movable ? "cursor-pointer" : ""
-                  }`}
-                >
-                  {selectable && (
-                    <span className="flex w-4 shrink-0 items-center">
-                      {item.movable && (
-                        <input
-                          type="checkbox"
-                          className="size-3.5 accent-[var(--primary)]"
-                          checked={picked.has(item.path)}
-                          disabled={cleaning}
-                          onChange={() => toggle(item.path)}
-                        />
-                      )}
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-ui text-foreground" title={item.label}>
-                      {item.label}
-                    </span>
-                    <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate text-fine text-muted-foreground" title={item.detail}>
-                        {item.detail}
-                      </span>
-                      {/* A button inside the label does not tick the box. */}
-                      {item.paths.length > 1 && (
-                        <button
-                          type="button"
-                          aria-expanded={shown.has(item.path)}
-                          onClick={() => togglePaths(item.path)}
-                          className="shrink-0 rounded-sm text-fine text-primary-ink hover:underline"
-                        >
-                          {shown.has(item.path) ? t("reclaim.target.hidePaths") : t("reclaim.target.showPaths")}
-                        </button>
-                      )}
-                    </span>
-                    {shown.has(item.path) && <Paths paths={item.paths} />}
-                    {item.note && (
-                      <span className="truncate text-fine text-muted-foreground" title={item.note}>
-                        {item.note}
-                      </span>
-                    )}
-                    {item.keep && <span className="truncate text-fine text-primary-ink">{item.keep}</span>}
-                  </span>
-                  <span className="shrink-0 text-right text-fine text-muted-foreground">
-                    {item.age}
-                    {item.frees && <span className="block">{item.frees}</span>}
-                  </span>
-                  <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{item.size}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {detail.more > 0 && (
-            <p className="px-1 pt-1 text-fine text-muted-foreground">{t("reclaim.target.moreHidden", { count: detail.more })}</p>
-          )}
         </section>
       )}
 
-      {detail.roots.length > 0 && (
-        <p className="text-fine text-muted-foreground [text-wrap:pretty]">
-          {t("reclaim.target.roots", { roots: detail.roots.join(", ") })}
-        </p>
+      {result && <ResultNote result={result} onDismiss={() => setResult(null)} />}
+
+      {detail.items.length > 0 && (
+        <section className="card flex flex-col px-2 pt-3 pb-2" aria-label={t("reclaim.target.items")}>
+          <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5">
+            <h3 className="mr-1 text-title font-strong tracking-[-0.01em] text-foreground">{t("reclaim.target.items")}</h3>
+            {movable.length > 0 && (
+              <span className="tnum font-mono text-fine text-muted-foreground">{t("reclaim.target.selected", { count: chosen.length })}</span>
+            )}
+            <span className="flex-1" />
+            {movable.length > 0 && (
+              <>
+                {/* A review target has no safe items: the user picks each, or all of them on purpose. */}
+                {safeMovable.length > 0 ? (
+                  <Button size="xs" variant="ghost" disabled={cleaning} onClick={() => setPicked(new Set(safeMovable.map((i) => i.path)))}>
+                    {t("reclaim.target.selectAllSafe")}
+                  </Button>
+                ) : (
+                  <Button size="xs" variant="ghost" disabled={cleaning || allPicked} onClick={() => setPicked(new Set(movable.map((i) => i.path)))}>
+                    {t("reclaim.target.selectAll")}
+                  </Button>
+                )}
+                <Button size="xs" variant="ghost" disabled={cleaning || picked.size === 0} onClick={() => setPicked(new Set())}>
+                  {t("reclaim.target.selectNone")}
+                </Button>
+              </>
+            )}
+          </div>
+          <ul className="flex flex-col">
+            {detail.items.map((item) => {
+              const on = picked.has(item.path);
+              return (
+                <li key={item.path}>
+                  <div
+                    onClick={(e) => {
+                      // The row ticks its box; its own buttons (the box, Show paths) do their own thing.
+                      if (!item.movable || cleaning || (e.target as HTMLElement).closest("button")) return;
+                      toggle(item.path);
+                    }}
+                    className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors duration-[var(--dur)] ease-out-quick ${
+                      item.movable ? "cursor-pointer hover:bg-accent" : ""
+                    } ${on ? "bg-selected hover:bg-selected" : ""}`}
+                  >
+                    {selectable && (
+                      <span className="flex w-4 shrink-0 items-center">
+                        {item.movable ? (
+                          <Checkbox checked={on} disabled={cleaning} label={item.label} onChange={() => toggle(item.path)} />
+                        ) : (
+                          <span className="inline-flex text-muted-foreground" title={item.keep ?? undefined}>
+                            <LockGlyph />
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-ui text-foreground" title={item.label}>
+                        {item.label}
+                      </span>
+                      <span className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="truncate text-fine text-muted-foreground" title={item.detail}>
+                          {item.detail}
+                        </span>
+                        {item.paths.length > 1 && (
+                          <button
+                            type="button"
+                            aria-expanded={shown.has(item.path)}
+                            onClick={() => togglePaths(item.path)}
+                            className="shrink-0 rounded-xs text-fine text-primary-ink hover:underline"
+                          >
+                            {shown.has(item.path) ? t("reclaim.target.hidePaths") : t("reclaim.target.showPaths")}
+                          </button>
+                        )}
+                      </span>
+                      {shown.has(item.path) && <Paths paths={item.paths} />}
+                      {item.note && (
+                        <span className="truncate text-fine text-muted-foreground" title={item.note}>
+                          {item.note}
+                        </span>
+                      )}
+                      {item.keep && <span className="truncate text-fine font-medium text-soft-foreground">{item.keep}</span>}
+                    </span>
+                    {item.movable && item.class !== row.class && <ClassTag cls={item.class} label={item.class_label} />}
+                    <span className="shrink-0 text-right text-fine text-muted-foreground">
+                      {item.age}
+                      {item.frees && <span className="block">{item.frees}</span>}
+                    </span>
+                    <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{item.size}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {detail.more > 0 && <p className="px-2 pt-1 text-fine text-muted-foreground">{t("reclaim.target.moreHidden", { count: detail.more })}</p>}
+        </section>
       )}
 
       {movable.length > 0 && (
-        <div className="sticky bottom-0 -mx-3 border-t border-border bg-background px-3 py-2">
-          {cleaning ? (
-            <CleanSheet
-              selection={{
-                kind: "items",
-                items: chosen.map((p) => ({ target: p.target, path: p.path })),
-              }}
-              onClose={() => setCleaning(false)}
-              onDone={(r) => {
-                setCleaning(false);
-                setResult(r);
-                setPicked(new Set());
-                void load();
-                onChanged();
-              }}
-            />
-          ) : (
-            <div className="flex items-center gap-3">
-              <p className="min-w-0 flex-1 truncate text-fine text-muted-foreground">
-                <span className="tnum text-soft-foreground">
-                  {t("reclaim.room.picked", { count: chosen.length })}
-                </span>
-                {` · ${t("reclaim.room.confirmNote")}`}
-              </p>
-              <Button variant="soft" disabled={chosen.length === 0} onClick={() => setCleaning(true)}>
-                {chosen.length === 0 || !chosenSize ? t("reclaim.room.moveNone") : t("reclaim.room.move", { size: chosenSize })}
-              </Button>
-            </div>
-          )}
+        <div className="glass sticky bottom-0 z-10 flex items-center gap-3 rounded-lg py-2.5 pr-2.5 pl-4">
+          <p className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+            <span className="tnum font-medium text-foreground">
+              {chosen.length > 0 && chosenSize
+                ? t("reclaim.target.pickedSize", { count: chosen.length, size: chosenSize })
+                : t("reclaim.room.picked", { count: chosen.length })}
+            </span>
+            {` · ${t("reclaim.room.confirmNote")}`}
+          </p>
+          <Button variant="primary" size="sm" disabled={chosen.length === 0} onClick={() => setCleaning(true)}>
+            {chosen.length === 0 || !chosenSize ? t("reclaim.room.moveNone") : t("reclaim.room.move", { size: chosenSize })}
+          </Button>
         </div>
       )}
-    </div>
+
+      {cleaning && (
+        <CleanDialog
+          selection={{ kind: "items", items: chosen.map((p) => ({ target: p.target, path: p.path })) }}
+          context={t("reclaim.target.pickedContext", { name: row.name, count: chosen.length })}
+          onClose={() => setCleaning(false)}
+          onDone={(r) => {
+            setCleaning(false);
+            setResult(r);
+            setPicked(new Set());
+            void load();
+            onChanged();
+          }}
+        />
+      )}
+
+      {running && handoff && (
+        <OwnerDialog
+          target={id}
+          app={handoff.app}
+          onClose={() => setRunning(false)}
+          onDone={(r) => {
+            setRunning(false);
+            setOwnerResult(r);
+            if (r.result !== "refused") {
+              void load();
+              onChanged();
+            }
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Kept: an item that cannot be ticked (its reason sits under its name). */
+function LockGlyph() {
+  return (
+    <svg aria-hidden width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+    </svg>
   );
 }
 
@@ -381,18 +423,21 @@ export function ReclaimTarget({
  * The dry run of an owner's command: the exact command line, what it removes (or the
  * store it prunes), and that none of it goes to the Trash. Run sends the plan id back
  * (with the ticked ids when the command `picks`, runtimes); Rust checks it again
- * before anything runs.
+ * before anything runs. Cancel has the focus: nothing here can be put back.
  */
-function OwnerSheet({
+function OwnerDialog({
   target,
+  app,
   onClose,
   onDone,
 }: {
   target: string;
+  app: string | null;
   onClose: () => void;
   onDone: (result: OwnerResult) => void;
 }) {
   const { t } = useT();
+  const cancel = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<
     | { phase: "loading" }
     | { phase: "ready"; preview: OwnerPreview }
@@ -457,109 +502,167 @@ function OwnerSheet({
       .catch((e: unknown) => onDone({ result: "refused", message: String(e), output: "" }));
   };
 
+  const title = app ? t("reclaim.owner.titleApp", { app }) : t("reclaim.owner.title");
+
   if (state.phase === "loading") {
     return (
-      <div className="rise rounded-sm bg-muted px-2 py-2 text-meta">
-        <p className="px-0.5 text-muted-foreground">{t("reclaim.target.asking")}</p>
-      </div>
+      <Dialog
+        title={title}
+        icon={<Icon.Terminal />}
+        size="lg"
+        onClose={onClose}
+        initialFocus={cancel}
+        footer={
+          <Button buttonRef={cancel} variant="ghost" onClick={onClose}>
+            {t("reclaim.clean.cancel")}
+          </Button>
+        }
+      >
+        <p className="flex items-center gap-2 text-ui text-muted-foreground">
+          <Spinner />
+          {t("reclaim.target.asking")}
+        </p>
+      </Dialog>
     );
   }
   if (state.phase === "failed") {
     return (
-      <div className="rise flex items-center gap-1.5 rounded-sm bg-muted px-2 py-2 text-meta">
-        <p className="mr-auto px-0.5 text-destructive-ink [text-wrap:pretty]">{state.message}</p>
-        <Button onClick={onClose}>{t("reclaim.clean.close")}</Button>
-      </div>
+      <Dialog
+        title={title}
+        icon={<Icon.Terminal />}
+        size="lg"
+        onClose={onClose}
+        initialFocus={cancel}
+        footer={
+          <Button buttonRef={cancel} variant="secondary" onClick={onClose}>
+            {t("reclaim.clean.close")}
+          </Button>
+        }
+      >
+        <Notice tone="destructive">{state.message}</Notice>
+      </Dialog>
     );
   }
 
   const { preview } = state;
   const busy = state.phase === "running";
+  const pickReady = ticked.size > 0 && tickedSize !== "";
+  const runLabel = preview.picks
+    ? pickReady
+      ? t("reclaim.target.deleteTicked", { count: ticked.size, size: tickedSize })
+      : t("reclaim.target.tickToDelete")
+    : preview.items.length > 0
+      ? t("reclaim.target.delete", { size: preview.total })
+      : t("reclaim.target.runShort");
+
   return (
-    <div className="rise flex flex-col gap-1.5 rounded-sm bg-muted px-2 py-2 text-meta">
-      <code className="break-all px-0.5 font-mono text-fine text-soft-foreground">{preview.command}</code>
-      {preview.items.length > 0 && (
-        <ul className="scroll flex max-h-48 flex-col gap-px overflow-y-auto">
-          {preview.items.map((item) => (
-            <li key={`${item.id}\u0000${item.path ?? ""}`}>
-              <label
-                className={`grid items-center gap-3 rounded-md px-1.5 py-1 ${
-                  preview.picks ? "grid-cols-[16px_minmax(0,1fr)_64px]" : "grid-cols-[minmax(0,1fr)_64px]"
-                } ${preview.picks && !item.blocked ? "cursor-pointer hover:bg-accent" : ""}`}
-              >
-                {preview.picks && (
-                  <span className="flex w-4 items-center">
-                    {!item.blocked && (
-                      <input
-                        type="checkbox"
-                        className="size-3.5 accent-[var(--primary)]"
-                        checked={ticked.has(item.id)}
-                        disabled={busy}
-                        onChange={() => toggle(item.id)}
-                      />
-                    )}
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <div className="truncate text-ui text-foreground" title={item.label}>
-                    {item.label}
-                  </div>
-                  {(item.blocked ?? item.note) && (
-                    <div
-                      className={`truncate text-fine ${item.blocked ? "text-primary-ink" : "text-muted-foreground"}`}
-                      title={item.blocked ?? item.note ?? undefined}
-                    >
-                      {item.blocked ?? item.note}
-                    </div>
-                  )}
-                  {item.path && (
-                    <div className="truncate text-fine text-muted-foreground" title={item.path}>
-                      {item.path}
-                    </div>
-                  )}
-                </div>
-                <span className="tnum text-right font-mono text-fine text-soft-foreground">{item.size}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-      {preview.store && (
-        <p className="flex items-baseline gap-2 px-0.5">
-          <span className="min-w-0 truncate text-soft-foreground" title={preview.store}>
-            {t("reclaim.target.store", { store: preview.store })}
+    <Dialog
+      title={title}
+      description={t("reclaim.owner.description")}
+      icon={<Icon.Terminal />}
+      tone="destructive"
+      role="alertdialog"
+      size="lg"
+      locked={busy}
+      onClose={onClose}
+      initialFocus={cancel}
+      note={preview.note}
+      footer={
+        <>
+          <Button buttonRef={cancel} variant="ghost" disabled={busy} onClick={onClose}>
+            {t("reclaim.clean.cancel")}
+          </Button>
+          {preview.ready && (
+            <Button
+              variant="destructive-solid"
+              icon={<Icon.Terminal />}
+              busy={busy}
+              disabled={preview.picks && !pickReady}
+              onClick={() => run(preview)}
+            >
+              {busy ? t("reclaim.target.running") : runLabel}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted px-3 py-2">
+          <span aria-hidden className="shrink-0 font-mono text-meta text-muted-foreground">
+            $
           </span>
-          <span className="tnum ml-auto shrink-0 font-mono text-fine text-soft-foreground">{t("reclaim.growth.now", { size: preview.total })}</span>
-        </p>
-      )}
-      <p className="px-0.5 text-fine text-muted-foreground [text-wrap:pretty]">{preview.note}</p>
-      <div className="flex items-center justify-end gap-1.5">
-        {busy ? (
-          <span className="text-soft-foreground">{t("reclaim.target.running")}</span>
-        ) : (
-          <>
-            <Button onClick={onClose}>{t("reclaim.clean.cancel")}</Button>
-            {preview.ready && preview.picks && (
-              <Button
-                variant="soft"
-                icon={<Icon.Terminal />}
-                onClick={() => run(preview)}
-                disabled={ticked.size === 0 || !tickedSize}
-              >
-                {ticked.size === 0 || !tickedSize
-                  ? t("reclaim.target.tickToDelete")
-                  : t("reclaim.target.deleteTicked", { count: ticked.size, size: tickedSize })}
-              </Button>
-            )}
-            {preview.ready && !preview.picks && (
-              <Button variant="soft" icon={<Icon.Terminal />} onClick={() => run(preview)} autoFocus>
-                {preview.items.length > 0 ? t("reclaim.target.delete", { size: preview.total }) : t("reclaim.target.runShort")}
-              </Button>
-            )}
-          </>
+          <code className="min-w-0 flex-1 font-mono text-meta break-all text-foreground">{preview.command}</code>
+        </div>
+        {preview.items.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <p className="text-meta text-muted-foreground">
+              {preview.picks ? t("reclaim.owner.pick") : t("reclaim.owner.removes", { count: preview.items.length })}
+            </p>
+            <ul className="scroll flex max-h-60 flex-col gap-px overflow-y-auto rounded-md bg-muted p-1">
+              {preview.items.map((item) => {
+                const on = ticked.has(item.id);
+                const canPick = preview.picks && !item.blocked;
+                return (
+                  <li key={`${item.id}\u0000${item.path ?? ""}`}>
+                    <div
+                      onClick={(e) => {
+                        if (!canPick || busy || (e.target as HTMLElement).closest("button")) return;
+                        toggle(item.id);
+                      }}
+                      className={`flex items-center gap-3 rounded-sm px-2 py-1.5 ${canPick ? "cursor-pointer hover:bg-accent" : ""} ${
+                        on ? "bg-selected hover:bg-selected" : ""
+                      }`}
+                    >
+                      {preview.picks && (
+                        <span className="flex w-4 shrink-0 items-center">
+                          {canPick ? (
+                            <Checkbox checked={on} disabled={busy} label={item.label} onChange={() => toggle(item.id)} />
+                          ) : (
+                            <span className="inline-flex text-muted-foreground">
+                              <LockGlyph />
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-ui text-foreground" title={item.label}>
+                          {item.label}
+                        </span>
+                        {item.blocked && (
+                          <span className="truncate text-fine font-medium text-warning-ink" title={item.blocked}>
+                            {item.blocked}
+                          </span>
+                        )}
+                        {!item.blocked && item.note && (
+                          <span className="truncate text-fine text-muted-foreground" title={item.note}>
+                            {item.note}
+                          </span>
+                        )}
+                        {item.path && (
+                          <span className="truncate font-mono text-fine text-muted-foreground" title={item.path}>
+                            {item.path}
+                          </span>
+                        )}
+                      </span>
+                      <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-soft-foreground">{item.size}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
+        {preview.store && (
+          <p className="flex items-baseline gap-2 text-meta">
+            <span className="min-w-0 truncate text-soft-foreground" title={preview.store}>
+              {t("reclaim.target.store", { store: preview.store })}
+            </span>
+            <span className="tnum ml-auto shrink-0 font-mono text-fine text-soft-foreground">{t("reclaim.growth.now", { size: preview.total })}</span>
+          </p>
+        )}
+        <DialogWarning>{t("reclaim.owner.notTrash")}</DialogWarning>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -567,30 +670,24 @@ function OwnerSheet({
 function OwnerNote({ result, onDismiss }: { result: OwnerResult; onDismiss: () => void }) {
   const { t } = useT();
   const tone =
-    result.result === "done"
-      ? "text-success-ink"
-      : result.result === "partial"
-        ? "text-primary-ink"
-        : result.result === "failed"
-          ? "text-destructive-ink"
-          : "text-soft-foreground";
+    result.result === "done" ? "primary" : result.result === "partial" ? "warning" : result.result === "failed" ? "destructive" : "info";
   return (
-    <div className="rise flex flex-col gap-1 rounded-sm bg-muted px-2 py-1.5 text-meta">
-      <div className="flex items-center gap-1.5">
-        <span className={`mr-auto inline-flex items-center gap-1 [text-wrap:pretty] ${tone}`}>
-          {result.result === "done" && <Icon.Check />}
-          {result.message}
-        </span>
-        <Button size="sm" onClick={onDismiss}>
+    <Notice
+      tone={tone}
+      {...(result.result === "done" ? { icon: <Icon.Check /> } : {})}
+      action={
+        <Button size="xs" variant="ghost" onClick={onDismiss}>
           {t("reclaim.clean.dismiss")}
         </Button>
-      </div>
+      }
+    >
+      <span className="[text-wrap:pretty]">{result.message}</span>
       {result.output && (
-        <details className="px-0.5 text-fine text-muted-foreground">
+        <details className="mt-1 text-fine text-muted-foreground">
           <summary className="cursor-default select-none">{t("reclaim.target.output")}</summary>
-          <pre className="mt-1 whitespace-pre-wrap break-all font-mono">{result.output}</pre>
+          <pre className="mt-1 font-mono break-all whitespace-pre-wrap">{result.output}</pre>
         </details>
       )}
-    </div>
+    </Notice>
   );
 }
