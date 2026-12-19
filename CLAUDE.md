@@ -430,7 +430,8 @@ TypeScript / React (app)
   `app/src/locales/en/<area>.json` with the Turkish in `tr/`, read with `useT()`
   (`docs/translating.md`); `pnpm i18n:sync` then `pnpm i18n:check`. Turkish stays complete.
 - Visual changes follow `docs/design.md`: tokens in `styles.css`, primitives in
-  `components/ui.tsx`, one accent, no pills, no new colours without a reason. Sizes
+  `components/ui.tsx`, one accent, pill-shaped tabs and segmented filters only (status is plain text or a
+  small rounded tag), never a left accent border, no new colours without a reason. Sizes
   are tokens (`text-title`, `text-meta`, …), never `text-[13px]`, so the text-size
   setting keeps working. Row actions live once in `app/src/lib/actions.tsx` (detail
   panel and context menu). Appearance settings reach the DOM only through
