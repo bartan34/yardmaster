@@ -443,7 +443,7 @@ function CommandItem({
         <span className="flex min-w-0 items-start gap-1.5">
           <span className="line-clamp-2 min-w-0 flex-1 font-mono text-meta break-all text-foreground">{row.text}</span>
           {row.risks.map((r) => (
-            <Badge key={r} tone="danger">
+            <Badge key={r} tone="destructive">
               {r}
             </Badge>
           ))}

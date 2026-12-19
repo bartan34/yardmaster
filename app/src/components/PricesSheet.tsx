@@ -93,7 +93,7 @@ export function PricesConsent({ onClose, onEnabled }: { onClose: () => void; onE
           <Button onClick={onClose} disabled={busy}>
             {t("usage.prices.cancel")}
           </Button>
-          <Button variant="accent" onClick={turnOn} disabled={busy || !status} autoFocus>
+          <Button variant="soft" onClick={turnOn} disabled={busy || !status} autoFocus>
             {t("usage.prices.turnOn")}
           </Button>
         </>

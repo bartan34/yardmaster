@@ -78,7 +78,7 @@ function UpdateBar({
       {available.length > 0 && !checking && (
         <span className="ml-auto shrink-0">
           <Button
-            variant="accent"
+            variant="soft"
             icon={<Icon.Download />}
             disabled={busy}
             title={
@@ -116,7 +116,7 @@ function UpdateMark({
         <span className="text-fine font-medium text-primary-ink" title={row.note ?? undefined}>
           {row.label}
         </span>
-        <Button size="sm" variant="tint" disabled={busy} title={t("config.updates.previewOne", { name })} onClick={() => onUpdate(name)}>
+        <Button size="sm" variant="secondary" disabled={busy} title={t("config.updates.previewOne", { name })} onClick={() => onUpdate(name)}>
           {t("config.updates.update")}
         </Button>
       </span>
@@ -358,7 +358,7 @@ function AddSkill({
             </div>
           )}
         </div>
-        <Button variant="tint" disabled={!ready} title={t("config.add.previewTitle")} onClick={() => onInstall(spec.trim())}>
+        <Button variant="secondary" disabled={!ready} title={t("config.add.previewTitle")} onClick={() => onInstall(spec.trim())}>
           {t("config.add.preview")}
         </Button>
       </div>
@@ -516,7 +516,7 @@ export function Skills({
                 <Button
                   key={agentId(c.agent_id)}
                   size="sm"
-                  variant={off ? "ghost" : "tint"}
+                  variant={off ? "ghost" : "secondary"}
                   icon={
                     <span className={`inline-flex [&_.agent-tile]:h-4 [&_.agent-tile]:w-4 [&_.agent-tile]:bg-transparent [&_svg]:h-3 [&_svg]:w-3 ${off ? "opacity-60" : ""}`}>
                       <AgentTile agent={agentId(c.agent_id)} label={c.agent} muted={off} />

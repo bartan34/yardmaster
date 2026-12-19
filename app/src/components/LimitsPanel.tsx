@@ -302,7 +302,7 @@ export function GeminiConnect({ setup, onCheck }: { setup: GeminiSetup; onCheck:
                 <span>{t("usage.gemini.step1Terminal")}</span>
                 <span className="flex items-center justify-between gap-2">
                   <span className="min-w-0 break-all font-mono text-fine text-foreground">{command}</span>
-                  <Button size="sm" variant="tint" onClick={copy} title={t("usage.gemini.copyCommand")}>
+                  <Button size="sm" variant="secondary" onClick={copy} title={t("usage.gemini.copyCommand")}>
                     {copied ? t("usage.gemini.copied") : t("usage.gemini.copy")}
                   </Button>
                 </span>
@@ -310,7 +310,7 @@ export function GeminiConnect({ setup, onCheck }: { setup: GeminiSetup; onCheck:
               <li>{t("usage.gemini.step2SignIn")}</li>
               <li className="flex items-center gap-2">
                 <span>{t("usage.gemini.step3")}</span>
-                <Button size="sm" variant="tint" onClick={onCheck}>
+                <Button size="sm" variant="secondary" onClick={onCheck}>
                   {t("usage.gemini.checkAgain")}
                 </Button>
               </li>
@@ -322,7 +322,7 @@ export function GeminiConnect({ setup, onCheck }: { setup: GeminiSetup; onCheck:
               </li>
               <li className="flex items-center gap-2">
                 <span>{t("usage.gemini.step2")}</span>
-                <Button size="sm" variant="tint" onClick={onCheck}>
+                <Button size="sm" variant="secondary" onClick={onCheck}>
                   {t("usage.gemini.checkAgain")}
                 </Button>
               </li>
@@ -371,7 +371,7 @@ export function ClaudeSignIn({ setup, onCheck }: { setup: ClaudeSetup; onCheck: 
             <span>{t("usage.claude.step1Terminal")}</span>
             <span className="flex items-center justify-between gap-2">
               <span className="min-w-0 break-all font-mono text-fine text-foreground">{command}</span>
-              <Button size="sm" variant="tint" onClick={copy} title={t("usage.claude.copyCommand")}>
+              <Button size="sm" variant="secondary" onClick={copy} title={t("usage.claude.copyCommand")}>
                 {copied ? t("usage.claude.copied") : t("usage.claude.copy")}
               </Button>
             </span>
@@ -379,7 +379,7 @@ export function ClaudeSignIn({ setup, onCheck }: { setup: ClaudeSetup; onCheck: 
           <li>{t("usage.claude.step2SignIn")}</li>
           <li className="flex items-center gap-2">
             <span>{t("usage.claude.step3")}</span>
-            <Button size="sm" variant="tint" onClick={onCheck}>
+            <Button size="sm" variant="secondary" onClick={onCheck}>
               {t("usage.claude.checkAgain")}
             </Button>
           </li>

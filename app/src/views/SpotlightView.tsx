@@ -243,7 +243,7 @@ export function SpotlightView() {
           </span>
           <span className="grow" />
           <Button onClick={() => act(spotlightDiscard())}>{t("spotlight.pending.discard")}</Button>
-          <Button variant="accent" onClick={() => setSheet("apply")}>
+          <Button variant="soft" onClick={() => setSheet("apply")}>
             {t("spotlight.pending.review")}
           </Button>
         </div>

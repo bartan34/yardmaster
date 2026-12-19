@@ -407,7 +407,7 @@ function SessionItem({
             <>
               <Term>{t("history.row.export")}</Term>
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <Button size="sm" variant="tint" icon={<Icon.Download />} disabled={exporting} onClick={() => save(true)}>
+                <Button size="sm" variant="secondary" icon={<Icon.Download />} disabled={exporting} onClick={() => save(true)}>
                   {exporting ? t("history.export.saving") : t("history.export.markdown")}
                 </Button>
                 <span className="text-muted-foreground">{t("history.export.note")}</span>

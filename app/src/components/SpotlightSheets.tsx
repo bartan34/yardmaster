@@ -121,7 +121,7 @@ function PlanSheet({
   subtitle: string;
   emptyText: string;
   confirmLabel: (plan: SpotlightPlan) => string;
-  confirmTone: "accent" | "tint";
+  confirmTone: "soft" | "secondary";
   workingLabel: string;
   loadPlan: () => Promise<SpotlightPlan>;
   run: (plan: SpotlightPlan) => Promise<SpotlightApplyReport>;
@@ -220,7 +220,7 @@ function PlanSheet({
           <Icon.Check />
         </span>
         <span className="grow text-meta text-foreground">{doneLine(report)}</span>
-        <Button variant="accent" onClick={close} autoFocus>
+        <Button variant="soft" onClick={close} autoFocus>
           {t("common.done")}
         </Button>
       </>
@@ -271,7 +271,7 @@ export function ApplySheet({ onClose, onApply }: { onClose: () => void; onApply:
       subtitle={t("spotlight.apply.sub")}
       emptyText={t("spotlight.apply.empty")}
       confirmLabel={(plan) => t("spotlight.apply.title", { count: plan.steps.length })}
-      confirmTone="accent"
+      confirmTone="soft"
       workingLabel={t("spotlight.apply.working")}
       loadPlan={spotlightPlan}
       run={() => Promise.reject(new Error("applied in the background"))}
@@ -295,7 +295,7 @@ export function TurnOffSheet({ onClose, onTurnOff }: { onClose: () => void; onTu
       subtitle={t("spotlight.off.sub")}
       emptyText={t("spotlight.off.empty")}
       confirmLabel={() => t("spotlight.off.confirm")}
-      confirmTone="tint"
+      confirmTone="secondary"
       workingLabel={t("spotlight.off.working")}
       loadPlan={spotlightPlanOff}
       run={() => Promise.reject(new Error("turned off in the background"))}
@@ -420,7 +420,7 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
           <Button onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button variant="accent" onClick={add} disabled={!canAdd}>
+          <Button variant="soft" onClick={add} disabled={!canAdd}>
             {canAdd && name ? t("spotlight.add.confirm", { name }) : t("spotlight.add.confirmPlain")}
           </Button>
         </>
@@ -437,7 +437,7 @@ export function AddFolderSheet({ onClose, onAdded }: { onClose: () => void; onAd
         <span className="min-w-0 grow">
           <span className="block text-title font-semibold text-foreground">{t("spotlight.add.drop")}</span>
         </span>
-        <Button variant="tint" onClick={choose} disabled={busy}>
+        <Button variant="secondary" onClick={choose} disabled={busy}>
           {t("spotlight.add.choose")}
         </Button>
       </div>

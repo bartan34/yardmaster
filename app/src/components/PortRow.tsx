@@ -121,7 +121,7 @@ export function PortRowItem({
                 </span>
                 {d.agent && (
                   <Badge
-                    tone={d.agent_alive === false ? "ghost" : "neutral"}
+                    tone={d.agent_alive === false ? "outline" : "neutral"}
                     title={
                       d.agent_alive === false
                         ? t("ports.portRow.agentEnded", { agent: d.agent })
@@ -132,7 +132,7 @@ export function PortRowItem({
                   </Badge>
                 )}
                 {e.scope === "network" && (
-                  <Badge tone="accent" title={t("ports.portRow.lanTitle")}>
+                  <Badge tone="primary" title={t("ports.portRow.lanTitle")}>
                     {t("ports.portRow.lan")}
                   </Badge>
                 )}
@@ -352,7 +352,7 @@ function Detail({
         <p className="flex-1 text-meta leading-snug text-soft-foreground [text-wrap:pretty]">{d.safety}</p>
         {stop.phase === "idle" &&
           (canStop(row) ? (
-            <Button variant="danger" icon={<Icon.Stop />} onClick={() => setStop({ phase: "confirm" })}>
+            <Button variant="destructive" icon={<Icon.Stop />} onClick={() => setStop({ phase: "confirm" })}>
               {t("ports.detail.stop")}
             </Button>
           ) : (
@@ -431,7 +431,7 @@ function StopControls({
             )}
           </span>
           <Button onClick={onCancel}>{t("ports.detail.cancel")}</Button>
-          <Button variant="danger" icon={<Icon.Stop />} onClick={() => onRun(false)} autoFocus>
+          <Button variant="destructive" icon={<Icon.Stop />} onClick={() => onRun(false)} autoFocus>
             {t("ports.detail.stop")}
           </Button>
         </>
@@ -484,7 +484,7 @@ function Outcome({
         <>
           <span className="mr-auto text-primary-ink">{t("ports.outcome.stillRunning")}</span>
           <Button onClick={onDismiss}>{t("ports.outcome.leaveIt")}</Button>
-          <Button variant="danger" icon={<Icon.Bolt />} onClick={onForce}>
+          <Button variant="destructive" icon={<Icon.Bolt />} onClick={onForce}>
             {t("ports.outcome.forceStop")}
           </Button>
         </>

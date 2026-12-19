@@ -70,7 +70,7 @@ export function ReclaimOverview({
           </span>
         </IconButton>
         {space.quick_clean && (
-          <Button variant="accent" onClick={() => setSheet(sheet?.kind === "quick" ? null : { kind: "quick" })}>
+          <Button variant="soft" onClick={() => setSheet(sheet?.kind === "quick" ? null : { kind: "quick" })}>
             {space.quick_clean}
           </Button>
         )}
@@ -367,7 +367,7 @@ function SuggestionCard({
       <div className="flex items-center gap-1.5 pt-0.5">
         {s.action === "clean" ? (
           <>
-            <Button size="sm" variant="tint" onClick={() => onClean(t.id)}>
+            <Button size="sm" variant="secondary" onClick={() => onClean(t.id)}>
               {tx("reclaim.overview.moveToTrash")}
             </Button>
             <Button size="sm" onClick={() => onOpen(t.id)}>
@@ -428,7 +428,7 @@ function DrillPanel({
         <h3 className="text-meta font-medium text-foreground">{title[kind]}</h3>
         <span className="flex-1" />
         {kind === "safe" && space.quick_clean && (
-          <Button size="sm" variant="tint" onClick={onCleanAll}>
+          <Button size="sm" variant="secondary" onClick={onCleanAll}>
             {space.quick_clean}
           </Button>
         )}

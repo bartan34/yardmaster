@@ -104,7 +104,7 @@ export function WritePanel({
               <>
                 <Button onClick={onClose}>{t("config.write.cancel")}</Button>
                 <Button
-                  variant="accent"
+                  variant="soft"
                   icon={<Icon.Check />}
                   disabled={nothing}
                   onClick={() => onApply(preview, note)}
@@ -142,7 +142,7 @@ export function WritePanel({
           />
           <div className="mt-2 flex items-center justify-end gap-1.5">
             {flow.next && result.failed === 0 && result.done > 0 && (
-              <Button variant="tint" title={flow.next.title} onClick={flow.next.run}>
+              <Button variant="secondary" title={flow.next.title} onClick={flow.next.run}>
                 {flow.next.label}
               </Button>
             )}

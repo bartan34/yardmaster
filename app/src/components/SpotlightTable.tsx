@@ -79,7 +79,7 @@ export function SpotlightTable({
             ]}
           />
           {interactive && (
-            <Button size="sm" variant="tint" icon={<Icon.Plus />} onClick={onAdd}>
+            <Button size="sm" variant="secondary" icon={<Icon.Plus />} onClick={onAdd}>
               {t("spotlight.addFolder")}
             </Button>
           )}

@@ -687,7 +687,7 @@ function PastedSecret({
           aria-label={label}
           className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
         />
-        <Button variant="tint" disabled={busy || value.trim() === ""} onClick={() => submit(value.trim())}>
+        <Button variant="secondary" disabled={busy || value.trim() === ""} onClick={() => submit(value.trim())}>
           {t("settings.save")}
         </Button>
         {saved && (
@@ -1065,7 +1065,7 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
       <Section title={t("settings.menubar.presets")}>
         <div className="flex flex-wrap gap-1.5">
           {presets().map((p) => (
-            <Button key={p.name} variant={sameSlots(p.slots, slots) ? "tint" : "ghost"} title={p.title} onClick={() => setSlots(p.slots)}>
+            <Button key={p.name} variant={sameSlots(p.slots, slots) ? "secondary" : "ghost"} title={p.title} onClick={() => setSlots(p.slots)}>
               {p.name}
             </Button>
           ))}

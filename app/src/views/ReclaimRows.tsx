@@ -143,7 +143,7 @@ function ItemLine({ item }: { item: ItemRow }) {
 export function ViaTag({ via }: { via: string }) {
   const { t } = useT();
   return (
-    <Badge tone="ghost" mono title={t("reclaim.rows.viaTitle", { via })}>
+    <Badge tone="outline" mono title={t("reclaim.rows.viaTitle", { via })}>
       {t("reclaim.rows.via", { via })}
     </Badge>
   );

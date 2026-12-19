@@ -145,7 +145,7 @@ export function YardmasterMcp({
         <>
           <Button
             size="sm"
-            variant="tint"
+            variant="secondary"
             disabled={busy || blocked || connectable.length === 0}
             title={blocked ? t("config.self.fixFirst") : connectable.length === 0 ? t("config.self.allHave") : t("config.self.previewAddAll", { agents: connectable.map((a) => a.agent).join(", ") })}
             onClick={() => onConnect([])}
@@ -209,7 +209,7 @@ export function YardmasterMcp({
                     </Button>
                   )}
                   {a.can_add && (a.state === "missing" || a.state === "broken") && (
-                    <Button size="sm" variant="tint" disabled={busy || blocked || a.state === "broken"} title={blocked ? t("config.self.fixFirst") : t("config.self.previewAdd", { agent: a.agent, note: selfNote })} onClick={() => onConnect([a.agent_id])}>
+                    <Button size="sm" variant="secondary" disabled={busy || blocked || a.state === "broken"} title={blocked ? t("config.self.fixFirst") : t("config.self.previewAdd", { agent: a.agent, note: selfNote })} onClick={() => onConnect([a.agent_id])}>
                       {t("config.self.connect")}
                     </Button>
                   )}

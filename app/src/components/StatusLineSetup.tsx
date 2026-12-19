@@ -90,16 +90,16 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
           <div className="flex flex-wrap items-center gap-1.5">
             {withCopy && (
               <>
-                <Button variant="accent" onClick={() => copy("line", relay.script_line)} title={t("settings.statusline.copyLineHint")}>
+                <Button variant="soft" onClick={() => copy("line", relay.script_line)} title={t("settings.statusline.copyLineHint")}>
                   {copied === "line" ? t("settings.relay.copied") : t("settings.relay.copyLine")}
                 </Button>
-                <Button variant="tint" onClick={() => copy("command", relay.command)} title={t("settings.statusline.copyCommandHint")}>
+                <Button variant="secondary" onClick={() => copy("command", relay.command)} title={t("settings.statusline.copyCommandHint")}>
                   {copied === "command" ? t("settings.relay.copied") : t("settings.relay.copyCommand")}
                 </Button>
               </>
             )}
             <Button
-              variant={withCopy ? "tint" : "accent"}
+              variant={withCopy ? "secondary" : "soft"}
               onClick={() => plan(false)}
               disabled={busy}
               title={t("settings.statusline.setUpHint")}

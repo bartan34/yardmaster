@@ -57,7 +57,7 @@ export function RuleEditor({
       <div className="mt-2 flex items-center justify-end gap-1.5">
         <span className="mr-auto truncate px-0.5 text-fine text-muted-foreground">{t("config.ruleEditor.note")}</span>
         <Button onClick={onClose}>{t("config.ruleEditor.cancel")}</Button>
-        <Button variant="accent" icon={<Icon.Check />} disabled={!changed || busy} onClick={onPreview}>
+        <Button variant="soft" icon={<Icon.Check />} disabled={!changed || busy} onClick={onPreview}>
           {t("config.ruleEditor.preview")}
         </Button>
       </div>

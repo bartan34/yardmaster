@@ -93,7 +93,7 @@ export function ReclaimTrash({ reload }: { space: SpacePayload; reload: (rescan:
                   {b.restorable && (
                     <Button
                       size="sm"
-                      variant="tint"
+                      variant="secondary"
                       disabled={working}
                       aria-label={t("reclaim.trash.putBackBatch", { title: b.title, when: b.when })}
                       onClick={() => restore(b.id, null)}

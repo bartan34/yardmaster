@@ -764,7 +764,7 @@ function OffPage({ onTurnOn }: { onTurnOn: () => void }) {
       </div>
       <p className="max-w-[56ch] text-body leading-[1.55] text-soft-foreground [text-wrap:pretty]">{t("usage.prices.off.body")}</p>
       <div className="mt-[18px] flex flex-wrap items-center gap-3">
-        <Button variant="accent" onClick={onTurnOn}>
+        <Button variant="soft" onClick={onTurnOn}>
           {t("usage.prices.off.turnOn")}
         </Button>
         <span className="text-fine text-muted-foreground">{t("usage.prices.off.settings")}</span>

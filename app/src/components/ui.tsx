@@ -7,7 +7,7 @@ export { MENU_AFTER, Segmented, type SegmentOption } from "./Segmented";
 
 /* Primitives shared by every view. Keep them dumb: no port logic, no IPC. */
 
-type ButtonVariant = "ghost" | "tint" | "danger" | "accent";
+type ButtonVariant = "ghost" | "secondary" | "soft" | "destructive";
 
 export function Button({
   children,
@@ -32,9 +32,9 @@ export function Button({
 }) {
   const tone: Record<ButtonVariant, string> = {
     ghost: "text-soft-foreground hover:bg-muted hover:text-foreground",
-    tint: "bg-muted text-foreground hover:bg-accent",
-    danger: "text-destructive-ink hover:bg-destructive/10",
-    accent: "bg-primary/15 text-primary-ink hover:bg-primary/22",
+    secondary: "bg-muted text-foreground hover:bg-accent",
+    destructive: "text-destructive-ink hover:bg-destructive/10",
+    soft: "bg-primary/15 text-primary-ink hover:bg-primary/22",
   };
   return (
     <button
@@ -90,7 +90,7 @@ export function IconButton({
   );
 }
 
-type BadgeTone = "neutral" | "accent" | "ghost" | "danger";
+type BadgeTone = "neutral" | "primary" | "outline" | "destructive";
 
 export function Badge({
   children,
@@ -105,9 +105,9 @@ export function Badge({
 }) {
   const tones: Record<BadgeTone, string> = {
     neutral: "bg-accent text-soft-foreground",
-    accent: "bg-primary/18 text-primary-ink",
-    ghost: "bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]",
-    danger: "bg-destructive/12 text-destructive-ink",
+    primary: "bg-primary/18 text-primary-ink",
+    outline: "bg-transparent text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]",
+    destructive: "bg-destructive/12 text-destructive-ink",
   };
   return (
     <span

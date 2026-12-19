@@ -107,7 +107,7 @@ export function ReclaimMakeRoom({ onDone }: { onDone: (result: ReclaimResult) =>
           className="tnum h-7 w-20 rounded-sm bg-muted px-2 text-right font-mono text-meta text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary/60"
         />
         <span className="text-meta text-soft-foreground">{t("reclaim.room.gbFree")}</span>
-        <Button variant="tint" disabled={busy} onClick={submit}>
+        <Button variant="secondary" disabled={busy} onClick={submit}>
           {busy && room === null ? t("reclaim.room.planning") : t("reclaim.room.plan")}
         </Button>
       </form>
@@ -152,7 +152,7 @@ export function ReclaimMakeRoom({ onDone }: { onDone: (result: ReclaimResult) =>
                                 {p.label}
                               </span>
                               {p.review && (
-                                <Badge tone="ghost" title={t("reclaim.room.reviewTitle")}>
+                                <Badge tone="outline" title={t("reclaim.room.reviewTitle")}>
                                   {t("reclaim.room.review")}
                                 </Badge>
                               )}
@@ -197,7 +197,7 @@ export function ReclaimMakeRoom({ onDone }: { onDone: (result: ReclaimResult) =>
                   {room.review_count > 0 && ` · ${t("reclaim.room.toReview", { count: room.review_count })}`}
                   {` · ${t("reclaim.room.confirmNote")}`}
                 </p>
-                <Button variant="accent" disabled={busy || ticked.length === 0} onClick={() => setCleaning(true)}>
+                <Button variant="soft" disabled={busy || ticked.length === 0} onClick={() => setCleaning(true)}>
                   {ticked.length === 0 ? t("reclaim.room.moveNone") : t("reclaim.room.move", { size: room.picked_label })}
                 </Button>
               </div>

@@ -164,7 +164,7 @@ export function DiskTab() {
           {data.scanning && <span className="text-muted-foreground"> · {t("now.diskTab.measuringNote")}</span>}
         </span>
         {data.quick_clean && !sheet && (
-          <Button variant="accent" onClick={() => begin(QUICK)} title={data.quick_clean}>
+          <Button variant="soft" onClick={() => begin(QUICK)} title={data.quick_clean}>
             {t("now.diskTab.quickClean")}
           </Button>
         )}

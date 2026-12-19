@@ -122,7 +122,7 @@ export function RelayGuide({ relay, onClose }: { relay: RelayStatus; onClose: ()
 
   const copyButton = (text: string, label: string) => (
     <div>
-      <Button variant="tint" size="sm" icon={copied ? <Icon.Check /> : <Icon.Copy />} onClick={() => copy(text)}>
+      <Button variant="secondary" size="sm" icon={copied ? <Icon.Check /> : <Icon.Copy />} onClick={() => copy(text)}>
         {copied ? t("settings.relay.copied") : label}
       </Button>
     </div>

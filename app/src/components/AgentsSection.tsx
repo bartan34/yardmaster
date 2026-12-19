@@ -229,7 +229,7 @@ function FocusButton({ rowKey, waiting }: { rowKey: string; waiting: boolean }) 
   }
   return (
     <Button
-      variant={waiting ? "accent" : "tint"}
+      variant={waiting ? "soft" : "secondary"}
       icon={<Icon.Terminal />}
       onClick={go}
       disabled={state.phase === "working"}
@@ -373,7 +373,7 @@ function StopFlow({
   if (flow.phase === "idle") {
     return (
       <div className={compact ? "" : "flex justify-end"}>
-        <Button variant="danger" size={compact ? "sm" : "md"} icon={<Icon.Stop />} onClick={() => setFlow({ phase: "confirm" })}>
+        <Button variant="destructive" size={compact ? "sm" : "md"} icon={<Icon.Stop />} onClick={() => setFlow({ phase: "confirm" })}>
           {label}
         </Button>
       </div>
@@ -385,7 +385,7 @@ function StopFlow({
         <>
           <span className="mr-auto text-soft-foreground [text-wrap:pretty]">{confirm}</span>
           <Button onClick={reset}>{t("now.agents.cancel")}</Button>
-          <Button variant="danger" icon={<Icon.Stop />} onClick={() => go(false)} autoFocus>
+          <Button variant="destructive" icon={<Icon.Stop />} onClick={() => go(false)} autoFocus>
             {label}
           </Button>
         </>
@@ -406,7 +406,7 @@ function StopFlow({
             </span>
             <Button onClick={reset}>{flow.summary.can_force ? t("now.agents.leaveIt") : t("now.agents.ok")}</Button>
             {flow.summary.can_force && (
-              <Button variant="danger" icon={<Icon.Bolt />} onClick={() => go(true)}>
+              <Button variant="destructive" icon={<Icon.Bolt />} onClick={() => go(true)}>
                 {t("now.agents.forceStop")}
               </Button>
             )}
@@ -429,7 +429,7 @@ function Status({ row }: { row: AgentRow }) {
     case "waiting":
       return (
         <span title={title}>
-          <Badge tone="accent">{d.status_label}</Badge>
+          <Badge tone="primary">{d.status_label}</Badge>
         </span>
       );
     case "working":

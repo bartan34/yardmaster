@@ -366,7 +366,7 @@ export function ReclaimTarget({
                 </span>
                 {` · ${t("reclaim.room.confirmNote")}`}
               </p>
-              <Button variant="accent" disabled={chosen.length === 0} onClick={() => setCleaning(true)}>
+              <Button variant="soft" disabled={chosen.length === 0} onClick={() => setCleaning(true)}>
                 {chosen.length === 0 || !chosenSize ? t("reclaim.room.moveNone") : t("reclaim.room.move", { size: chosenSize })}
               </Button>
             </div>
@@ -541,7 +541,7 @@ function OwnerSheet({
             <Button onClick={onClose}>{t("reclaim.clean.cancel")}</Button>
             {preview.ready && preview.picks && (
               <Button
-                variant="accent"
+                variant="soft"
                 icon={<Icon.Terminal />}
                 onClick={() => run(preview)}
                 disabled={ticked.size === 0 || !tickedSize}
@@ -552,7 +552,7 @@ function OwnerSheet({
               </Button>
             )}
             {preview.ready && !preview.picks && (
-              <Button variant="accent" icon={<Icon.Terminal />} onClick={() => run(preview)} autoFocus>
+              <Button variant="soft" icon={<Icon.Terminal />} onClick={() => run(preview)} autoFocus>
                 {preview.items.length > 0 ? t("reclaim.target.delete", { size: preview.total }) : t("reclaim.target.runShort")}
               </Button>
             )}

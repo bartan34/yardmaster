@@ -587,7 +587,7 @@ function CleanUp({
             )}
           </div>
           <Button
-            variant="accent"
+            variant="soft"
             icon={<Icon.Disk />}
             onClick={() => setFlow({ phase: "confirming" })}
             disabled={busy || flow.phase === "confirming" || !preview || preview.count === 0}
@@ -751,7 +751,7 @@ function Confirmation({
         ) : (
           <>
             <Button onClick={onCancel}>{t("reclaim.clean.cancel")}</Button>
-            <Button variant="accent" icon={<Icon.Disk />} onClick={onMove} autoFocus>
+            <Button variant="soft" icon={<Icon.Disk />} onClick={onMove} autoFocus>
               {t("reclaim.clean.move", { size: preview.size })}
             </Button>
           </>
@@ -825,7 +825,7 @@ function Archive({
             <span className="inline-flex items-center gap-2">
               <Readout>{archive.total}</Readout>
               {flow.phase !== "confirm" && flow.phase !== "working" && (
-                <Button variant="danger" size="sm" onClick={() => setFlow({ phase: "confirm", target: null })}>
+                <Button variant="destructive" size="sm" onClick={() => setFlow({ phase: "confirm", target: null })}>
                   {t("reclaim.agents.emptyArchive")}
                 </Button>
               )}
@@ -864,7 +864,7 @@ function Archive({
                           {t("reclaim.agents.restore")}
                         </Button>
                         <Button
-                          variant="danger"
+                          variant="destructive"
                           size="sm"
                           onClick={() => setFlow({ phase: "confirm", target: b.id })}
                           disabled={flow.phase === "working" || confirming}
@@ -958,7 +958,7 @@ function Confirm({
       <Button onClick={onCancel} autoFocus>
         {t("reclaim.clean.cancel")}
       </Button>
-      <Button variant="danger" onClick={onConfirm}>
+      <Button variant="destructive" onClick={onConfirm}>
         {action}
       </Button>
     </div>

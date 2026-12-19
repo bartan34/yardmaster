@@ -161,7 +161,7 @@ function ClaudeEditor({
         <span className="w-24 shrink-0 font-mono text-meta font-semibold text-foreground">defaultMode</span>
         <Segmented size="sm" label={t("config.perm.defaultMode")} value={mode} options={CLAUDE_MODES} onChange={setMode} overflow="scroll" />
         {mode !== "" && mode !== savedMode && (
-          <Button size="sm" variant="accent" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview("permissions.defaultMode", [mode])}>
+          <Button size="sm" variant="soft" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview("permissions.defaultMode", [mode])}>
             {t("config.perm.preview")}
           </Button>
         )}
@@ -205,7 +205,7 @@ function ClaudeEditor({
           )}
           <Button
             size="sm"
-            variant="accent"
+            variant="soft"
             icon={<Icon.Check />}
             disabled={busy || !changed(list)}
             onClick={() => onPreview(`permissions.${list}`, linesOf(drafts[list]))}
@@ -266,7 +266,7 @@ function Choice({
         <span className="w-32 shrink-0 font-mono text-meta font-semibold text-foreground">{setting}</span>
         <Segmented size="sm" label={setting} value={value} options={options} onChange={setValue} overflow="scroll" />
         {value !== "" && value !== saved && (
-          <Button size="sm" variant="accent" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview(setting, [value])}>
+          <Button size="sm" variant="soft" icon={<Icon.Check />} disabled={busy} onClick={() => onPreview(setting, [value])}>
             {t("config.perm.preview")}
           </Button>
         )}

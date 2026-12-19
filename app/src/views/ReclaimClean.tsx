@@ -177,7 +177,7 @@ export function CleanSheet({
             <Button size="sm" onClick={() => setAsking(null)} autoFocus>
               {t("reclaim.clean.keep")}
             </Button>
-            <Button size="sm" variant="danger" onClick={() => confirmInUse(asking.confirm)}>
+            <Button size="sm" variant="destructive" onClick={() => confirmInUse(asking.confirm)}>
               {t("reclaim.clean.moveAnyway")}
             </Button>
           </div>
@@ -200,7 +200,7 @@ export function CleanSheet({
           <>
             <Button onClick={onClose}>{t("reclaim.clean.cancel")}</Button>
             {preview.count > 0 && (
-              <Button variant="accent" icon={<Icon.Disk />} onClick={() => move(preview)} autoFocus>
+              <Button variant="soft" icon={<Icon.Disk />} onClick={() => move(preview)} autoFocus>
                 {t("reclaim.clean.move", { size: preview.size })}
               </Button>
             )}

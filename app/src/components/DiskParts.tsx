@@ -131,7 +131,7 @@ export function StartHereCard({ start, onMove }: { start: StartHere; onMove: () 
         <Button size="sm" onClick={() => void openReclaimTarget(target.id)} title={t("now.diskParts.showTitle")}>
           {t("now.diskParts.show")}
         </Button>
-        <Button size="sm" variant="accent" onClick={onMove} title={t("now.diskParts.moveTitle")}>
+        <Button size="sm" variant="soft" onClick={onMove} title={t("now.diskParts.moveTitle")}>
           {t("now.diskParts.move")}
         </Button>
       </div>

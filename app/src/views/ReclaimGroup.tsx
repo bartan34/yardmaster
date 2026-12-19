@@ -81,7 +81,7 @@ export function ReclaimGroup({
           />
         ) : (
           <div>
-            <Button variant="tint" onClick={() => setSheet(true)}>
+            <Button variant="secondary" onClick={() => setSheet(true)}>
               {t("reclaim.group.clean", { size: g.safe_label })}
             </Button>
           </div>

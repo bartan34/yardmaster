@@ -514,10 +514,10 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
           <Settings payload={config} onClose={() => setView("list")} />
         ) : (
           <>
-            {error && <Notice tone="danger">{error}</Notice>}
-            {config.error && <Notice tone="warn">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
+            {error && <Notice tone="destructive">{error}</Notice>}
+            {config.error && <Notice tone="warning">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
             {command && onPorts && (
-              <Notice tone="accent">
+              <Notice tone="primary">
                 <span className="tnum font-mono">↩</span>{" "}
                 {rich(
                   "shell.notice.command",
@@ -627,7 +627,7 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
                   {stopAll === "confirm" && (
                     <>
                       <Button onClick={() => setStopAll("idle")}>{t("common.cancel")}</Button>
-                      <Button variant="danger" icon={<Icon.Stop />} onClick={runStopAll} autoFocus>
+                      <Button variant="destructive" icon={<Icon.Stop />} onClick={runStopAll} autoFocus>
                         {t("shell.footer.stopAll")}
                       </Button>
                     </>
@@ -667,11 +667,11 @@ export function PortsView({ ports, config, mode, onOpenSettings, layout, headerA
   );
 }
 
-function Notice({ tone, children }: { tone: "danger" | "warn" | "accent"; children: React.ReactNode }) {
+function Notice({ tone, children }: { tone: "destructive" | "warning" | "primary"; children: React.ReactNode }) {
   const tones = {
-    danger: "bg-destructive/10 text-destructive-ink",
-    warn: "bg-primary/12 text-primary-ink",
-    accent: "bg-primary/10 text-primary-ink",
+    destructive: "bg-destructive/10 text-destructive-ink",
+    warning: "bg-primary/12 text-primary-ink",
+    primary: "bg-primary/10 text-primary-ink",
   };
   return <div className={`rise mx-3 mb-1 rounded-sm px-2.5 py-1.5 text-meta ${tones[tone]}`}>{children}</div>;
 }

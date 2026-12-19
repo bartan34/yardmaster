@@ -217,7 +217,7 @@ function Secrets({
           <p className="rounded-sm bg-destructive/10 px-2.5 py-1.5 text-meta text-destructive-ink">{state.message}</p>
         )}
         <div className="mt-1">
-          <Button variant="accent" onClick={() => scan()}>
+          <Button variant="soft" onClick={() => scan()}>
             {t("hygiene.scan.now")}
           </Button>
         </div>
@@ -359,7 +359,7 @@ function ArchiveReview({
           <>
             <Button onClick={onCancel}>{empty ? t("hygiene.ok") : t("hygiene.cancel")}</Button>
             {!empty && (
-              <Button variant="accent" onClick={() => onMove(preview)} autoFocus>
+              <Button variant="soft" onClick={() => onMove(preview)} autoFocus>
                 {t("hygiene.archive.move", { size: preview.size })}
               </Button>
             )}
