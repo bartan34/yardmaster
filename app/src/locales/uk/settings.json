@@ -351,5 +351,15 @@
   "prices.downloading": "",
   "prices.updated": "",
   "prices.none": "",
-  "prices.update": ""
+  "prices.update": "",
+  "savedHint": "",
+  "tab.limits": "",
+  "tab.notifications": "",
+  "limits.sources": "",
+  "limits.display": "",
+  "keychain.read": "",
+  "keychain.shared": "",
+  "codex.windowsNote": "",
+  "notices.title": "",
+  "menubar.dragHint": ""
 }
