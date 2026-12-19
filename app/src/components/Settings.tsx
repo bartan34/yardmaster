@@ -875,9 +875,9 @@ function Appearance({ settings, save }: TabProps) {
             value={settings.text_weight}
             onChange={(v) => void save({ text_weight: v })}
             options={[
-              { value: "light", label: <span className="font-regular">{t("settings.text.light")}</span> },
-              { value: "regular", label: <span className="font-medium">{t("settings.text.regular")}</span> },
-              { value: "bold", label: <span className="font-strong">{t("settings.text.bold")}</span> },
+              { value: "light", label: <span style={{ fontWeight: 450 }}>{t("settings.text.light")}</span> },
+              { value: "regular", label: <span style={{ fontWeight: 550 }}>{t("settings.text.regular")}</span> },
+              { value: "bold", label: <span style={{ fontWeight: 750 }}>{t("settings.text.bold")}</span> },
             ]}
           />
         </Field>

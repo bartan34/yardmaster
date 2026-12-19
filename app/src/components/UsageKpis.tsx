@@ -27,10 +27,8 @@ export function UsageStats({ page }: { page: UsagePage }) {
   const { t, lang } = useT();
   const kpis = page.kpis;
   const busiest = kpis.busiest;
-  const current = Math.max(
-    0,
-    page.buckets.findIndex((b) => b.current),
-  );
+  const flagged = page.buckets.findIndex((b) => b.current);
+  const current = flagged >= 0 ? flagged : Math.max(0, page.buckets.length - 1);
   return (
     <dl className="grid grid-cols-2 gap-x-5 gap-y-4 @[760px]:grid-cols-1 @[760px]:gap-y-0 @[760px]:divide-y @[760px]:divide-border">
       <Stat

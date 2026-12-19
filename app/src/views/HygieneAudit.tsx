@@ -39,6 +39,7 @@ export function Audit({
   const [audit, setAudit] = useState<AuditState>({ status: "idle" });
   const [picking, setPicking] = useState(false);
   const pickerRef = useRef<HTMLButtonElement>(null);
+  const reviewedKey = useRef<string | null>(null);
   const trash = useTrashMove(onMoved);
   const { t } = useT();
 
@@ -78,7 +79,7 @@ export function Audit({
   const moveDone = trash.flow.phase === "done" && trash.flow.result.result !== "nothing";
   const closeStage = () => {
     trash.close();
-    if (moveDone) {
+    if (moveDone && reviewedKey.current === picked) {
       setPicked(null);
       setAudit({ status: "idle" });
       onClearTarget();
@@ -112,7 +113,11 @@ export function Audit({
             size="sm"
             icon={<Icon.Trash />}
             disabled={!id || trash.open || audit.status !== "done"}
-            onClick={() => id && trash.review([id], title)}
+            onClick={() => {
+              if (!id) return;
+              reviewedKey.current = picked;
+              trash.review([id], title);
+            }}
             title={t("hygiene.group.archiveTitle")}
           >
             {t("hygiene.audit.trash")}

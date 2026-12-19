@@ -64,8 +64,8 @@ export function useTrashMove(onMoved: () => void): TrashMove {
     setFlow({ phase: "moving", title, preview });
     runPrune(preview.plan_id)
       .then((result) => {
-        if (!mounted.current) return;
-        if (seq.current === mine) setFlow({ phase: "done", title, result });
+        // The move already happened in Rust: always tell the owner, only skip local state.
+        if (mounted.current && seq.current === mine) setFlow({ phase: "done", title, result });
         moved.current();
       })
       .catch((e: unknown) => {

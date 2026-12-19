@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../components/icons";
 import { Button, Card, Notice, Select, SkeletonRows } from "../components/ui";
 import { useT } from "../i18n";
@@ -154,7 +154,7 @@ export function Credentials({
   const shownAgent = state.status === "done" ? state.agent : state.status === "scanning" ? (state.last?.agent ?? scan.agent) : scan.agent;
   const stale = payload !== null && shownAgent !== scan.agent;
   const groups = payload ? (newOnly ? payload.groups.filter((g) => g.is_new) : payload.groups) : [];
-  const chats = payload ? chatIds(payload.groups) : { ids: [], skipped: 0 };
+  const chats = payload ? chatIds(groups) : { ids: [], skipped: 0 };
   const agents: { value: AgentChoice; label: string }[] = [{ value: "all", label: t("hygiene.allAgents") }, ...KNOWN_AGENTS];
   const scanning = state.status === "scanning";
 
@@ -318,7 +318,7 @@ function CredRow({
 }) {
   const { t } = useT();
   const fp = group.fingerprint || null;
-  const hitsId = `hy-hits-${group.key}`;
+  const hitsId = `hy-hits-${useId()}`;
   // State as a wash and a full ring, never a side stripe.
   const surface = group.is_new
     ? "bg-primary/7 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_26%,transparent)]"

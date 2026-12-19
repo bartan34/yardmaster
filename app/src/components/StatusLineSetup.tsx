@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { applyWrite, copyText, limitsRelay, planStatusline } from "../lib/ipc";
 import type { RelayStatus, WritePreview } from "../types";
@@ -20,6 +20,7 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
   const [copied, setCopied] = useState<"line" | "command" | null>(null);
   const [flow, setFlow] = useState<WriteFlow>({ phase: "idle" });
   const [guide, setGuide] = useState(false);
+  const planSeq = useRef(0);
 
   const refresh = useCallback(() => {
     limitsRelay()
@@ -46,12 +47,18 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
   };
   const plan = (undo: boolean) => {
     setGuide(false);
+    const mine = ++planSeq.current;
     setFlow({ phase: "planning", label: undo ? t("settings.statusline.checkingUndo") : t("settings.statusline.checking") });
     planStatusline(undo)
-      .then((preview) => setFlow({ phase: "preview", preview, note: t("settings.statusline.note") }))
-      .catch((e: unknown) => setFlow({ phase: "failed", message: String(e), at: "plan" }));
+      .then((preview) => {
+        if (planSeq.current === mine) setFlow({ phase: "preview", preview, note: t("settings.statusline.note") });
+      })
+      .catch((e: unknown) => {
+        if (planSeq.current === mine) setFlow({ phase: "failed", message: String(e), at: "plan" });
+      });
   };
   const apply = (preview: WritePreview, note: string) => {
+    planSeq.current += 1;
     setFlow({ phase: "applying", preview, note });
     applyWrite(preview.plan_id)
       .then((result) => {
@@ -113,7 +120,14 @@ export function StatusLineSetup({ withCopy }: { withCopy: boolean }) {
         </div>
       )}
       {guide && !relay.installed && <RelayGuide relay={relay} onClose={() => setGuide(false)} />}
-      <WritePanel flow={flow} onApply={apply} onClose={() => setFlow({ phase: "idle" })} />
+      <WritePanel
+        flow={flow}
+        onApply={apply}
+        onClose={() => {
+          planSeq.current += 1;
+          setFlow({ phase: "idle" });
+        }}
+      />
     </div>
   );
 }

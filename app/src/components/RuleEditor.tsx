@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
@@ -33,6 +33,11 @@ export function RuleEditor({
 }) {
   const { t } = useT();
   const area = useRef<HTMLTextAreaElement>(null);
+  const loaded = editor.phase === "editing";
+  // The dialog reads initialFocus only on first mount (the loading sheet), so focus once loaded.
+  useEffect(() => {
+    if (loaded) area.current?.focus();
+  }, [loaded]);
   if (editor.phase === "loading") {
     const label = t("config.ruleEditor.opening", { file: editor.file });
     return (

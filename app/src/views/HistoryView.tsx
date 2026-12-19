@@ -202,7 +202,7 @@ export function HistoryView({
       ? t("history.subtitle.searching", { counted })
       : content.status === "error"
         ? t("history.subtitle.error", { counted, message: content.message })
-        : content.status === "done"
+        : hits && content.status === "done"
           ? t("history.subtitle.summary", { counted, summary: content.summary })
           : t("history.subtitle.newest", { counted });
 

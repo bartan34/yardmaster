@@ -49,10 +49,8 @@ export function UsageHero({
   const change = useChangeLine(page.kpis, range);
   const countKpi = COUNTS.find((c) => c.value === count)?.kpi ?? "usage.page.count.allKpi";
   const shown = page.agents.filter((a) => !a.hidden && a.counted > 0).map((a) => agentId(a.agent));
-  const current = Math.max(
-    0,
-    page.buckets.findIndex((b) => b.current),
-  );
+  const flagged = page.buckets.findIndex((b) => b.current);
+  const current = flagged >= 0 ? flagged : Math.max(0, page.buckets.length - 1);
   const tip = (i: number) => {
     const b = page.buckets[i];
     if (!b) return { title: "", rows: [] };

@@ -126,7 +126,7 @@ function ToolLimits({ limits, now, arranging }: { limits: UsageLimits; now: numb
               : t("usage.limits.notUsedLately")}
           </span>
         </button>
-        <CardMenu title={limits.title} />
+        {arranging && <CardMenu title={limits.title} />}
       </Card>
     );
   }
@@ -156,7 +156,7 @@ function SideOff({ limits, arranging }: { limits: UsageLimits; arranging: boolea
       <div className="flex items-center justify-between gap-2">
         <ToolName limits={limits} quiet />
         <span className="inline-flex items-center gap-1">
-          <CardMenu title={limits.title} />
+          {arranging && <CardMenu title={limits.title} />}
           <Button
             size="xs"
             variant="soft"
