@@ -4,10 +4,12 @@
 // first, then `pnpm shots` (everything), `pnpm shots landing`, `pnpm shots docs`, or
 // `pnpm shots docs now-ports reclaim-trash` (some shots by name). Node 22+.
 //
-// Landing figures go to public/shots/<name>-dark.webp (og-dark.png for link previews); docs figures to
-// public/shots/docs/<name>-<scheme>.webp. A shot's `steps` run in the page in order
-// after it settles; each is an expression over the helpers in shot-steps.js, e.g.
-// `click("Risks")`, `scrollTo("Agents")`, `type("input", "rate limiter")`.
+// Landing figures go to public/shots/<name>-dark.webp, docs figures to
+// public/shots/docs/<name>-<scheme>.webp. The picture for link previews
+// (og-dark.png) is not the app but a page of its own, og-card.html. A shot's `steps`
+// run in the page in order after it settles; each is an expression over the helpers
+// in shot-steps.js, e.g. `click("Risks")`, `scrollTo("Agents")`,
+// `type("input", "rate limiter")`.
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -51,8 +53,9 @@ const LANDING = [
   // so check it after a recapture.
   { name: "hygiene", ...tab("hygiene"), ...DARK, steps: [...SCAN, "click('GitHub token')", "blur()"] },
   { name: "config", ...tab("config"), ...DARK, steps: ["click('Skills')"] },
-  // Link previews (og:image): PNG, the size social sites crop to.
-  { name: "og", url: tab("now").url, width: 1200, height: 630, format: "png", ...DARK },
+  // Link previews (og:image): og-card.html, the headline beside the `now` capture
+  // above (so it comes after it), as a PNG at the size social sites crop to.
+  { name: "og", page: new URL("./og-card.html", import.meta.url).href, width: 1200, height: 630, scale: 1, format: "png", ...DARK },
 ];
 
 const DOCS = [
@@ -216,13 +219,13 @@ async function capture(shot, scheme) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: shot.width,
       height: shot.height,
-      deviceScaleFactor: 2,
+      deviceScaleFactor: shot.scale ?? 2,
       mobile: false,
     });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: scheme }],
     });
-    await cdp.send("Page.navigate", { url: APP + shot.url });
+    await cdp.send("Page.navigate", { url: shot.page ?? APP + shot.url });
     await sleep(2500); // first scan + skeleton settle in the mock backend
     await cdp.send("Runtime.evaluate", { expression: HELPERS });
     for (const expression of shot.steps ?? []) await step(cdp, expression);

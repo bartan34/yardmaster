@@ -2,6 +2,10 @@
 import { Landing } from "../Landing";
 import { GITHUB, type Contributor } from "../content";
 import "../styles/landing.css";
+// The two fonts the first screen is set in (the files landing.css loads for Latin
+// text), fetched early so the headline does not wait for the stylesheet.
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import geistMono from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url";
 
 /* The contributor wall, read from GitHub when the site builds. A token in
    GITHUB_TOKEN (optional) raises the rate limit; without network, or while the
@@ -45,7 +49,7 @@ const DESCRIPTION =
   "See which AI coding agents are running on your machine and the ports, tokens, and disk each one holds, then clean up after them. Free, open source, no account.";
 const SOCIAL = "Mission control for the AI coding agents on your machine. Live sessions, ports, disk, and tokens. Open source, no account.";
 const IMAGE = `${SITE}shots/og-dark.png`;
-const IMAGE_ALT = "The Yardmaster app: live AI coding agent sessions with the ports, tokens, and disk each one holds.";
+const IMAGE_ALT = "Yardmaster, mission control for the AI coding agents on your machine, beside the app's Now screen: live sessions, ports, tokens, and plan limits.";
 
 /* Structured data: what the page is about, for search engines. No rating and no
    version: only what stays true between releases. */
@@ -95,6 +99,8 @@ const structuredJson = JSON.stringify(structured).replace(/</g, "\\u003c");
     <link rel="canonical" href={SITE} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-256.png" />
+    <link rel="preload" as="font" type="font/woff2" href={geistMono} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={geist} crossorigin />
     <link rel="preload" as="image" href="/shots/now-dark.webp" type="image/webp" fetchpriority="high" />
     <meta property="og:site_name" content="Yardmaster" />
     <meta property="og:locale" content="en_US" />
