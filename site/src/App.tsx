@@ -13,18 +13,16 @@ import type { Contributor } from "./content";
 export function App({ contributors }: { contributors: Contributor[] | null }) {
   return (
     <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <Nav />
-      <main>
+      <main id="main">
         <Hero />
-        <hr className="rule" />
         <WorksWith />
-        <hr className="rule" />
         <Features />
-        <hr className="rule" />
-        <AskAgent />
-        <hr className="rule" />
         <Interfaces />
-        <hr className="rule" />
+        <AskAgent />
         <Safety />
         <OpenSource contributors={contributors} />
         <Closing />

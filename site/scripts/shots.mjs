@@ -1,9 +1,10 @@
 // Captures the real app UI (app `pnpm dev` with fixture data on :1420) with headless
-// Chrome over the DevTools protocol, in dark and light. Run `pnpm --dir ../app dev`
+// Chrome over the DevTools protocol: the docs figures in dark and light, the landing
+// figures in dark. Run `pnpm --dir ../app dev`
 // first, then `pnpm shots` (everything), `pnpm shots landing`, `pnpm shots docs`, or
 // `pnpm shots docs now-ports reclaim-trash` (some shots by name). Node 22+.
 //
-// Landing figures go to public/shots/<name>-<scheme>.webp (og-dark.png for link previews); docs figures to
+// Landing figures go to public/shots/<name>-dark.webp (og-dark.png for link previews); docs figures to
 // public/shots/docs/<name>-<scheme>.webp. A shot's `steps` run in the page in order
 // after it settles; each is an expression over the helpers in shot-steps.js, e.g.
 // `click("Risks")`, `scrollTo("Agents")`, `type("input", "rate limiter")`.
@@ -28,25 +29,26 @@ const SCAN = ["click('Scan now')", "sleep(1800)"];
 const TOP = "document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; })";
 const SKILL_FIELD = "input[placeholder^='owner/repo']";
 
+// The landing page is dark only, so its figures are captured in dark only.
+const DARK = { schemes: ["dark"] };
 const LANDING = [
-  // The tray popover, one capture per tab (the landing's menu-bar demo switches them).
-  { name: "pop-now", ...POP_TALL },
-  { name: "pop-limits", ...POP_TALL, steps: ["click('Limits')"] },
-  { name: "pop-sessions", ...POP_TALL, steps: ["click('Sessions')"] },
-  { name: "pop-ports", ...POP_TALL, steps: ["click('Ports')"] },
-  { name: "pop-tokens", ...POP_TALL, steps: ["click('Tokens')"] },
-  { name: "pop-disk", ...POP_TALL, steps: ["click('Disk')"] },
-  { name: "now", ...tab("now") },
-  // The hero tour (components/landing/Tour.tsx) also uses `now` and `reclaim`; its
-  // camera boxes are percentages of these captures, so check them after a recapture.
-  { name: "now-open", ...tab("now"), steps: ["scrollTo('Agents')", "click('Add a health check endpoint')", "blur()"] },
-  { name: "reclaim", ...tab("reclaim") },
-  { name: "history", ...tab("history") },
-  { name: "usage", ...tab("usage") },
-  { name: "hygiene", ...tab("hygiene"), steps: [...SCAN, "click('GitHub token')", "blur()"] },
-  { name: "config", ...tab("config"), steps: ["click('Skills')"] },
+  // The tray popover: the hero (Now) and the tray tile (Limits, Disk).
+  { name: "pop-now", ...POP_TALL, ...DARK },
+  { name: "pop-limits", ...POP_TALL, ...DARK, steps: ["click('Limits')"] },
+  { name: "pop-disk", ...POP_TALL, ...DARK, steps: ["click('Disk')"] },
+  // The main window: the hero (Now) and one capture per feature tab.
+  { name: "now", ...tab("now"), ...DARK },
+  { name: "now-open", ...tab("now"), ...DARK, steps: ["scrollTo('Agents')", "click('Add a health check endpoint')", "blur()"] },
+  { name: "reclaim", ...tab("reclaim"), ...DARK },
+  { name: "history", ...tab("history"), ...DARK },
+  { name: "usage", ...tab("usage"), ...DARK },
+  // The Safety section also shows a piece of `hygiene` (the finding with its masked
+  // value): `.crop` in styles/landing.css places it in percentages of this capture,
+  // so check it after a recapture.
+  { name: "hygiene", ...tab("hygiene"), ...DARK, steps: [...SCAN, "click('GitHub token')", "blur()"] },
+  { name: "config", ...tab("config"), ...DARK, steps: ["click('Skills')"] },
   // Link previews (og:image): PNG, the size social sites crop to.
-  { name: "og", url: tab("now").url, width: 1200, height: 630, format: "png", schemes: ["dark"] },
+  { name: "og", url: tab("now").url, width: 1200, height: 630, format: "png", ...DARK },
 ];
 
 const DOCS = [
