@@ -3,6 +3,7 @@ import { setPanelOpacityPreview } from "../hooks/useAppearance";
 import { usePointerReorder } from "../hooks/usePointerReorder";
 import { LOCALES, pickerLocales, resolveLanguage, t as tt, useT } from "../i18n";
 import { keyCap } from "../lib/keys";
+import { ViewHeader } from "../views/ViewHeader";
 import { IS_WINDOWS } from "./RelayGuide";
 import { StatusLineSetup } from "./StatusLineSetup";
 import { fetchedLabel, usePriceStatus } from "./PricesSheet";
@@ -47,7 +48,23 @@ import {
   type VendorFetchStatus,
 } from "../types";
 import { Icon, Mark } from "./icons";
-import { Button, Field, IconButton, Kbd, Segmented, Slider, Stepper, Swatches, Switch } from "./ui";
+import {
+  Button,
+  Card,
+  Checkbox,
+  Field,
+  IconButton,
+  Kbd,
+  Notice,
+  SectionLabel,
+  Segmented,
+  Slider,
+  Stepper,
+  Swatches,
+  Switch,
+  TabBar,
+  TextInput,
+} from "./ui";
 
 interface Props {
   payload: ConfigPayload;
@@ -57,7 +74,7 @@ interface Props {
 
 const TRANSLATING_URL = "https://github.com/bartan34/yardmaster/blob/main/docs/translating.md";
 
-type Tab = "general" | "appearance" | "menubar" | "keys";
+type Tab = "general" | "appearance" | "menubar" | "limits" | "notifications" | "keys";
 
 /** The accent swatches; call while rendering so the names follow the language. */
 function accentOptions(): { value: Accent; color: string; title: string }[] {
@@ -72,6 +89,10 @@ function accentOptions(): { value: Accent; color: string; title: string }[] {
   ];
 }
 
+/**
+ * Settings (C · Studio, option 1): one page, pill tabs, a centred column of cards. Every
+ * change saves at once through `patchSettings`; Rust owns what each setting does.
+ */
 export function Settings({ payload, onClose }: Props) {
   const { t } = useT();
   const settings = payload.config.app;
@@ -88,41 +109,105 @@ export function Settings({ payload, onClose }: Props) {
       });
   };
 
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "general", label: t("settings.tab.general") },
+    { value: "appearance", label: t("settings.tab.appearance") },
+    { value: "menubar", label: t("settings.tab.menubar") },
+    { value: "limits", label: t("settings.tab.limits") },
+    { value: "notifications", label: t("settings.tab.notifications") },
+    { value: "keys", label: t("settings.tab.keys") },
+  ];
+
   return (
-    <main className="scroll rise flex-1 overflow-y-auto px-3 pb-3">
-      <div className="flex items-center justify-between pt-1 pb-2">
-        <h2 className="text-title font-semibold tracking-[-0.01em] text-foreground">{t("settings.title")}</h2>
-        {onClose && <Button onClick={onClose}>{t("settings.done")}</Button>}
-      </div>
-      <div className="flex justify-center pb-1">
-        <Segmented<Tab>
-          label={t("settings.sectionLabel")}
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "general", label: t("settings.tab.general") },
-            { value: "appearance", label: t("settings.tab.appearance") },
-            { value: "menubar", label: t("settings.tab.menubar") },
-            { value: "keys", label: t("settings.tab.keys") },
-          ]}
-        />
-      </div>
+    <main className="scroll rise flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {onClose ? (
+        <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-2">
+          <h2 className="text-title font-strong tracking-[-0.01em] text-foreground">{t("settings.title")}</h2>
+          <Button onClick={onClose}>{t("settings.done")}</Button>
+        </div>
+      ) : (
+        <ViewHeader title={t("settings.title")} subtitle={t("settings.savedHint")} />
+      )}
 
-      {problem && <Problem>{problem}</Problem>}
+      <div className={`pb-4 ${onClose ? "px-3" : "px-[var(--view-pad)]"}`}>
+        <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
+          {/* Six pills are wider than the popover: the row scrolls sideways there. */}
+          <div className="seg-scroll -mx-1 flex overflow-x-auto px-1 py-0.5">
+            <div className="mx-auto">
+              <TabBar<Tab> variant="pills" label={t("settings.sectionLabel")} value={tab} tabs={tabs} onChange={setTab} />
+            </div>
+          </div>
 
-      {tab === "general" && <General settings={settings} save={save} />}
-      {tab === "appearance" && <Appearance settings={settings} save={save} />}
-      {tab === "menubar" && <MenuBar settings={settings} save={save} />}
-      {tab === "keys" && <Keys payload={payload} />}
+          {problem && <Notice tone="destructive">{problem}</Notice>}
+
+          <div role="tabpanel" aria-label={tabs.find((x) => x.value === tab)?.label} className="rise flex flex-col gap-3">
+            {tab === "general" && <General settings={settings} save={save} />}
+            {tab === "appearance" && <Appearance settings={settings} save={save} />}
+            {tab === "menubar" && <MenuBar settings={settings} save={save} />}
+            {tab === "limits" && <Limits settings={settings} save={save} />}
+            {tab === "notifications" && <Notifications settings={settings} save={save} />}
+            {tab === "keys" && <Keys payload={payload} settings={settings} save={save} />}
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
 
 type Save = (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) => Promise<boolean>;
+type TabProps = { settings: AppSettings; save: Save };
 
-function General({ settings, save }: { settings: AppSettings; save: Save }) {
+/* ------------------------------------------------------------------ frame */
+
+/**
+ * One group of settings: a card with a glyph, a title, and something on the right; an
+ * optional line under the title; the rows; and an optional footnote under a hairline.
+ */
+function Group({
+  title,
+  icon,
+  trailing,
+  sub,
+  foot,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  trailing?: ReactNode;
+  sub?: ReactNode;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Card padding="none" aria-label={title}>
+      <div className="flex min-h-11 items-center gap-2.5 px-4 pt-3">
+        {icon && <span className="inline-flex shrink-0 text-muted-foreground [&>svg]:h-4 [&>svg]:w-4">{icon}</span>}
+        <h3 className="min-w-0 flex-1 text-title font-strong tracking-[-0.01em] text-foreground">{title}</h3>
+        {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
+      </div>
+      {sub && <p className="px-4 pt-1 text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{sub}</p>}
+      <div className="flex flex-col gap-1 px-4 pt-1.5 pb-3">{children}</div>
+      {foot && (
+        <div className="border-t border-border px-4 py-2.5 text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{foot}</div>
+      )}
+    </Card>
+  );
+}
+
+/** A heading for a few rows inside one card. */
+function SubHead({ children }: { children: ReactNode }) {
+  return <h4 className="pt-3 pb-0.5 text-meta font-strong text-soft-foreground">{children}</h4>;
+}
+
+/** A small note in the flow of a card. */
+function Note({ children }: { children: ReactNode }) {
+  return <p className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{children}</p>;
+}
+
+/* ------------------------------------------------------------------ general */
+
+function General({ settings, save }: TabProps) {
   const { t } = useT();
-  const [shortcut, setShortcut] = useState(settings.shortcut ?? "");
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   const [autostartError, setAutostartError] = useState<string | null>(null);
   const [build, setBuild] = useState<AppVersion | null>(null);
@@ -134,19 +219,10 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
   }, []);
 
   useEffect(() => {
-    setShortcut(settings.shortcut ?? "");
-  }, [settings.shortcut]);
-
-  useEffect(() => {
     autostartEnabled()
       .then(setAutostartState)
       .catch((e: unknown) => setAutostartError(String(e)));
   }, []);
-
-  const applyShortcut = () => {
-    const next = shortcut.trim() === "" ? null : shortcut.trim();
-    if (next !== settings.shortcut) void save({ shortcut: next });
-  };
 
   const toggleAutostart = (next: boolean) => {
     setAutostartError(null);
@@ -155,101 +231,21 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
       .catch((e: unknown) => setAutostartError(String(e)));
   };
 
+  // The saved language may be one the picker no longer offers; keep showing it as chosen.
+  const offered = pickerLocales();
+  const language = settings.language;
+  const languageOptions: { value: string; label: string }[] = [
+    { value: "system", label: t("settings.language.system", { name: LOCALES.find((l) => l.code === resolveLanguage("system"))?.native ?? "English" }) },
+    ...offered.map((l) => ({ value: l.code, label: l.native })),
+  ];
+  if (language !== "system" && !offered.some((l) => l.code === language)) {
+    languageOptions.push({ value: language, label: LOCALES.find((l) => l.code === language)?.native ?? language });
+  }
+  const resolved = resolveLanguage(language);
+
   return (
-    <div className="rise">
-      <Section title={t("settings.shortcut.title")}>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={shortcut}
-            onChange={(e) => setShortcut(e.target.value)}
-            onBlur={applyShortcut}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            }}
-            placeholder={t("settings.shortcut.disabled")}
-            spellCheck={false}
-            className="h-7 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
-          />
-          <span className="text-fine text-muted-foreground">{t("settings.shortcut.toggles")}</span>
-        </div>
-        <p className="text-fine leading-snug text-muted-foreground">
-          {t("settings.shortcut.hint")}
-        </p>
-      </Section>
-
-      <Section title={t("settings.notifications.title")}>
-        <Switch
-          label={t("settings.notifications.newPort")}
-          hint={t("settings.notifications.newPortHint")}
-          checked={settings.notify_new_ports}
-          onChange={(v) => void save({ notify_new_ports: v })}
-        />
-        <Switch
-          label={t("settings.notifications.orphan")}
-          hint={t("settings.notifications.orphanHint")}
-          checked={settings.notify_orphans}
-          onChange={(v) => void save({ notify_orphans: v })}
-        />
-        <Switch
-          label={t("settings.notifications.agent")}
-          hint={t("settings.notifications.agentHint")}
-          checked={settings.notify_agents}
-          onChange={(v) => void save({ notify_agents: v })}
-        />
-        <Switch
-          label={t("settings.notifications.quota")}
-          hint={t("settings.notifications.quotaHint")}
-          checked={settings.notify_quota}
-          onChange={(v) => void save({ notify_quota: v })}
-        />
-      </Section>
-
-      <Section title={t("settings.hygiene.title")}>
-        <Field
-          label={t("settings.hygiene.scan")}
-          hint={t("settings.hygiene.scanHint")}
-          stack
-        >
-          <Segmented
-            label={t("settings.hygiene.scan")}
-            value={settings.hygiene_scan}
-            onChange={(v) => void save({ hygiene_scan: v })}
-            options={[
-              { value: "off", label: t("settings.off") },
-              { value: "six_hours", label: t("settings.hygiene.sixHours") },
-              { value: "daily", label: t("settings.hygiene.daily") },
-              { value: "weekly", label: t("settings.hygiene.weekly") },
-            ]}
-          />
-        </Field>
-        <Switch
-          label={t("settings.hygiene.notify")}
-          hint={t("settings.hygiene.notifyHint")}
-          checked={settings.notify_hygiene}
-          disabled={settings.hygiene_scan === "off"}
-          onChange={(v) => void save({ notify_hygiene: v })}
-        />
-      </Section>
-
-      <ReclaimSettings settings={settings} save={save} />
-
-      <LimitsSettings settings={settings} save={save} />
-
-      <ClaudeLimits />
-
-      <PricesSettings />
-
-      <Section title={t("settings.list.title")}>
-        <Switch
-          label={t("settings.list.showHidden")}
-          checked={settings.show_hidden}
-          onChange={(v) => void save({ show_hidden: v })}
-        />
-      </Section>
-
-      <Section title={t("settings.startup.title")}>
+    <>
+      <Group title={t("settings.startup.title")} icon={<Icon.Bolt />}>
         <Switch
           label={t("settings.startup.login")}
           checked={autostart ?? false}
@@ -257,10 +253,37 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
           onChange={toggleAutostart}
         />
         {autostartError && <Problem>{autostartError}</Problem>}
-      </Section>
+        <Field label={t("settings.language.label")} hint={resolved !== "en" ? t("settings.language.coreNote") : undefined}>
+          <Segmented<string>
+            label={t("settings.language.title")}
+            value={language}
+            onChange={(v) => void save({ language: v })}
+            options={languageOptions}
+            overflow="menu"
+          />
+        </Field>
+        <p className="text-meta">
+          <button
+            type="button"
+            onClick={() => void openInBrowser(TRANSLATING_URL).catch(() => undefined)}
+            className="inline-flex items-center gap-1 rounded-sm text-primary-ink underline-offset-2 hover:underline"
+          >
+            <Icon.Globe />
+            {t("settings.language.help")}
+          </button>
+        </p>
+      </Group>
 
-      <Section title={t("settings.whatIsThis.title")}>
-        <Field label={t("settings.whatIsThis.ask")} hint={t("settings.whatIsThis.askHint")} stack>
+      <Group title={t("settings.list.title")} icon={<Icon.Layers />}>
+        <Switch
+          label={t("settings.list.showHidden")}
+          checked={settings.show_hidden}
+          onChange={(v) => void save({ show_hidden: v })}
+        />
+      </Group>
+
+      <Group title={t("settings.whatIsThis.title")} icon={<Icon.Sparkle />} sub={t("settings.whatIsThis.askHint")}>
+        <Field label={t("settings.whatIsThis.ask")} stack>
           <Segmented
             label={t("settings.whatIsThis.assistant")}
             value={settings.assistant}
@@ -284,16 +307,22 @@ function General({ settings, save }: { settings: AppSettings; save: Save }) {
             ]}
           />
         </Field>
-      </Section>
+      </Group>
+
+      <ReclaimSettings settings={settings} save={save} />
+
+      <PricesSettings />
 
       {build && (
-        <p className="border-t border-border py-3 text-meta text-muted-foreground">
+        <p className="px-1 pt-1 text-center text-meta text-muted-foreground">
           {t("settings.buildLine", { version: build.version, build: build.build })}
         </p>
       )}
-    </div>
+    </>
   );
 }
+
+/* ------------------------------------------------------------------ limits */
 
 /** The hint under a limits source; call while rendering. */
 function sourceHint(source: LimitsSource): string {
@@ -311,143 +340,6 @@ function sourceHint(source: LimitsSource): string {
   }
 }
 
-/** Where Claude Code's limits come from and how the limits are shown. Rust fetches; this only picks. */
-function LimitsSettings({ settings, save }: { settings: AppSettings; save: Save }) {
-  const { t, rich } = useT();
-  const [status, setStatus] = useState<ClaudeFetchStatus | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
-
-  const load = () => {
-    claudeLimitsStatus()
-      .then(setStatus)
-      .catch((e: unknown) => setStatusError(String(e)));
-  };
-  useEffect(load, []);
-
-  const source = settings.claude_limits_source;
-  return (
-    <Section title={t("settings.limits.title")}>
-      <Field label={t("settings.limits.claudeSource")} hint={sourceHint(source)} stack>
-        <Segmented
-          label={t("settings.limits.claudeSourceLabel")}
-          value={source}
-          onChange={(v) => void save({ claude_limits_source: v }).then((ok) => { if (ok) load(); })}
-          options={[
-            { value: "auto", label: t("settings.limits.auto"), title: t("settings.limits.recommended") },
-            { value: "oauth", label: "OAuth" },
-            // The CLI source needs `script` (macOS, Linux); Windows has none.
-            ...(IS_WINDOWS ? [] : [{ value: "cli" as const, label: "CLI" }]),
-            { value: "web", label: t("settings.limits.web") },
-            { value: "off", label: t("settings.limits.statusLineOnly") },
-          ]}
-        />
-      </Field>
-      <ClaudeFolderField settings={settings} save={save} />
-      {status?.keychain && <KeychainField settings={settings} save={save} />}
-      <Field label={t("settings.limits.refresh")} stack>
-        <Segmented
-          label={t("settings.limits.refreshLabel")}
-          value={settings.limits_refresh}
-          onChange={(v) => void save({ limits_refresh: v })}
-          options={[
-            { value: "manual", label: t("settings.limits.manual") },
-            { value: "one_minute", label: t("settings.limits.min", { count: 1 }) },
-            { value: "two_minutes", label: t("settings.limits.min", { count: 2 }) },
-            { value: "five_minutes", label: t("settings.limits.min", { count: 5 }) },
-            { value: "fifteen_minutes", label: t("settings.limits.min", { count: 15 }) },
-            { value: "thirty_minutes", label: t("settings.limits.min", { count: 30 }) },
-          ]}
-        />
-      </Field>
-      <Field label={t("settings.limits.show")}>
-        <Segmented
-          label={t("settings.limits.showLabel")}
-          value={settings.limits_show}
-          onChange={(v) => void save({ limits_show: v })}
-          options={[
-            { value: "used", label: t("settings.limits.used") },
-            { value: "left", label: t("settings.limits.left") },
-          ]}
-        />
-      </Field>
-      <Field label={t("settings.limits.resetTime")}>
-        <Segmented
-          label={t("settings.limits.resetStyle")}
-          value={settings.reset_style}
-          onChange={(v) => void save({ reset_style: v })}
-          options={[
-            { value: "countdown", label: t("settings.limits.countdown") },
-            { value: "clock", label: t("settings.limits.clock") },
-          ]}
-        />
-      </Field>
-      <Switch
-        label={t("settings.limits.pace")}
-        hint={t("settings.limits.paceHint")}
-        checked={settings.show_pace}
-        onChange={(v) => void save({ show_pace: v })}
-      />
-      {(source === "web" || source === "auto") && (
-        <PastedSecret
-          label={t("settings.limits.sessionKey")}
-          placeholder="sessionKey"
-          saved={status?.session_key_saved === true}
-          store={setClaudeSessionKey}
-          onSaved={load}
-        >
-          {t("settings.limits.sessionKeyHelp")}
-        </PastedSecret>
-      )}
-      {status && (
-        <p className="text-fine leading-snug text-muted-foreground">
-          {t("settings.limits.status", {
-            cli: status.cli_found ? t("settings.limits.found") : t("settings.limits.notFound"),
-            signin: status.credentials_file
-              ? t("settings.limits.signinFile")
-              : status.keychain
-                ? t("settings.limits.signinKeychain")
-                : t("settings.limits.signinNone"),
-          })}
-          {!status.credentials_file && !status.keychain && (
-            <>
-              {". "}
-              {rich("settings.limits.signinFix", {}, { m: (s) => <span className="font-mono">{s}</span> })}
-            </>
-          )}
-        </p>
-      )}
-      {statusError && <Problem>{statusError}</Problem>}
-      <OtherVendorLimits settings={settings} save={save} keychainShown={status?.keychain === true} />
-    </Section>
-  );
-}
-
-/**
- * One Keychain setting for every sign-in Yardmaster may read there: Claude Code's, and
- * the key Cursor encrypts its sign-in with. Shown once, by whichever source needs it.
- */
-function KeychainField({ settings, save }: { settings: AppSettings; save: Save }) {
-  const { t } = useT();
-  return (
-    <Field
-      label={t("settings.keychain.title")}
-      hint={t("settings.keychain.hint")}
-      stack
-    >
-      <Segmented
-        label={t("settings.keychain.title")}
-        value={settings.keychain_access}
-        onChange={(v) => void save({ keychain_access: v })}
-        options={[
-          { value: "never", label: t("settings.keychain.never") },
-          { value: "on_click", label: t("settings.keychain.onOpen") },
-          { value: "always", label: t("settings.keychain.always") },
-        ]}
-      />
-    </Field>
-  );
-}
-
 /** The hint under the Cursor source; call while rendering. */
 function cursorHint(source: CursorLimitsSource): string {
   switch (source) {
@@ -461,97 +353,233 @@ function cursorHint(source: CursorLimitsSource): string {
 }
 
 /**
- * Cursor's plan usage, Gemini's quota (the Gemini app, gemini.google.com) and Codex's
- * free limit resets: all live only on the vendor's side, so all are off until picked here. Rust fetches (`vendor_fetch`); this only picks.
+ * Settings → Limits: where each tool's plan limits come from, the one Keychain setting
+ * they share, how limits are shown, and the Claude Code status line. Rust fetches
+ * (`claude_limits`, `vendor_fetch`); this only picks. Pasted secrets go in and never
+ * come back: the UI learns only whether one is saved.
  */
-function OtherVendorLimits({
-  settings,
-  save,
-  keychainShown,
-}: {
-  settings: AppSettings;
-  save: Save;
-  /** The Claude Code fields already show the Keychain setting. */
-  keychainShown: boolean;
-}) {
-  const { t } = useT();
-  const [status, setStatus] = useState<VendorFetchStatus | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
-  const load = () => {
-    vendorLimitsStatus()
-      .then(setStatus)
-      .catch((e: unknown) => setStatusError(String(e)));
-  };
-  useEffect(load, []);
+function Limits({ settings, save }: TabProps) {
+  const { t, rich } = useT();
+  const [claude, setClaude] = useState<ClaudeFetchStatus | null>(null);
+  const [claudeError, setClaudeError] = useState<string | null>(null);
+  const [vendor, setVendor] = useState<VendorFetchStatus | null>(null);
+  const [vendorError, setVendorError] = useState<string | null>(null);
 
+  const loadClaude = () => {
+    claudeLimitsStatus()
+      .then(setClaude)
+      .catch((e: unknown) => setClaudeError(String(e)));
+  };
+  const loadVendor = () => {
+    vendorLimitsStatus()
+      .then(setVendor)
+      .catch((e: unknown) => setVendorError(String(e)));
+  };
+  useEffect(loadClaude, []);
+  useEffect(loadVendor, []);
+
+  const saveThen = (patch: Partial<AppSettings>, reload: () => void) =>
+    void save(patch).then((ok) => {
+      if (ok) reload();
+    });
+
+  const source = settings.claude_limits_source;
   const cursor = settings.cursor_limits_source;
+  // One Keychain setting for every sign-in Yardmaster may read there: Claude Code's, and
+  // the key Cursor encrypts its sign-in with. Shown once, when either needs it.
+  const keychain = claude?.keychain === true || (cursor === "app" && vendor?.cursor_keychain === true);
+
   return (
     <>
-      <Field label={t("settings.cursor.source")} hint={cursorHint(cursor)} stack>
-        <Segmented
-          label={t("settings.cursor.sourceLabel")}
-          value={cursor}
-          onChange={(v) => void save({ cursor_limits_source: v }).then((ok) => { if (ok) load(); })}
-          options={[
-            { value: "off", label: t("settings.off") },
-            { value: "app", label: t("settings.cursor.app") },
-            { value: "cookie", label: t("settings.cursor.cookie") },
-          ]}
+      <SectionLabel>{t("settings.limits.sources")}</SectionLabel>
+      {claudeError && <Notice tone="destructive">{claudeError}</Notice>}
+      {vendorError && <Notice tone="destructive">{vendorError}</Notice>}
+
+      <Group
+        title="Claude Code"
+        icon={<Icon.LimitRing />}
+        foot={
+          claude && (
+            <span className="inline-flex items-start gap-1.5">
+              <span className="mt-px inline-flex shrink-0">
+                <Icon.Terminal />
+              </span>
+              <span>
+                {t("settings.limits.status", {
+                  cli: claude.cli_found ? t("settings.limits.found") : t("settings.limits.notFound"),
+                  signin: claude.credentials_file
+                    ? t("settings.limits.signinFile")
+                    : claude.keychain
+                      ? t("settings.limits.signinKeychain")
+                      : t("settings.limits.signinNone"),
+                })}
+                {!claude.credentials_file && !claude.keychain && (
+                  <>
+                    {". "}
+                    {rich("settings.limits.signinFix", {}, { m: (s) => <Mono>{s}</Mono> })}
+                  </>
+                )}
+              </span>
+            </span>
+          )
+        }
+      >
+        <Field label={t("settings.limits.claudeSource")} hint={sourceHint(source)} stack>
+          <Segmented
+            label={t("settings.limits.claudeSourceLabel")}
+            value={source}
+            onChange={(v) => saveThen({ claude_limits_source: v }, loadClaude)}
+            options={[
+              { value: "auto", label: t("settings.limits.auto"), title: t("settings.limits.recommended") },
+              { value: "oauth", label: "OAuth" },
+              // The CLI source needs `script` (macOS, Linux); Windows has none.
+              ...(IS_WINDOWS ? [] : [{ value: "cli" as const, label: "CLI" }]),
+              { value: "web", label: t("settings.limits.web") },
+              { value: "off", label: t("settings.limits.statusLineOnly") },
+            ]}
+          />
+        </Field>
+        {(source === "web" || source === "auto") && (
+          <PastedSecret
+            label={t("settings.limits.sessionKey")}
+            placeholder="sessionKey"
+            saved={claude?.session_key_saved === true}
+            store={setClaudeSessionKey}
+            onSaved={loadClaude}
+          >
+            {t("settings.limits.sessionKeyHelp")}
+          </PastedSecret>
+        )}
+        <ClaudeFolderField settings={settings} save={save} />
+      </Group>
+
+      {keychain && (
+        <Group title={t("settings.keychain.title")} icon={<Icon.Shield />} foot={t("settings.keychain.shared")}>
+          <Field label={t("settings.keychain.read")} hint={t("settings.keychain.hint")} stack>
+            <Segmented
+              label={t("settings.keychain.title")}
+              value={settings.keychain_access}
+              onChange={(v) => void save({ keychain_access: v })}
+              options={[
+                { value: "never", label: t("settings.keychain.never") },
+                { value: "on_click", label: t("settings.keychain.onOpen") },
+                { value: "always", label: t("settings.keychain.always") },
+              ]}
+            />
+          </Field>
+        </Group>
+      )}
+
+      <Group title="Cursor" icon={<Icon.LimitRing />}>
+        <Field label={t("settings.cursor.source")} hint={cursorHint(cursor)} stack>
+          <Segmented
+            label={t("settings.cursor.sourceLabel")}
+            value={cursor}
+            onChange={(v) => saveThen({ cursor_limits_source: v }, loadVendor)}
+            options={[
+              { value: "off", label: t("settings.off") },
+              { value: "app", label: t("settings.cursor.app") },
+              { value: "cookie", label: t("settings.cursor.cookie") },
+            ]}
+          />
+        </Field>
+        {cursor === "app" && vendor && !vendor.cursor_app_found && <Note>{t("settings.cursor.notFound")}</Note>}
+        {cursor === "cookie" && (
+          <PastedSecret
+            label={t("settings.cursor.cookieLabel")}
+            placeholder="WorkosCursorSessionToken"
+            saved={vendor?.cursor_cookie_saved === true}
+            store={setCursorCookie}
+            onSaved={loadVendor}
+          >
+            {t("settings.cursor.cookieHelp")}
+          </PastedSecret>
+        )}
+      </Group>
+
+      <Group title="Gemini" icon={<Icon.LimitRing />}>
+        <Switch
+          label={t("settings.gemini.app")}
+          hint={vendor && !vendor.gemini_app_found ? t("settings.gemini.appNotFound") : t("settings.gemini.appHint")}
+          checked={settings.gemini_local_limits || settings.gemini_cli_limits}
+          onChange={(v) => saveThen({ gemini_local_limits: v, gemini_cli_limits: v }, loadVendor)}
         />
-      </Field>
-      {cursor === "app" && status && !status.cursor_app_found && (
-        <p className="text-fine leading-snug text-muted-foreground">{t("settings.cursor.notFound")}</p>
-      )}
-      {cursor === "app" && status?.cursor_keychain && !keychainShown && <KeychainField settings={settings} save={save} />}
-      {cursor === "cookie" && (
-        <PastedSecret
-          label={t("settings.cursor.cookieLabel")}
-          placeholder="WorkosCursorSessionToken"
-          saved={status?.cursor_cookie_saved === true}
-          store={setCursorCookie}
-          onSaved={load}
-        >
-          {t("settings.cursor.cookieHelp")}
-        </PastedSecret>
-      )}
-      <Switch
-        label={t("settings.gemini.app")}
-        hint={
-          status && !status.gemini_app_found
-            ? t("settings.gemini.appNotFound")
-            : t("settings.gemini.appHint")
-        }
-        checked={settings.gemini_local_limits || settings.gemini_cli_limits}
-        onChange={(v) => void save({ gemini_local_limits: v, gemini_cli_limits: v }).then((ok) => { if (ok) load(); })}
-      />
-      <Switch
-        label="gemini.google.com"
-        hint={t("settings.gemini.webHint")}
-        checked={settings.gemini_web_limits}
-        onChange={(v) => void save({ gemini_web_limits: v }).then((ok) => { if (ok) load(); })}
-      />
-      {settings.gemini_web_limits && (
-        <PastedSecret
-          label={t("settings.gemini.cookieLabel")}
-          placeholder="SID=…; __Secure-1PSID=…"
-          saved={status?.gemini_cookie_saved === true}
-          store={setGeminiCookie}
-          onSaved={load}
-        >
-          {t("settings.gemini.cookieHelp")}
-        </PastedSecret>
-      )}
-      <Switch
-        label={t("settings.codex.resets")}
-        hint={
-          status && !status.codex_signed_in
-            ? t("settings.codex.noSignin")
-            : t("settings.codex.resetsHint")
-        }
-        checked={settings.codex_resets}
-        onChange={(v) => void save({ codex_resets: v }).then((ok) => { if (ok) load(); })}
-      />
-      {statusError && <Problem>{statusError}</Problem>}
+        <Switch
+          label="gemini.google.com"
+          hint={t("settings.gemini.webHint")}
+          checked={settings.gemini_web_limits}
+          onChange={(v) => saveThen({ gemini_web_limits: v }, loadVendor)}
+        />
+        {settings.gemini_web_limits && (
+          <PastedSecret
+            label={t("settings.gemini.cookieLabel")}
+            placeholder="SID=…; __Secure-1PSID=…"
+            saved={vendor?.gemini_cookie_saved === true}
+            store={setGeminiCookie}
+            onSaved={loadVendor}
+          >
+            {t("settings.gemini.cookieHelp")}
+          </PastedSecret>
+        )}
+      </Group>
+
+      <Group title="Codex" icon={<Icon.LimitRing />} foot={t("settings.codex.windowsNote")}>
+        <Switch
+          label={t("settings.codex.resets")}
+          hint={vendor && !vendor.codex_signed_in ? t("settings.codex.noSignin") : t("settings.codex.resetsHint")}
+          checked={settings.codex_resets}
+          onChange={(v) => saveThen({ codex_resets: v }, loadVendor)}
+        />
+      </Group>
+
+      <SectionLabel>{t("settings.limits.display")}</SectionLabel>
+      <Group title={t("settings.limits.display")} icon={<Icon.Sliders />}>
+        <Field label={t("settings.limits.refresh")} stack>
+          <Segmented
+            label={t("settings.limits.refreshLabel")}
+            value={settings.limits_refresh}
+            onChange={(v) => void save({ limits_refresh: v })}
+            options={[
+              { value: "manual", label: t("settings.limits.manual") },
+              { value: "one_minute", label: t("settings.limits.min", { count: 1 }) },
+              { value: "two_minutes", label: t("settings.limits.min", { count: 2 }) },
+              { value: "five_minutes", label: t("settings.limits.min", { count: 5 }) },
+              { value: "fifteen_minutes", label: t("settings.limits.min", { count: 15 }) },
+              { value: "thirty_minutes", label: t("settings.limits.min", { count: 30 }) },
+            ]}
+          />
+        </Field>
+        <Field label={t("settings.limits.show")}>
+          <Segmented
+            label={t("settings.limits.showLabel")}
+            value={settings.limits_show}
+            onChange={(v) => void save({ limits_show: v })}
+            options={[
+              { value: "used", label: t("settings.limits.used") },
+              { value: "left", label: t("settings.limits.left") },
+            ]}
+          />
+        </Field>
+        <Field label={t("settings.limits.resetTime")}>
+          <Segmented
+            label={t("settings.limits.resetStyle")}
+            value={settings.reset_style}
+            onChange={(v) => void save({ reset_style: v })}
+            options={[
+              { value: "countdown", label: t("settings.limits.countdown") },
+              { value: "clock", label: t("settings.limits.clock") },
+            ]}
+          />
+        </Field>
+        <Switch
+          label={t("settings.limits.pace")}
+          hint={t("settings.limits.paceHint")}
+          checked={settings.show_pace}
+          onChange={(v) => void save({ show_pace: v })}
+        />
+      </Group>
+
+      <ClaudeStatusLine />
     </>
   );
 }
@@ -576,7 +604,7 @@ function PricesSettings() {
   const working = busy || (status?.refreshing ?? false);
   const problem = error ?? statusError ?? status?.error ?? null;
   return (
-    <Section title={t("settings.prices.title")}>
+    <Group title={t("settings.prices.title")} icon={<Icon.Chart />}>
       <Switch
         label={t("settings.prices.switch")}
         hint={t("settings.prices.hint")}
@@ -594,18 +622,18 @@ function PricesSettings() {
                 : t("settings.prices.none")
           }
         >
-          <Button size="sm" onClick={() => run(refreshPrices)} disabled={working}>
+          <Button size="sm" variant="secondary" icon={<Icon.Refresh />} busy={working} onClick={() => run(refreshPrices)} disabled={working}>
             {t("settings.prices.update")}
           </Button>
         </Field>
       )}
       {problem && <Problem>{problem}</Problem>}
-    </Section>
+    </Group>
   );
 }
 
 /** The Claude Code folder, for a custom `CLAUDE_CONFIG_DIR` a Dock or Finder launch cannot see. */
-function ClaudeFolderField({ settings, save }: { settings: AppSettings; save: Save }) {
+function ClaudeFolderField({ settings, save }: TabProps) {
   const { t, rich } = useT();
   const saved = settings.claude_config_dir ?? "";
   const [value, setValue] = useState(saved);
@@ -616,28 +644,31 @@ function ClaudeFolderField({ settings, save }: { settings: AppSettings; save: Sa
   };
   return (
     <Field label={t("settings.folder.title")} hint={t("settings.folder.hint")} stack>
-      <input
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        placeholder="~/.claude"
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={t("settings.folder.title")}
-        className="h-7 min-w-0 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
-      />
-      <p className="text-fine leading-snug text-muted-foreground">
-        {rich("settings.folder.help", {}, { m: (s) => <span className="font-mono">{s}</span> })}
-      </p>
+      <div className="flex flex-col gap-1.5">
+        <TextInput
+          value={value}
+          onChange={setValue}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          label={t("settings.folder.title")}
+          placeholder="~/.claude"
+          size="sm"
+          mono
+          className="w-full"
+        />
+        <Note>{rich("settings.folder.help", {}, { m: (s) => <Mono>{s}</Mono> })}</Note>
+      </div>
     </Field>
   );
 }
 
-/** A pasted session secret: held in the field only until Save, never shown again. */
+/**
+ * A pasted session secret: held in the field only until Save, then sent to Rust and
+ * cleared. The stored value never comes back; the UI knows only whether one is saved.
+ */
 function PastedSecret({
   label,
   placeholder,
@@ -671,34 +702,44 @@ function PastedSecret({
   };
 
   return (
-    <Field label={label} hint={saved ? t("settings.secret.saved") : t("settings.secret.notSet")} stack>
+    <div className="flex flex-col gap-2 py-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-body leading-snug text-foreground">{label}</span>
+        <span className={`inline-flex shrink-0 items-center gap-1 text-meta ${saved ? "text-soft-foreground" : "text-muted-foreground"}`}>
+          {saved && <Icon.Check />}
+          {saved ? t("settings.secret.saved") : t("settings.secret.notSet")}
+        </span>
+      </div>
       <div className="flex items-center gap-2">
-        <input
-          type="password"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter" && !busy && value.trim() !== "") submit(value.trim());
-          }}
-          placeholder={placeholder}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={label}
-          className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
-        />
-        <Button variant="secondary" disabled={busy || value.trim() === ""} onClick={() => submit(value.trim())}>
+        {/* A password field (TextInput has no password type): the value shows as bullets only. */}
+        <label className="field inline-flex h-7 min-w-0 flex-1 items-center rounded-sm pr-1.5 pl-2.5">
+          <input
+            type="password"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter" && !busy && value.trim() !== "") submit(value.trim());
+            }}
+            placeholder={placeholder}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={label}
+            className="h-full min-w-0 flex-1 bg-transparent font-mono text-fine text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+        <Button size="sm" variant="secondary" busy={busy} disabled={busy || value.trim() === ""} onClick={() => submit(value.trim())}>
           {t("settings.save")}
         </Button>
         {saved && (
-          <Button disabled={busy} onClick={() => submit(null)}>
+          <Button size="sm" icon={<Icon.Trash />} disabled={busy} onClick={() => submit(null)}>
             {t("settings.remove")}
           </Button>
         )}
       </div>
-      <p className="text-fine leading-snug text-muted-foreground">{children}</p>
+      <Note>{children}</Note>
       {error && <Problem>{error}</Problem>}
-    </Field>
+    </div>
   );
 }
 
@@ -706,7 +747,7 @@ function PastedSecret({
  * Claude Code hands its plan limits only to the statusLine command: the user adds one
  * line to their own statusLine script, or lets "Set up" add it (`StatusLineSetup`).
  */
-function ClaudeLimits() {
+function ClaudeStatusLine() {
   const { t, rich } = useT();
   const [relay, setRelay] = useState<RelayStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -725,43 +766,47 @@ function ClaudeLimits() {
   };
 
   return (
-    <Section
+    <Group
       title={t("settings.statusLine.title")}
+      icon={<Icon.Terminal />}
+      sub={rich("settings.statusLine.intro", {}, { m: (s) => <Mono>{s}</Mono> })}
       trailing={
         relay && (
-          <span className={`text-fine ${relay.connected ? "text-soft-foreground" : "text-muted-foreground"}`}>{relay.last}</span>
+          <span className={`inline-flex items-center gap-1 text-meta ${relay.connected ? "text-soft-foreground" : "text-muted-foreground"}`}>
+            {relay.connected && <Icon.Check />}
+            {relay.last}
+          </span>
         )
       }
     >
-      <p className="text-fine leading-snug text-muted-foreground">
-        {rich("settings.statusLine.intro", {}, { m: (s) => <Mono>{s}</Mono> })}
-      </p>
       {relay && (
-        <>
+        <div className="flex flex-col gap-2 py-1.5">
           <Snippet text={relay.script_line} copied={copied === "line"} onCopy={() => copy("line", relay.script_line)} />
-          <p className="text-fine leading-snug text-muted-foreground">
-            {rich("settings.statusLine.noLine", {}, { m: (s) => <Mono>{s}</Mono> })}
-          </p>
+          <Note>{rich("settings.statusLine.noLine", {}, { m: (s) => <Mono>{s}</Mono> })}</Note>
           <Snippet text={relay.command} copied={copied === "command"} onCopy={() => copy("command", relay.command)} />
-        </>
+        </div>
       )}
       <StatusLineSetup withCopy={false} />
       {error && <Problem>{error}</Problem>}
-    </Section>
+    </Group>
   );
 }
 
 function Snippet({ text, copied, onCopy }: { text: string; copied: boolean; onCopy: () => void }) {
   const { t } = useT();
   return (
-    <div className="flex items-start gap-2 rounded-sm bg-muted px-2 py-1.5">
+    <div className="flex items-start gap-2 rounded-md bg-muted px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--border)]">
       <code className="min-w-0 flex-1 font-mono text-fine leading-snug break-all text-soft-foreground select-text">{text}</code>
-      <Button onClick={onCopy}>{copied ? t("settings.relay.copied") : t("settings.copy")}</Button>
+      <Button size="xs" variant="secondary" icon={copied ? <Icon.Check /> : <Icon.Copy />} onClick={onCopy}>
+        {copied ? t("settings.relay.copied") : t("settings.copy")}
+      </Button>
     </div>
   );
 }
 
-function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
+/* ------------------------------------------------------------------ appearance */
+
+function Appearance({ settings, save }: TabProps) {
   const { t } = useT();
   const [opacity, setOpacity] = useState(settings.panel_opacity);
   useEffect(() => setOpacity(settings.panel_opacity), [settings.panel_opacity]);
@@ -772,44 +817,12 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
     setPanelOpacityPreview(v);
   };
 
-  // The saved language may be one the picker no longer offers; keep showing it as chosen.
-  const offered = pickerLocales();
-  const saved = settings.language;
-  const languageOptions: { value: string; label: string }[] = [
-    { value: "system", label: t("settings.language.system", { name: LOCALES.find((l) => l.code === resolveLanguage("system"))?.native ?? "English" }) },
-    ...offered.map((l) => ({ value: l.code, label: l.native })),
-  ];
-  if (saved !== "system" && !offered.some((l) => l.code === saved)) {
-    languageOptions.push({ value: saved, label: LOCALES.find((l) => l.code === saved)?.native ?? saved });
-  }
-  const resolved = resolveLanguage(saved);
+  const sized = settings.window_width !== WINDOW_WIDTH.default || settings.window_height !== WINDOW_HEIGHT.default;
 
   return (
-    <div className="rise">
-      <Section title={t("settings.language.title")}>
-        <Field label={t("settings.language.label")}>
-          <Segmented<string>
-            label={t("settings.language.title")}
-            value={saved}
-            onChange={(v) => void save({ language: v })}
-            options={languageOptions}
-            overflow="menu"
-          />
-        </Field>
-        <p className="text-fine leading-snug text-muted-foreground">
-          <button
-            type="button"
-            onClick={() => void openInBrowser(TRANSLATING_URL).catch(() => undefined)}
-            className="rounded-sm text-primary-ink underline-offset-2 hover:underline"
-          >
-            {t("settings.language.help")}
-          </button>
-        </p>
-        {resolved !== "en" && <p className="text-fine leading-snug text-muted-foreground">{t("settings.language.coreNote")}</p>}
-      </Section>
-
-      <Section title={t("settings.theme.title")}>
-        <Field label={t("settings.theme.scheme")}>
+    <>
+      <Group title={t("settings.theme.title")} icon={<Icon.Sun />}>
+        <Field label={t("settings.theme.scheme")} stack>
           <Segmented
             label={t("settings.theme.label")}
             value={settings.theme}
@@ -821,7 +834,7 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             ]}
           />
         </Field>
-        <Field label={t("settings.accent.title")} hint={t("settings.accent.hint")}>
+        <Field label={t("settings.accent.title")} hint={t("settings.accent.hint")} stack>
           <Swatches label={t("settings.accent.label")} value={settings.accent} options={accentOptions()} onChange={(v) => void save({ accent: v })} />
         </Field>
         <Field label={t("settings.opacity.title")} hint={t("settings.opacity.hint")}>
@@ -841,9 +854,9 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             format={(v) => `${v}%`}
           />
         </Field>
-      </Section>
+      </Group>
 
-      <Section title={t("settings.text.title")}>
+      <Group title={t("settings.text.title")} icon={<Icon.Tag />}>
         <Field label={t("settings.text.size")}>
           <Segmented
             label={t("settings.text.sizeLabel")}
@@ -862,31 +875,26 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             value={settings.text_weight}
             onChange={(v) => void save({ text_weight: v })}
             options={[
-              { value: "light", label: <span className="font-normal">{t("settings.text.light")}</span> },
+              { value: "light", label: <span className="font-regular">{t("settings.text.light")}</span> },
               { value: "regular", label: <span className="font-medium">{t("settings.text.regular")}</span> },
-              { value: "bold", label: <span className="font-semibold">{t("settings.text.bold")}</span> },
+              { value: "bold", label: <span className="font-strong">{t("settings.text.bold")}</span> },
             ]}
           />
         </Field>
-      </Section>
-
-      <Section title={t("settings.agents.title")}>
         <Switch
           label={t("settings.agents.colour")}
           hint={t("settings.agents.colourHint")}
           checked={settings.colored_agent_icons}
           onChange={(v) => void save({ colored_agent_icons: v })}
         />
-      </Section>
+      </Group>
 
-      <Section
+      <Group
         title={t("settings.window.title")}
+        icon={<Icon.Window />}
         trailing={
-          (settings.window_width !== WINDOW_WIDTH.default || settings.window_height !== WINDOW_HEIGHT.default) && (
-            <Button
-              size="sm"
-              onClick={() => void save({ window_width: WINDOW_WIDTH.default, window_height: WINDOW_HEIGHT.default })}
-            >
+          sized && (
+            <Button size="sm" onClick={() => void save({ window_width: WINDOW_WIDTH.default, window_height: WINDOW_HEIGHT.default })}>
               {t("settings.window.reset")}
             </Button>
           )
@@ -914,27 +922,26 @@ function Appearance({ settings, save }: { settings: AppSettings; save: Save }) {
             onChange={(v) => void save({ window_height: v })}
           />
         </Field>
-        <p className="text-fine leading-snug text-muted-foreground">
+        <Note>
           {t("settings.window.hint", {
             wmin: WINDOW_WIDTH.min,
             wmax: WINDOW_WIDTH.max,
             hmin: WINDOW_HEIGHT.min,
             hmax: WINDOW_HEIGHT.max,
           })}
-        </p>
-      </Section>
-
-      <Section title={t("settings.mainWindow.title")}>
+        </Note>
         <Switch
           label={t("settings.mainWindow.sidebar")}
           hint={t("settings.mainWindow.sidebarHint")}
           checked={settings.sidebar_pinned}
           onChange={(v) => void save({ sidebar_pinned: v })}
         />
-      </Section>
-    </div>
+      </Group>
+    </>
   );
 }
+
+/* ------------------------------------------------------------------ menu bar */
 
 /** What each module is and which styles it takes; call while rendering so the words follow the language. */
 function moduleInfo(module: MenuModule): { name: string; hint: string; styles: SlotStyle[] } {
@@ -1012,7 +1019,7 @@ function menuSlots(settings: AppSettings): MenuSlot[] {
 const sameSlots = (a: MenuSlot[], b: MenuSlot[]) =>
   a.length === b.length && a.every((s, i) => s.module === b[i]?.module && s.style === b[i]?.style);
 
-function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
+function MenuBar({ settings, save }: TabProps) {
   const { t } = useT();
   const slots = menuSlots(settings);
   const panel = MODULE_ORDER.filter((m) => !slots.some((s) => s.module === m));
@@ -1045,50 +1052,61 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
   const cut = slots.length - shown;
 
   return (
-    <div className="rise">
-      <Section
+    <>
+      <Group
         title={t("settings.menubar.preview")}
+        icon={<Icon.Monitor />}
         trailing={
           preview && (
-            <span className="tnum text-fine text-muted-foreground">{t("settings.menubar.width", { width: Math.round(preview.width / 2) })}</span>
+            <span className="numeral text-meta text-muted-foreground">{t("settings.menubar.width", { width: Math.round(preview.width / 2) })}</span>
           )
         }
       >
-        <MenuBarStrip preview={preview} />
-        <p className="text-fine leading-snug text-muted-foreground">
-          {cut > 0
-            ? t("settings.menubar.cut", { count: cut })
-            : t("settings.menubar.fits")}{" "}
-          {t("settings.menubar.platforms")}
-        </p>
-      </Section>
-      <Section title={t("settings.menubar.presets")}>
-        <div className="flex flex-wrap gap-1.5">
-          {presets().map((p) => (
-            <Button key={p.name} variant={sameSlots(p.slots, slots) ? "secondary" : "ghost"} title={p.title} onClick={() => setSlots(p.slots)}>
-              {p.name}
-            </Button>
-          ))}
+        <div className="py-1.5">
+          <MenuBarStrip preview={preview} />
         </div>
-      </Section>
-      <Section title={t("settings.menubar.inBar")}>
+        <Note>
+          {cut > 0 ? t("settings.menubar.cut", { count: cut }) : t("settings.menubar.fits")} {t("settings.menubar.platforms")}
+        </Note>
+      </Group>
+
+      <Group title={t("settings.menubar.presets")} icon={<Icon.Sliders />}>
+        <div className="flex flex-wrap gap-1.5 py-1.5">
+          {presets().map((p) => {
+            const on = sameSlots(p.slots, slots);
+            return (
+              <Button key={p.name} variant={on ? "soft" : "secondary"} icon={on ? <Icon.Check /> : undefined} title={p.title} onClick={() => setSlots(p.slots)}>
+                {p.name}
+              </Button>
+            );
+          })}
+        </div>
+      </Group>
+
+      <Group
+        title={t("settings.menubar.inBar")}
+        icon={<Icon.Layers />}
+        trailing={<span className="hidden text-meta text-muted-foreground sm:inline">{t("settings.menubar.dragHint")}</span>}
+      >
         <SlotList slots={slots} shown={shown} onChange={setSlots} />
-      </Section>
+      </Group>
+
       {panel.length > 0 && (
-        <Section title={t("settings.menubar.panelOnly")}>
-          <ul className="flex flex-col gap-px">
+        <Group title={t("settings.menubar.panelOnly")} icon={<Icon.Sidebar />}>
+          <ul className="-mx-2 flex flex-col gap-px">
             {panel.map((m) => (
-              <li key={m} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted">
+              <li key={m} className="flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors duration-[var(--dur)] hover:bg-muted">
                 <ModuleName module={m} />
-                <Button size="sm" onClick={() => setSlots([...slots, slot(m, m === "mark" ? "text" : "stacked")])}>
+                <Button size="sm" icon={<Icon.Plus />} onClick={() => setSlots([...slots, slot(m, m === "mark" ? "text" : "stacked")])}>
                   {t("settings.add")}
                 </Button>
               </li>
             ))}
           </ul>
-        </Section>
+        </Group>
       )}
-      <Section title={t("settings.mark.title")}>
+
+      <Group title={t("settings.mark.title")} icon={<Mark size={16} />}>
         <Field label={t("settings.mark.shape")}>
           <Segmented
             label={t("settings.mark.shapeLabel")}
@@ -1112,16 +1130,17 @@ function MenuBar({ settings, save }: { settings: AppSettings; save: Save }) {
           checked={settings.tray_attention}
           onChange={(v) => void save({ tray_attention: v })}
         />
-      </Section>
-      <Section title={t("settings.popover.title")}>
+      </Group>
+
+      <Group title={t("settings.popover.title")} icon={<Icon.Window />}>
         <Switch
           label={t("settings.popover.nowFirst")}
           hint={t("settings.popover.nowFirstHint")}
           checked={settings.popover_now}
           onChange={(v) => void save({ popover_now: v })}
         />
-      </Section>
-    </div>
+      </Group>
+    </>
   );
 }
 
@@ -1130,8 +1149,8 @@ function ModuleName({ module }: { module: MenuModule }) {
   const m = moduleInfo(module);
   return (
     <div className="min-w-0 flex-1">
-      <div className="text-ui text-foreground">{m.name}</div>
-      <div className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">{m.hint}</div>
+      <div className="text-body text-foreground">{m.name}</div>
+      <div className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{m.hint}</div>
     </div>
   );
 }
@@ -1139,7 +1158,7 @@ function ModuleName({ module }: { module: MenuModule }) {
 /**
  * The slots in the menu bar, in order. The grip reorders by pointer drag (not HTML5
  * drag and drop, which the WebView's file-drop handling swallows on Windows) or with the
- * arrow keys; rows past `shown` did not fit and are dimmed.
+ * arrow keys; rows past `shown` did not fit and are dimmed and say so.
  */
 function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number; onChange: (next: MenuSlot[]) => Promise<boolean> }) {
   const { t } = useT();
@@ -1203,7 +1222,7 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
   })();
 
   return (
-    <ol className="flex flex-col gap-px">
+    <ol className="-mx-2 flex flex-col gap-px">
       {list.map((s, i) => {
         const m = moduleInfo(s.module);
         const fits = i < shown;
@@ -1215,7 +1234,9 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
               if (el) rows.current.set(s.module, el);
               else rows.current.delete(s.module);
             }}
-            className={`grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 rounded-md px-1 py-1.5 ${dragging === s.module ? "bg-accent" : "hover:bg-muted"} ${fits ? "" : "opacity-55"}`}
+            className={`grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 rounded-md px-1 py-1.5 transition-colors duration-[var(--dur)] ${
+              dragging === s.module ? "bg-accent shadow-[0_0_0_1px_var(--border)]" : "hover:bg-muted"
+            } ${fits ? "" : "opacity-55"}`}
           >
             <button
               type="button"
@@ -1234,8 +1255,8 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
               <GripGlyph />
             </button>
             <div className="min-w-0 pt-0.5">
-              <div className="text-ui text-foreground">{m.name}</div>
-              <div className="text-fine leading-snug text-muted-foreground [text-wrap:pretty]">
+              <div className="text-body text-foreground">{m.name}</div>
+              <div className="text-meta leading-snug text-muted-foreground [text-wrap:pretty]">
                 {fits ? m.hint : t("settings.slots.noFit")}
               </div>
             </div>
@@ -1245,6 +1266,7 @@ function SlotList({ slots, shown, onChange }: { slots: MenuSlot[]; shown: number
             {m.styles.length > 1 && (
               <div className="col-start-2 col-end-4">
                 <Segmented<SlotStyle>
+                  size="sm"
                   label={t("settings.slots.style", { name: m.name })}
                   value={m.styles.includes(s.style) ? s.style : "stacked"}
                   onChange={(style) => void onChange(slots.map((x) => (x.module === s.module ? { ...x, style } : x)))}
@@ -1286,7 +1308,7 @@ function MenuBarStrip({ preview }: { preview: MenuBarPreview | null }) {
   }, [preview]);
 
   return (
-    <div className="flex h-9 items-center justify-end gap-3 overflow-hidden rounded-sm bg-bar px-3 text-foreground">
+    <div className="flex h-9 items-center justify-end gap-3 overflow-hidden rounded-md bg-bar px-3 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
       <span className="text-fine whitespace-nowrap text-soft-foreground">{t("settings.menubar.sampleClock")}</span>
       <span className="inline-flex items-center rounded-[5px] bg-bar-2 px-1.5 py-[3px]">
         {preview ? (
@@ -1327,12 +1349,158 @@ function DotGlyph() {
   );
 }
 
-function Keys({ payload }: { payload: ConfigPayload }) {
-  const { t, rich } = useT();
+/* ------------------------------------------------------------------ notifications */
+
+/** Settings → Notifications: the app's notices, Reclaim's three, and the scheduled secret scan. */
+function Notifications({ settings, save }: TabProps) {
+  const { t } = useT();
   return (
-    <div className="rise">
-      <Section title={t("settings.keys.title")}>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-meta text-soft-foreground">
+    <>
+      <Group title={t("settings.notifications.title")} icon={<Icon.Chat />}>
+        <Switch
+          label={t("settings.notifications.newPort")}
+          hint={t("settings.notifications.newPortHint")}
+          checked={settings.notify_new_ports}
+          onChange={(v) => void save({ notify_new_ports: v })}
+        />
+        <Switch
+          label={t("settings.notifications.orphan")}
+          hint={t("settings.notifications.orphanHint")}
+          checked={settings.notify_orphans}
+          onChange={(v) => void save({ notify_orphans: v })}
+        />
+        <Switch
+          label={t("settings.notifications.agent")}
+          hint={t("settings.notifications.agentHint")}
+          checked={settings.notify_agents}
+          onChange={(v) => void save({ notify_agents: v })}
+        />
+        <Switch
+          label={t("settings.notifications.quota")}
+          hint={t("settings.notifications.quotaHint")}
+          checked={settings.notify_quota}
+          onChange={(v) => void save({ notify_quota: v })}
+        />
+      </Group>
+
+      <ReclaimNotices settings={settings} save={save} />
+
+      <Group title={t("settings.hygiene.title")} icon={<Icon.Shield />}>
+        <Field label={t("settings.hygiene.scan")} hint={t("settings.hygiene.scanHint")} stack>
+          <Segmented
+            label={t("settings.hygiene.scan")}
+            value={settings.hygiene_scan}
+            onChange={(v) => void save({ hygiene_scan: v })}
+            options={[
+              { value: "off", label: t("settings.off") },
+              { value: "six_hours", label: t("settings.hygiene.sixHours") },
+              { value: "daily", label: t("settings.hygiene.daily") },
+              { value: "weekly", label: t("settings.hygiene.weekly") },
+            ]}
+          />
+        </Field>
+        <Switch
+          label={t("settings.hygiene.notify")}
+          hint={t("settings.hygiene.notifyHint")}
+          checked={settings.notify_hygiene}
+          disabled={settings.hygiene_scan === "off"}
+          onChange={(v) => void save({ notify_hygiene: v })}
+        />
+      </Group>
+    </>
+  );
+}
+
+/** Reclaim's notices: low space, worth cleaning, fast growth. All off by default. */
+function ReclaimNotices({ settings, save }: TabProps) {
+  const { t } = useT();
+  return (
+    <Group title={t("settings.notices.title")} icon={<Icon.Disk />} foot={IS_WINDOWS ? t("settings.notices.footerWin") : t("settings.notices.footer")}>
+      <Switch
+        label={t("settings.notices.low")}
+        hint={t("settings.notices.lowHint", { size: settings.low_space_gb })}
+        checked={settings.notify_low_space}
+        onChange={(v) => void save({ notify_low_space: v })}
+      />
+      <Switch
+        label={t("settings.notices.worth")}
+        hint={t("settings.notices.worthHint")}
+        checked={settings.notify_reclaim_worth}
+        onChange={(v) => void save({ notify_reclaim_worth: v })}
+      />
+      <Field label={t("settings.notices.worthAbove")} disabled={!settings.notify_reclaim_worth}>
+        <Stepper
+          label={t("settings.notices.worthLabel")}
+          value={settings.reclaim_worth_gb}
+          min={1}
+          max={1000}
+          step={5}
+          unit="GB"
+          onChange={(v) => void save({ reclaim_worth_gb: v })}
+        />
+      </Field>
+      <Switch
+        label={t("settings.notices.growth")}
+        hint={t("settings.notices.growthHint")}
+        checked={settings.notify_reclaim_growth}
+        onChange={(v) => void save({ notify_reclaim_growth: v })}
+      />
+      <Field label={t("settings.notices.growthAbove")} disabled={!settings.notify_reclaim_growth}>
+        <Stepper
+          label={t("settings.notices.growthLabel")}
+          value={settings.reclaim_growth_gb}
+          min={1}
+          max={1000}
+          step={1}
+          unit="GB"
+          onChange={(v) => void save({ reclaim_growth_gb: v })}
+        />
+      </Field>
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ keys */
+
+function Keys({ payload, settings, save }: TabProps & { payload: ConfigPayload }) {
+  const { t, rich } = useT();
+  const [shortcut, setShortcut] = useState(settings.shortcut ?? "");
+
+  useEffect(() => {
+    setShortcut(settings.shortcut ?? "");
+  }, [settings.shortcut]);
+
+  const applyShortcut = () => {
+    const next = shortcut.trim() === "" ? null : shortcut.trim();
+    if (next !== settings.shortcut) void save({ shortcut: next });
+  };
+
+  return (
+    <>
+      <Group title={t("settings.shortcut.title")} icon={<Icon.Bolt />}>
+        <Field label={t("settings.shortcut.title")} hint={t("settings.shortcut.hint")} stack>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <TextInput
+              value={shortcut}
+              onChange={setShortcut}
+              onBlur={applyShortcut}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+              label={t("settings.shortcut.title")}
+              placeholder={t("settings.shortcut.disabled")}
+              size="sm"
+              mono
+              className="w-[220px] max-w-full"
+            />
+            <span className="text-meta text-muted-foreground">{t("settings.shortcut.toggles")}</span>
+          </div>
+        </Field>
+      </Group>
+
+      <Group title={t("settings.keys.title")} icon={<Icon.Code />}>
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 py-1.5 text-meta text-soft-foreground">
           <Key keys={["↑", "↓"]} v={t("settings.keys.select")} />
           <Key keys={["↩"]} v={t("settings.keys.expand")} />
           <Key keys={["⌘", "O"]} v={t("settings.keys.open")} />
@@ -1344,26 +1512,23 @@ function Keys({ payload }: { payload: ConfigPayload }) {
           <Key keys={["⌘", ","]} v={t("settings.keys.settings")} />
           <Key keys={["esc"]} v={t("settings.keys.esc")} />
         </dl>
-        <p className="text-fine leading-snug text-muted-foreground">
-          {rich("settings.keys.commands", {}, { m: (s) => <Mono>{s}</Mono> })}
-        </p>
-      </Section>
+        <Note>{rich("settings.keys.commands", {}, { m: (s) => <Mono>{s}</Mono> })}</Note>
+      </Group>
 
-      <Section title={t("settings.configFile.title")}>
-        <p className="font-mono text-fine leading-snug break-all text-muted-foreground">
+      <Group title={t("settings.configFile.title")} icon={<Icon.Folder />} foot={t("settings.configFile.help")}>
+        <p className="py-1.5 font-mono text-fine leading-snug break-all text-soft-foreground select-text">
           {payload.path ?? t("settings.configFile.unknown")}
         </p>
-        <p className="text-fine leading-snug text-muted-foreground">
-          {t("settings.configFile.help")}
-        </p>
         {payload.error && <Problem>{payload.error}</Problem>}
-      </Section>
-    </div>
+      </Group>
+    </>
   );
 }
 
-/** Settings → Reclaim: auto clean mode, low-space threshold, the safe targets it may move, and the notices. */
-function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save }) {
+/* ------------------------------------------------------------------ reclaim */
+
+/** Settings → Reclaim: background measuring, auto clean and its safe targets, where to look, and what never to touch. */
+function ReclaimSettings({ settings, save }: TabProps) {
   const { t } = useT();
   const [status, setStatus] = useState<AutoCleanStatus | null>(null);
   const [includeError, setIncludeError] = useState<string | null>(null);
@@ -1406,8 +1571,8 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
   }, []);
 
   return (
-    <Section title={t("settings.reclaim.title")}>
-      <Field label={t("settings.reclaim.measure")} stack>
+    <Group title={t("settings.reclaim.title")} icon={<Icon.Disk />}>
+      <Field label={t("settings.reclaim.measure")} hint={t("settings.reclaim.measureHint")} stack>
         <Segmented
           label={t("settings.reclaim.measure")}
           value={settings.reclaim_scan}
@@ -1419,11 +1584,8 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             { value: "every_6_hours", label: t("settings.hygiene.sixHours") },
           ]}
         />
-        <p className="pt-1 text-fine leading-snug text-muted-foreground">
-          {t("settings.reclaim.measureHint")}
-        </p>
       </Field>
-      <Field label={t("settings.reclaim.auto")} stack>
+      <Field label={t("settings.reclaim.auto")} hint={t("settings.reclaim.autoHint")} stack>
         <Segmented
           label={t("settings.reclaim.auto")}
           value={settings.auto_clean}
@@ -1436,9 +1598,6 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
             { value: "low_space", label: t("settings.reclaim.lowSpace") },
           ]}
         />
-        <p className="pt-1 text-fine leading-snug text-muted-foreground">
-          {t("settings.reclaim.autoHint")}
-        </p>
       </Field>
       <Field label={t("settings.reclaim.low")} hint={t("settings.reclaim.lowHint")}>
         <Stepper
@@ -1451,74 +1610,82 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
           onChange={(v) => void saveThen({ low_space_gb: v })}
         />
       </Field>
-      {status?.last && <p className="px-0.5 text-fine text-muted-foreground">{status.last}</p>}
-      {status?.next && <p className="px-0.5 text-fine text-muted-foreground">{status.next}</p>}
-      {status?.preview && (
-        <div className="px-0.5">
-          <p className="text-fine text-muted-foreground">
-            {status.preview.summary} ·{" "}
-            <button
-              type="button"
-              className="text-primary-ink hover:underline"
-              aria-expanded={showPreview}
-              onClick={() => setShowPreview((v) => !v)}
-            >
-              {showPreview ? t("settings.reclaim.hidePreview") : t("settings.reclaim.showPreview")}
-            </button>
-          </p>
-          {showPreview && (
-            <ul className="flex flex-col pt-1">
-              {status.preview.targets.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 py-0.5 text-meta text-foreground">
-                  <span className="min-w-0 flex-1 truncate" title={x.name}>
-                    {x.name}
-                  </span>
-                  <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{x.size}</span>
-                </li>
-              ))}
-            </ul>
+
+      {(status?.last || status?.next || status?.preview) && (
+        <div className="flex flex-col gap-1 rounded-md bg-muted/60 px-3 py-2.5 text-meta text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+          {status.last && (
+            <p className="inline-flex items-center gap-1.5">
+              <Icon.Clock />
+              {status.last}
+            </p>
           )}
-        </div>
-      )}
-      {settings.auto_clean !== "off" && status?.skipped.map((s) => (
-        <p key={s.id} className="flex items-center gap-2 px-0.5 text-fine text-muted-foreground">
-          <span className="min-w-0 flex-1">{t("settings.reclaim.skipped", { name: s.name })}</span>
-          <button
-            type="button"
-            className="shrink-0 text-primary-ink hover:underline"
-            onClick={() => {
-              setIncludeError(null);
-              void autoCleanInclude(s.id)
-                .then(refresh)
-                .catch((e: unknown) => setIncludeError(String(e)));
-            }}
-          >
-            {t("settings.reclaim.includeAgain")}
-          </button>
-        </p>
-      ))}
-      {includeError && <Problem>{includeError}</Problem>}
-      {groups.length > 0 && (
-        <div className={`flex flex-col gap-2 pt-1 transition-opacity duration-150 ${off ? "opacity-45" : ""}`}>
-          {groups.map((g) => (
-            <div key={g.group}>
-              <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{g.group}</h4>
-              <ul className="flex flex-col">
-                {g.targets.map((x) => (
-                  <li key={x.id}>
-                    <label className="flex items-center gap-2 rounded-sm px-0.5 py-1 text-meta text-foreground">
-                      <input
-                        type="checkbox"
-                        className="size-3.5 shrink-0 accent-[var(--primary)]"
-                        checked={settings.auto_clean_targets.includes(x.id)}
-                        disabled={off}
-                        onChange={(e) => void toggleTarget(x.id, e.target.checked)}
-                      />
+          {status.next && <p className="pl-[22px]">{status.next}</p>}
+          {status.preview && (
+            <>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-[22px]">
+                <span>{status.preview.summary}</span>
+                <Button size="xs" variant="ghost" icon={<Icon.Eye />} onClick={() => setShowPreview((v) => !v)}>
+                  {showPreview ? t("settings.reclaim.hidePreview") : t("settings.reclaim.showPreview")}
+                </Button>
+              </p>
+              {showPreview && (
+                <ul className="flex flex-col pt-1 pl-[22px]">
+                  {status.preview.targets.map((x) => (
+                    <li key={x.id} className="flex items-center gap-2 py-0.5 text-foreground">
                       <span className="min-w-0 flex-1 truncate" title={x.name}>
                         {x.name}
                       </span>
-                      <span className="tnum shrink-0 font-mono text-fine text-muted-foreground">{x.size ?? t("settings.reclaim.notFound")}</span>
-                    </label>
+                      <span className="numeral shrink-0 font-mono text-fine text-muted-foreground">{x.size}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {!off &&
+        status?.skipped.map((s) => (
+          <p key={s.id} className="flex items-center gap-2 text-meta text-muted-foreground">
+            <span className="min-w-0 flex-1">{t("settings.reclaim.skipped", { name: s.name })}</span>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                setIncludeError(null);
+                void autoCleanInclude(s.id)
+                  .then(refresh)
+                  .catch((e: unknown) => setIncludeError(String(e)));
+              }}
+            >
+              {t("settings.reclaim.includeAgain")}
+            </Button>
+          </p>
+        ))}
+      {includeError && <Problem>{includeError}</Problem>}
+
+      {groups.length > 0 && (
+        <div className={`flex flex-col gap-2 pt-1 transition-opacity duration-[var(--dur)] ${off ? "opacity-45" : ""}`}>
+          {groups.map((g) => (
+            <div key={g.group}>
+              <h4 className="pb-1 text-meta font-medium text-muted-foreground">{g.group}</h4>
+              <ul className="flex flex-col gap-0.5">
+                {g.targets.map((x) => (
+                  <li key={x.id} className="flex items-center gap-2 py-0.5">
+                    <span className="min-w-0 flex-1">
+                      <Checkbox
+                        label={x.name}
+                        checked={settings.auto_clean_targets.includes(x.id)}
+                        disabled={off}
+                        onChange={(v) => void toggleTarget(x.id, v)}
+                      >
+                        <span className="block truncate" title={x.name}>
+                          {x.name}
+                        </span>
+                      </Checkbox>
+                    </span>
+                    <span className="numeral shrink-0 font-mono text-fine text-muted-foreground">{x.size ?? t("settings.reclaim.notFound")}</span>
                   </li>
                 ))}
               </ul>
@@ -1526,43 +1693,39 @@ function ReclaimSettings({ settings, save }: { settings: AppSettings; save: Save
           ))}
         </div>
       )}
-      <ReclaimNotices settings={settings} save={save} />
-      <div className="pt-1">
-        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.reclaim.build")}</h4>
-        <div className="flex flex-col gap-1.5">
-          <Switch
-            label={t("settings.reclaim.agentFolders")}
-            hint={t("settings.reclaim.agentFoldersHint")}
-            checked={settings.reclaim_agent_folders}
-            onChange={(v) => void save({ reclaim_agent_folders: v })}
-          />
-          <p className="px-0.5 text-fine text-muted-foreground">{t("settings.reclaim.alsoLook")}</p>
-          <FolderList
-            paths={settings.reclaim_roots}
-            onChange={(paths) => save({ reclaim_roots: paths })}
-            placeholder="~/code"
-            ariaLabel={t("settings.reclaim.folderLabel")}
-            help={t("settings.reclaim.buildHint")}
-          />
-          <Switch
-            label={t("settings.reclaim.downloads")}
-            hint={t("settings.reclaim.downloadsHint")}
-            checked={settings.reclaim_downloads}
-            onChange={(v) => void save({ reclaim_downloads: v })}
-          />
-        </div>
-      </div>
-      <div className="pt-1">
-        <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.reclaim.never")}</h4>
+
+      <SubHead>{t("settings.reclaim.build")}</SubHead>
+      <Switch
+        label={t("settings.reclaim.agentFolders")}
+        hint={t("settings.reclaim.agentFoldersHint")}
+        checked={settings.reclaim_agent_folders}
+        onChange={(v) => void save({ reclaim_agent_folders: v })}
+      />
+      <Field label={t("settings.reclaim.alsoLook")} hint={t("settings.reclaim.buildHint")} stack>
+        <FolderList
+          paths={settings.reclaim_roots}
+          onChange={(paths) => save({ reclaim_roots: paths })}
+          placeholder="~/code"
+          ariaLabel={t("settings.reclaim.folderLabel")}
+        />
+      </Field>
+      <Switch
+        label={t("settings.reclaim.downloads")}
+        hint={t("settings.reclaim.downloadsHint")}
+        checked={settings.reclaim_downloads}
+        onChange={(v) => void save({ reclaim_downloads: v })}
+      />
+
+      <SubHead>{t("settings.reclaim.never")}</SubHead>
+      <Field label={t("settings.reclaim.neverLabel")} hint={t("settings.reclaim.neverHelp")} stack>
         <FolderList
           paths={settings.reclaim_exclude}
           onChange={(paths) => save({ reclaim_exclude: paths })}
           placeholder="~/code/keep-this"
           ariaLabel={t("settings.reclaim.neverLabel")}
-          help={t("settings.reclaim.neverHelp")}
         />
-      </div>
-    </Section>
+      </Field>
+    </Group>
   );
 }
 
@@ -1572,13 +1735,11 @@ function FolderList({
   onChange,
   placeholder,
   ariaLabel,
-  help,
 }: {
   paths: string[];
   onChange: (paths: string[]) => Promise<boolean>;
   placeholder: string;
   ariaLabel: string;
-  help: string;
 }) {
   const { t } = useT();
   const [text, setText] = useState("");
@@ -1607,110 +1768,47 @@ function FolderList({
       {paths.length > 0 && (
         <ul className="flex flex-col gap-0.5">
           {paths.map((p) => (
-            <li key={p} className="flex items-center gap-2 px-0.5">
-              <span className="min-w-0 flex-1 truncate font-mono text-meta text-foreground" title={p}>
+            <li key={p} className="flex items-center gap-2 rounded-sm bg-muted/60 py-1 pr-1 pl-2.5">
+              <Icon.Folder />
+              <span className="min-w-0 flex-1 truncate font-mono text-fine text-foreground" title={p}>
                 {p}
               </span>
-              <Button size="sm" onClick={() => void onChange(paths.filter((x) => x !== p))}>
+              <Button size="xs" variant="ghost" onClick={() => void onChange(paths.filter((x) => x !== p))}>
                 {t("settings.remove")}
               </Button>
             </li>
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2 px-0.5">
-        <input
+      <div className="flex items-center gap-2">
+        <TextInput
           value={text}
-          onChange={(e) => {
-            setText(e.target.value);
+          onChange={(v) => {
+            setText(v);
             setError(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") add();
           }}
+          label={ariaLabel}
           placeholder={placeholder}
-          aria-label={ariaLabel}
-          spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-sm bg-muted px-2 font-mono text-ui text-foreground outline-none transition-[background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:bg-accent focus:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_45%,transparent)]"
+          size="sm"
+          mono
+          invalid={error !== null}
+          className="flex-1"
         />
-        <Button size="sm" disabled={text.trim() === "" || busy} onClick={add}>
+        <Button size="sm" variant="secondary" icon={<Icon.Plus />} busy={busy} disabled={text.trim() === "" || busy} onClick={add}>
           {t("settings.add")}
         </Button>
       </div>
-      {error && <p className="px-0.5 text-fine text-destructive-ink">{error}</p>}
-      <p className="px-0.5 text-fine text-muted-foreground">{help}</p>
+      {error && <Problem>{error}</Problem>}
     </div>
   );
 }
 
-/** Settings → Reclaim → Notifications: low space, worth cleaning, fast growth. All off by default. */
-function ReclaimNotices({ settings, save }: { settings: AppSettings; save: Save }) {
-  const { t } = useT();
-  return (
-    <div className="pt-1">
-      <h4 className="px-0.5 pb-0.5 text-fine font-medium text-muted-foreground">{t("settings.notifications.title")}</h4>
-      <div className="flex flex-col gap-1.5">
-        <Switch
-          label={t("settings.notices.low")}
-          hint={t("settings.notices.lowHint")}
-          checked={settings.notify_low_space}
-          onChange={(v) => void save({ notify_low_space: v })}
-        />
-        <Switch
-          label={t("settings.notices.worth")}
-          hint={t("settings.notices.worthHint")}
-          checked={settings.notify_reclaim_worth}
-          onChange={(v) => void save({ notify_reclaim_worth: v })}
-        />
-        <Field label={t("settings.notices.worthAbove")} disabled={!settings.notify_reclaim_worth}>
-          <Stepper
-            label={t("settings.notices.worthLabel")}
-            value={settings.reclaim_worth_gb}
-            min={1}
-            max={1000}
-            step={5}
-            unit="GB"
-            onChange={(v) => void save({ reclaim_worth_gb: v })}
-          />
-        </Field>
-        <Switch
-          label={t("settings.notices.growth")}
-          hint={t("settings.notices.growthHint")}
-          checked={settings.notify_reclaim_growth}
-          onChange={(v) => void save({ notify_reclaim_growth: v })}
-        />
-        <Field label={t("settings.notices.growthAbove")} disabled={!settings.notify_reclaim_growth}>
-          <Stepper
-            label={t("settings.notices.growthLabel")}
-            value={settings.reclaim_growth_gb}
-            min={1}
-            max={1000}
-            step={1}
-            unit="GB"
-            onChange={(v) => void save({ reclaim_growth_gb: v })}
-          />
-        </Field>
-        <p className="px-0.5 text-fine leading-snug text-muted-foreground">
-          {IS_WINDOWS ? t("settings.notices.footerWin") : t("settings.notices.footer")}
-        </p>
-      </div>
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ bits */
 
-function Section({ title, trailing, children }: { title: string; trailing?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-border py-3 first:border-t-0">
-      <div className="mb-1.5 flex items-center justify-between">
-        <h3 className="text-ui font-semibold text-soft-foreground">{title}</h3>
-        {trailing}
-      </div>
-      <div className="flex flex-col gap-1.5">{children}</div>
-    </section>
-  );
-}
-
-function Labelled({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+function Labelled({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1">
       <span className="opacity-75 [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>
@@ -1719,12 +1817,20 @@ function Labelled({ icon, children }: { icon: React.ReactNode; children: React.R
   );
 }
 
-function Mono({ children }: { children: React.ReactNode }) {
+function Mono({ children }: { children: ReactNode }) {
   return <span className="font-mono text-soft-foreground">{children}</span>;
 }
 
-function Problem({ children }: { children: React.ReactNode }) {
-  return <p className="text-fine leading-snug text-destructive-ink">{children}</p>;
+/** An error in the flow of a card: a glyph and the words, said aloud. */
+function Problem({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="flex items-start gap-1.5 text-meta leading-snug text-destructive-ink">
+      <span className="mt-px inline-flex shrink-0">
+        <Icon.Stop />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
 }
 
 function Key({ keys: list, v }: { keys: string[]; v: string }) {
