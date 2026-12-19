@@ -14,7 +14,9 @@
     data-accent  amber | blue | …        picks --accent-h / --accent-c and the chart partner
     data-text    small | medium | large  scales the type ramp (--text-scale)
     data-weight  light | regular | bold  the --w-* weights
-  and the inline variable --panel-alpha (popover opacity), which lives in `popover`.
+  and the inline variable --panel-alpha (the 70–100 % opacity setting). Glass surfaces
+  (`popover`: the tray panel, menus, dialogs, toasts, tooltips) never use it directly:
+  --glass-alpha maps it onto a readable floor, see below.
 
   Data colours (vendors, groups, levels, charts) were checked with the contrast script of
   the redesign notes: every mark ≥ 3:1 on background, card, and popover, every text token
@@ -25,6 +27,11 @@
 
   /* knobs */
   --panel-alpha: 0.95;
+  /* Readable floor: the setting's 0.70–1.00 becomes an effective 0.90–1.00. There is no
+     vibrancy, so glass is plain alpha over the wallpaper; at 0.90 every text token keeps
+     4.5:1 and every data mark 3:1 over white, black, and saturated wallpapers, in both
+     schemes and all seven presets (numbers in the redesign notes, `build/glass.mjs`). */
+  --glass-alpha: clamp(0.9, calc(0.9 + (var(--panel-alpha) - 0.7) / 3), 1);
   --accent-h: 65;
   --accent-c: 0.17;
   --series-2-h: 225;
@@ -57,7 +64,7 @@
   --background: oklch(96.4% calc(var(--tint-c) * 0.8) var(--accent-h));
   --sidebar: oklch(93.6% calc(var(--tint-c) * 1) var(--accent-h));
   --card: oklch(100% 0 0);
-  --popover: oklch(99.5% 0.002 var(--accent-h) / calc(var(--panel-alpha) * 0.8));
+  --popover: oklch(99.5% 0.002 var(--accent-h) / var(--glass-alpha));
   --secondary: oklch(100% 0 0);
   --muted: oklch(0% 0 0 / 0.045);
   --accent: oklch(0% 0 0 / 0.055);
@@ -160,7 +167,7 @@
   --background: oklch(14.5% calc(var(--tint-c) * 1) var(--accent-h));
   --sidebar: oklch(12% calc(var(--tint-c) * 1) var(--accent-h));
   --card: oklch(19.5% calc(var(--tint-c) * 1) var(--accent-h));
-  --popover: oklch(23% calc(var(--tint-c) * 1) var(--accent-h) / calc(var(--panel-alpha) * 0.82));
+  --popover: oklch(23% calc(var(--tint-c) * 1) var(--accent-h) / var(--glass-alpha));
   --secondary: oklch(27% calc(var(--tint-c) * 1) var(--accent-h));
   --muted: oklch(100% 0 0 / 0.05);
   --accent: oklch(100% 0 0 / 0.075);
