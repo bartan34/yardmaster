@@ -4,7 +4,7 @@ import { Badge, SkeletonRows } from "../components/ui";
 import { useT } from "../i18n";
 import { spaceTarget } from "../lib/ipc";
 import type { ItemRow, TargetDetail, TargetRow } from "../types";
-import { classFill, ClassTag } from "./ReclaimClean";
+import { ClassTag } from "./ReclaimClean";
 
 /** Items shown when a target row opens; the rest are on its page. */
 const PEEK = 6;
@@ -12,7 +12,7 @@ const PEEK = 6;
 /**
  * One target as a row that opens in place: its largest items (each with every path
  * that moves with it), loaded from `spaceTarget` on first open. Only reads; cleaning
- * happens on the target's page or through a `CleanSheet`.
+ * happens on the target's page or through a `CleanDialog`.
  */
 export function TargetLine({
   t,
@@ -28,45 +28,63 @@ export function TargetLine({
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <div className="group/row flex w-full items-center rounded-sm transition-colors duration-150 ease-out-quick hover:bg-muted">
+      <div className="flex min-h-10 w-full items-center rounded-md transition-colors duration-[var(--dur)] ease-out-quick hover:bg-accent">
         <button
           type="button"
           aria-expanded={open}
           aria-label={tx(open ? "reclaim.rows.hide" : "reclaim.rows.show", { name: t.name })}
           onClick={() => setOpen(!open)}
-          className="grid h-7 w-6 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
+          className="grid h-10 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground"
         >
-          <Icon.Chevron open={open} />
+          <span className={`inline-flex scale-75 transition-transform duration-[var(--dur)] ease-out-quick ${open ? "" : "-rotate-90"}`}>
+            <Icon.Chevron open />
+          </span>
         </button>
-        <button
-          type="button"
-          onClick={() => onOpen(t.id)}
-          className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pr-2.5 text-left"
-        >
+        <button type="button" onClick={() => onOpen(t.id)} className="flex min-w-0 flex-1 items-center gap-3 py-1 pr-2 text-left">
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
-              <span className="truncate text-meta font-medium text-foreground" title={t.name}>
+              <span className="truncate text-ui text-foreground" title={t.name}>
                 {t.name}
               </span>
-              <ClassTag cls={t.class} label={t.class_label} />
               {t.via && <ViaTag via={t.via} />}
             </span>
             <span className="block truncate text-fine text-muted-foreground" title={t.meta}>
               {t.meta}
             </span>
           </span>
-          <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <span className={`block h-full rounded-full ${classFill(t.class)}`} style={{ width: `${Math.max(t.share, 0.01) * 100}%` }} />
+          <span className="w-[150px] shrink-0 @max-[700px]/reclaim:w-auto">
+            <ClassTag cls={t.class} label={t.class_label} />
           </span>
-          <span className="tnum w-16 shrink-0 text-right font-mono text-meta text-foreground">{t.size}</span>
+          <span className="tnum w-[72px] shrink-0 text-right font-mono text-meta text-foreground">{t.size}</span>
+          <span aria-hidden className="inline-flex shrink-0 scale-90 text-muted-foreground">
+            <Icon.ChevronRight />
+          </span>
         </button>
       </div>
-      {open && <Peek id={t.id} version={version} onOpen={onOpen} />}
+      {open && (
+        <div className="mr-2 mb-1.5 ml-7">
+          <Peek id={t.id} version={version} onOpen={onOpen} />
+        </div>
+      )}
     </li>
   );
 }
 
-function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (id: string) => void }) {
+/**
+ * A target's largest items, read from `spaceTarget` (only reads), on a muted inset with
+ * a link to the rest on its page. `limit` items at most.
+ */
+export function Peek({
+  id,
+  version,
+  onOpen,
+  limit = PEEK,
+}: {
+  id: string;
+  version: number;
+  onOpen: (id: string) => void;
+  limit?: number;
+}) {
   const { t } = useT();
   const [detail, setDetail] = useState<TargetDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,19 +106,20 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
     };
   }, [id, version]);
 
-  if (error) return <p className="pb-1.5 pl-8 text-fine text-destructive-ink [text-wrap:pretty]">{error}</p>;
+  if (error) return <p className="text-fine text-destructive-ink [text-wrap:pretty]">{error}</p>;
   if (!detail) {
     return (
-      <div className="pl-8">
+      <div className="rounded-md bg-muted px-2 py-1">
         <SkeletonRows count={2} />
       </div>
     );
   }
-  const rest = Math.max(0, detail.items.length - PEEK) + detail.more;
+  const rest = Math.max(0, detail.items.length - limit) + detail.more;
+  if (detail.items.length === 0 && rest === 0) return null;
   return (
-    <div className="pb-1.5 pl-8">
-      <ul className="flex flex-col border-l border-border pl-2">
-        {detail.items.slice(0, PEEK).map((item) => (
+    <div className="flex flex-col rounded-md bg-muted px-1 py-1">
+      <ul className="flex flex-col">
+        {detail.items.slice(0, limit).map((item) => (
           <ItemLine key={item.path} item={item} />
         ))}
       </ul>
@@ -108,7 +127,7 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
         <button
           type="button"
           onClick={() => onOpen(id)}
-          className="ml-2 rounded-sm pt-0.5 text-fine text-primary-ink hover:underline"
+          className="self-start rounded-xs px-1.5 pt-0.5 pb-0.5 text-fine text-primary-ink hover:underline"
         >
           {t("reclaim.rows.more", { count: rest })}
         </button>
@@ -121,7 +140,7 @@ function Peek({ id, version, onOpen }: { id: string; version: number; onOpen: (i
 function ItemLine({ item }: { item: ItemRow }) {
   return (
     <li className="py-0.5">
-      <div className="flex items-baseline gap-2 px-1">
+      <div className="flex items-baseline gap-2 px-1.5">
         <span className="min-w-0 flex-1 truncate text-fine text-soft-foreground" title={item.detail}>
           {item.label}
         </span>
@@ -130,7 +149,7 @@ function ItemLine({ item }: { item: ItemRow }) {
             {item.note}
           </span>
         )}
-        {item.keep && <span className="shrink-0 text-fine text-primary-ink">{item.keep}</span>}
+        {item.keep && <span className="shrink-0 text-fine font-medium text-soft-foreground">{item.keep}</span>}
         <span className="shrink-0 text-fine text-muted-foreground">{item.age}</span>
         <span className="tnum w-14 shrink-0 text-right font-mono text-fine text-foreground">{item.size}</span>
       </div>
@@ -152,7 +171,7 @@ export function ViaTag({ via }: { via: string }) {
 /** Every path of a multi-path item, indented under it. */
 export function Paths({ paths }: { paths: string[] }) {
   return (
-    <ul className="flex flex-col pl-3">
+    <ul className="flex flex-col pl-4">
       {paths.map((p) => (
         <li key={p} className="truncate font-mono text-fine text-muted-foreground" title={p}>
           {p}

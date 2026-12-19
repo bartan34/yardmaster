@@ -52,3 +52,20 @@ export function GroupIcon({ id }: { id: string }) {
 export function GroupSwatch({ id }: { id: string }) {
   return <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: groupColor(id) }} />;
 }
+
+const TILE = { sm: "size-[22px] rounded-[6px]", md: "size-7 rounded-sm", lg: "size-9 rounded-md" } as const;
+
+/** The group's glyph on a tile tinted with its colour (page heads, suggestion cards, lists). */
+export function GroupTile({ id, size = "md" }: { id: string; size?: keyof typeof TILE }) {
+  const Glyph = GLYPH[id] ?? Icon.Disk;
+  const color = groupColor(id);
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center ${TILE[size]}`}
+      style={{ color, background: `color-mix(in oklab, ${color} 16%, transparent)` }}
+    >
+      <Glyph />
+    </span>
+  );
+}
