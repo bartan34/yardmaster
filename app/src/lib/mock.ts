@@ -1658,6 +1658,7 @@ function secretsPayload(request: SecretsRequest): SecretsPayload {
   const listed: Omit<SecretsPayload["groups"][number], "session_keys">[] = [
     {
       key: "9f3a1c:known token",
+      fingerprint: "9f3a1c",
       kind: "known token",
       label: "GitHub token",
       key_name: "GITHUB_TOKEN",
@@ -1675,6 +1676,7 @@ function secretsPayload(request: SecretsRequest): SecretsPayload {
     },
     {
       key: "41be07:url credentials",
+      fingerprint: "41be07",
       kind: "URL credentials",
       label: "Credentials in a URL",
       key_name: null,
@@ -1691,6 +1693,7 @@ function secretsPayload(request: SecretsRequest): SecretsPayload {
     },
     {
       key: "c70d92:private key",
+      fingerprint: "c70d92",
       kind: "private key",
       label: "Private key",
       key_name: null,
@@ -1704,6 +1707,7 @@ function secretsPayload(request: SecretsRequest): SecretsPayload {
     },
     {
       key: "5d2e88:key with value",
+      fingerprint: "5d2e88",
       kind: "key with value",
       label: "API_KEY",
       key_name: "API_KEY",
@@ -1750,7 +1754,7 @@ const RISK_LABELS: Record<RiskKind, string> = {
   outside_project: "writes outside the project",
 };
 
-interface MockRisk extends Omit<RiskRowView, "key" | "risks"> {
+interface MockRisk extends Omit<RiskRowView, "key" | "risks" | "at_ms"> {
   kinds: RiskKind[];
   agentId: NonNullable<RisksRequest["agent"]>;
   hours: number;
@@ -1785,8 +1789,9 @@ function risksPayload(request: RisksRequest): RisksPayload {
   const isAgent = (r: MockRisk) => !request.agent || r.agentId === request.agent;
   const isProject = (r: MockRisk) => !request.project || r.folder === request.project;
   const matching = inWindow.filter((r) => isRisk(r) && isAgent(r) && isProject(r));
-  const rows: RiskRowView[] = matching.map(({ kinds, agentId: _a, hours: _h, ...r }) => ({
+  const rows: RiskRowView[] = matching.map(({ kinds, agentId: _a, hours, ...r }) => ({
     ...r,
+    at_ms: Date.now() - hours * 3_600_000,
     key: `${r.session_key}#${r.index}`,
     risks: kinds.map((k) => RISK_LABELS[k]),
   }));

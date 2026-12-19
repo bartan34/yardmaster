@@ -264,6 +264,7 @@ export function Dashboard() {
           <Kept shown={tab === "hygiene"}>
             <HygieneView
               sessions={sessions}
+              settings={settings}
               onOpenHistory={(key) => {
                 setHistoryFocus(key);
                 setTab("history");

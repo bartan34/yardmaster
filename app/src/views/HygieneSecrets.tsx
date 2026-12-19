@@ -132,17 +132,6 @@ export function chatIds(groups: SecretGroupRow[]): { ids: string[]; skipped: num
 }
 
 /**
- * The fingerprint Rust puts at the front of a group's key (`<fingerprint>:<kind>`): a hash
- * of the value, never the value. Shown only when it reads as one.
- */
-function fingerprint(group: SecretGroupRow): string | null {
-  const suffix = `:${group.kind}`;
-  if (!group.key.endsWith(suffix)) return null;
-  const fp = group.key.slice(0, -suffix.length);
-  return /^[0-9a-f]{6,64}$/i.test(fp) ? fp : null;
-}
-
-/**
  * Credentials as a table: kind, key name, confidence, places, sessions, fingerprint. A row
  * opens to its places, each with the masked line only. New and open rows sit on a wash with
  * a full hairline ring; "New" is also said in words.
@@ -328,7 +317,7 @@ function CredRow({
   onTrash: (id: string, title: string) => void;
 }) {
   const { t } = useT();
-  const fp = fingerprint(group);
+  const fp = group.fingerprint || null;
   const hitsId = `hy-hits-${group.key}`;
   // State as a wash and a full ring, never a side stripe.
   const surface = group.is_new

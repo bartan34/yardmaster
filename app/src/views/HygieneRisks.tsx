@@ -4,27 +4,20 @@ import { useT } from "../i18n";
 import { listRisks } from "../lib/ipc";
 import type { RiskFacet, RiskKind, RiskRowView, RisksPayload, RisksRequest } from "../types";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Rows the list shows before "Show N more". */
 const LIST_ROWS = 6;
 
 /**
- * Which of the last `days` calendar days (0 the oldest, `days - 1` today) a row's `when`
- * falls on. Rust writes `when` as `Wed 3 Dec 10:42` (or the day alone) in local time; -1
- * when it is empty or outside the window.
+ * Which of the last `days` local calendar days (0 the oldest, `days - 1` today) the time
+ * `atMs` falls on; -1 when there is no time or it is outside the window.
  */
-export function dayIndex(when: string, days: number, now: Date): number {
-  const m = /^\S+ (\d{1,2}) ([A-Z][a-z]{2})\b/.exec(when);
-  if (!m) return -1;
-  const date = Number(m[1]);
-  const month = MONTHS.indexOf(m[2] ?? "");
-  if (month < 0) return -1;
-  for (let back = 0; back < days; back += 1) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
-    if (d.getDate() === date && d.getMonth() === month) return days - 1 - back;
-  }
-  return -1;
+export function dayIndex(atMs: number | null, days: number, now: Date): number {
+  if (atMs === null) return -1;
+  const at = new Date(atMs);
+  const dayOf = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const back = Math.round((dayOf(now) - dayOf(at)) / 86_400_000);
+  return back >= 0 && back < days ? days - 1 - back : -1;
 }
 
 /** The last `days` calendar days, oldest first. */
@@ -39,7 +32,7 @@ export function lastDays(days: number, now: Date): Date[] {
 export function perDay(rows: RiskRowView[], days: number, now: Date): number[] {
   const out = Array.from({ length: days }, () => 0);
   for (const r of rows) {
-    const i = dayIndex(r.when, days, now);
+    const i = dayIndex(r.at_ms, days, now);
     if (i >= 0) out[i] = (out[i] ?? 0) + r.count;
   }
   return out;
@@ -49,7 +42,7 @@ export function perDay(rows: RiskRowView[], days: number, now: Date): number[] {
 function perKind(rows: RiskRowView[], days: number, now: Date): [string, number[]][] {
   const out = new Map<string, number[]>();
   for (const r of rows) {
-    const i = dayIndex(r.when, days, now);
+    const i = dayIndex(r.at_ms, days, now);
     if (i < 0) continue;
     for (const risk of r.risks) {
       const line = out.get(risk) ?? Array.from({ length: days }, () => 0);
@@ -236,8 +229,8 @@ function RiskGrid({ rows, days, more }: { rows: RiskRowView[]; days: number; mor
       <div className="scroll overflow-x-auto">
         <div role="table" aria-label={t("hygiene.risks.gridLabel")} className="flex min-w-fit flex-col gap-[3px]">
           <div role="row" className="grid gap-[3px]" style={{ gridTemplateColumns: cols }}>
-            <span role="columnheader" className="sr-only">
-              {t("hygiene.risks.risk")}
+            <span role="columnheader">
+              <span className="sr-only">{t("hygiene.risks.risk")}</span>
             </span>
             {dates.map((d, i) => (
               <span

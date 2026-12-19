@@ -67,6 +67,8 @@ pub struct ScanStatus {
 pub struct SecretGroupRow {
     /// Stable React key.
     pub key: String,
+    /// The scanner's fingerprint of the value (a hash, never the value).
+    pub fingerprint: String,
     /// `known token`, `private key`, …
     pub kind: String,
     /// `GitHub token`, the key name, …
@@ -230,6 +232,7 @@ fn group_row(
     let kind = group.kind.label();
     SecretGroupRow {
         key: format!("{}:{kind}", group.fingerprint),
+        fingerprint: group.fingerprint.clone(),
         kind: kind.to_owned(),
         label: group.label.clone(),
         key_name: group.key.clone(),
@@ -594,6 +597,9 @@ pub struct RiskRowView {
     pub when: String,
     /// `2h`, `3d`.
     pub age: String,
+    /// When it ran (ms since the epoch), for per-day counts; `None` when the vendor
+    /// recorded no time.
+    pub at_ms: Option<u64>,
 }
 
 /// Each session's risky actions, kept while the session's file is unchanged.
@@ -736,6 +742,7 @@ fn risk_row(
         age: r
             .at_ms
             .map_or_else(String::new, |ms| human_age(now_ms / 1000, ms / 1000)),
+        at_ms: r.at_ms,
     })
 }
 
