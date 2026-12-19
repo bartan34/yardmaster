@@ -128,5 +128,10 @@
   "usage.showAll_other": "Show all {{count}} windows",
   "usage.moreWindows_one": "{{count}} more window",
   "usage.moreWindows_other": "{{count}} more windows",
-  "usage.details": "Details"
+  "usage.details": "Details",
+  "popover.limits.arrange": "Arrange",
+  "popover.limits.arrangeHint": "Reorder or hide tools and limit windows",
+  "popover.limits.arranging": "Arrange tools",
+  "popover.limits.hiddenCount_one": "{{count}} hidden",
+  "popover.limits.hiddenCount_other": "{{count}} hidden"
 }

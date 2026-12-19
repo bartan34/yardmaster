@@ -126,6 +126,8 @@ export type SortAxis = "vertical" | "grid";
 
 interface CardControls {
   axis: SortAxis;
+  /** The controls show all the time (an explicit Arrange mode), not only on hover or focus. */
+  always: boolean;
   index: number;
   count: number;
   dragging: boolean;
@@ -227,7 +229,9 @@ export function CardMenu({ title }: { title: string }) {
       what="card"
       title={title}
       hideTitle={t("settings.order.hideTool")}
-      className="inline-flex items-center opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      className={`inline-flex items-center transition-opacity duration-150 ${
+        c.always ? "" : "opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      }`}
     />
   );
 }
@@ -248,7 +252,9 @@ export function BarMenu({ title }: { title: string }) {
         what="bar"
         title={title}
         hideTitle={t("settings.order.hideBar")}
-        className="absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-sm bg-background opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
+        className={`absolute top-1/2 right-0 inline-flex -translate-y-1/2 items-center rounded-sm bg-card transition-opacity duration-150 ${
+          c.always ? "" : "opacity-0 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100"
+        }`}
       />
     </span>
   );
@@ -287,6 +293,7 @@ export function SortableCards({
   className,
   level = "card",
   axis = "vertical",
+  reveal = "hover",
 }: {
   items: { key: string; node: ReactNode }[];
   onReorder: (from: number, to: number) => void;
@@ -296,6 +303,8 @@ export function SortableCards({
   level?: "card" | "bar";
   /** `grid` for cards laid out in rows and columns: Move earlier / later, and a vertical drop bar at the card's side. */
   axis?: SortAxis;
+  /** `always` keeps every card's controls visible (the popover's Arrange mode); `hover` reveals them on hover or focus. */
+  reveal?: "hover" | "always";
 }) {
   const Context = level === "bar" ? BarContext : CardContext;
   const group = level === "bar" ? "group/bar" : "group/card";
@@ -329,6 +338,7 @@ export function SortableCards({
       {items.map((item, i) => {
         const controls: CardControls = {
           axis,
+          always: reveal === "always",
           index: i,
           count: items.length,
           dragging: drag?.from === i,

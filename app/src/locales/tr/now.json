@@ -128,5 +128,10 @@
   "usage.showAll_other": "{{count}} pencerenin tümünü göster",
   "usage.moreWindows_one": "{{count}} pencere daha",
   "usage.moreWindows_other": "{{count}} pencere daha",
-  "usage.details": "Ayrıntılar"
+  "usage.details": "Ayrıntılar",
+  "popover.limits.arrange": "Düzenle",
+  "popover.limits.arrangeHint": "Araçları ve limit pencerelerini sırala ya da gizle",
+  "popover.limits.arranging": "Araçları düzenle",
+  "popover.limits.hiddenCount_one": "{{count}} gizli",
+  "popover.limits.hiddenCount_other": "{{count}} gizli"
 }
