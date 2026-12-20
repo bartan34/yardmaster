@@ -1134,6 +1134,42 @@ fn compiled_caches(env: &Env, out: &mut Vec<Target>) {
         Unit::Whole,
         vec![var_or(env, &["GOCACHE"], env.cache_dir().join("go-build"))],
     ));
+    let sccache_default = match env.os {
+        Os::Mac => env.cache_dir().join("Mozilla.sccache"),
+        Os::Linux => env.cache_dir().join("sccache"),
+        Os::Windows => env.local_app_data().join("Mozilla/sccache/cache"),
+    };
+    out.push(Target {
+        owners: &["sccache"],
+        ..base(
+            "sccache-cache",
+            Group::PackageCaches,
+            "sccache cache",
+            "Compiled C, C++, and Rust objects sccache reuses between builds.",
+            "The next build compiles from scratch once; sccache fills the cache again \
+             as it goes.",
+            Unit::Whole,
+            vec![var_or(env, &["SCCACHE_DIR"], sccache_default)],
+        )
+    });
+    // ccache moved from `~/.ccache` to the cache folder; either may hold the cache.
+    let ccache_paths = env.path_var("CCACHE_DIR").map_or_else(
+        || vec![env.home_join(".ccache"), env.cache_dir().join("ccache")],
+        |p| vec![p],
+    );
+    out.push(Target {
+        owners: &["ccache"],
+        ..base(
+            "ccache-cache",
+            Group::PackageCaches,
+            "ccache cache",
+            "Compiled C and C++ objects ccache reuses between builds.",
+            "The next build compiles from scratch once; ccache fills the cache again \
+             as it goes.",
+            Unit::Whole,
+            ccache_paths,
+        )
+    });
     // Review: `mvn install` puts the user's own builds here, which nothing downloads back.
     out.push(Target {
         class: Class::Review,
@@ -2452,6 +2488,72 @@ mod tests {
         );
         let both = Env::new("/h", Os::Linux, &[("GOPATH", "/a"), ("GOMODCACHE", "/mc")]);
         assert_eq!(paths_of(&both, "go-mod-cache"), vec![PathBuf::from("/mc")]);
+    }
+
+    #[test]
+    fn compiler_caches_follow_env_then_per_os_defaults() {
+        let linux = Env::new("/h", Os::Linux, &[]);
+        assert_eq!(
+            paths_of(&linux, "sccache-cache"),
+            vec![PathBuf::from("/h/.cache/sccache")]
+        );
+        assert_eq!(
+            paths_of(&linux, "ccache-cache"),
+            vec![
+                PathBuf::from("/h/.ccache"),
+                PathBuf::from("/h/.cache/ccache")
+            ]
+        );
+
+        let mac = Env::new("/h", Os::Mac, &[]);
+        assert_eq!(
+            paths_of(&mac, "sccache-cache"),
+            vec![PathBuf::from("/h/Library/Caches/Mozilla.sccache")]
+        );
+        assert_eq!(
+            paths_of(&mac, "ccache-cache"),
+            vec![
+                PathBuf::from("/h/.ccache"),
+                PathBuf::from("/h/Library/Caches/ccache")
+            ]
+        );
+
+        let windows = Env::new("/h", Os::Windows, &[("LOCALAPPDATA", "/h/AppData/Local")]);
+        assert_eq!(
+            paths_of(&windows, "sccache-cache"),
+            vec![PathBuf::from("/h/AppData/Local/Mozilla/sccache/cache")]
+        );
+        assert_eq!(
+            paths_of(&windows, "ccache-cache"),
+            vec![
+                PathBuf::from("/h/.ccache"),
+                PathBuf::from("/h/AppData/Local/ccache")
+            ]
+        );
+
+        let overridden = Env::new(
+            "/h",
+            Os::Linux,
+            &[("SCCACHE_DIR", "/s"), ("CCACHE_DIR", "/c")],
+        );
+        assert_eq!(
+            paths_of(&overridden, "sccache-cache"),
+            vec![PathBuf::from("/s")]
+        );
+        assert_eq!(
+            paths_of(&overridden, "ccache-cache"),
+            vec![PathBuf::from("/c")]
+        );
+
+        for env in all_oses() {
+            for (id, owner) in [("sccache-cache", "sccache"), ("ccache-cache", "ccache")] {
+                let target = catalog(&env)
+                    .into_iter()
+                    .find(|t| t.id == id)
+                    .expect("target exists");
+                assert_eq!(target.owners, &[owner], "{id}");
+            }
+        }
     }
 
     #[test]
