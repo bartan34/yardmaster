@@ -1,10 +1,10 @@
 {
-  "cancel": "",
-  "close": "",
-  "retry": "",
-  "done": "",
-  "quit": "",
-  "refresh": "",
-  "live": "",
-  "ago.seconds": ""
+  "cancel": "Cancelar",
+  "close": "Fechar",
+  "retry": "Tentar de novo",
+  "done": "Concluído",
+  "quit": "Sair",
+  "refresh": "Atualizar",
+  "live": "ao vivo",
+  "ago.seconds": "há {{count}}s"
 }
