@@ -303,12 +303,14 @@ export function CardHeader({ title, subtitle, actions }: { title: ReactNode; sub
 export function Field({
   label,
   hint,
+  hintId,
   disabled = false,
   children,
   stack = false,
 }: {
   label: string;
   hint?: string | undefined;
+  hintId?: string | undefined;
   disabled?: boolean;
   children: ReactNode;
   /** Put the control under the label instead of beside it (wide controls). */
@@ -322,7 +324,7 @@ export function Field({
     >
       <div className="min-w-0">
         <div className="text-body leading-snug text-foreground">{label}</div>
-        {hint && <div className="mt-0.5 text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{hint}</div>}
+        {hint && <div id={hintId} className="mt-0.5 text-meta leading-snug text-muted-foreground [text-wrap:pretty]">{hint}</div>}
       </div>
       <div className={stack ? "" : "mt-0.5 shrink-0"}>{children}</div>
     </div>
@@ -446,6 +448,7 @@ export function TextInput({
   value,
   onChange,
   label,
+  describedBy,
   placeholder,
   icon,
   trailing,
@@ -464,6 +467,7 @@ export function TextInput({
   onChange: (next: string) => void;
   /** Spoken name (the field has no visible label of its own). */
   label: string;
+  describedBy?: string | undefined;
   placeholder?: string | undefined;
   icon?: ReactNode;
   trailing?: ReactNode;
@@ -493,6 +497,7 @@ export function TextInput({
         type={type}
         value={value}
         aria-label={label}
+        aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         placeholder={placeholder}
         disabled={disabled}
