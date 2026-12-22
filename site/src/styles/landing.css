@@ -959,6 +959,80 @@ section.blk {
   margin-top: 26px;
 }
 
+.get > .fine + .cmd {
+  margin-top: 12px;
+}
+.get > .cmd + .fine {
+  margin-top: 14px;
+}
+
+/* ---------- first launch on macOS ---------- */
+
+.first {
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-surf);
+  background: var(--pane);
+  color: var(--ink);
+}
+.first::backdrop {
+  background: rgba(13, 12, 11, 0.72);
+}
+.first-in {
+  position: relative;
+  padding: 36px;
+}
+.first h2 {
+  padding-right: 40px;
+  font-size: 26px;
+}
+.first .sub {
+  margin-top: 12px;
+  font-size: 16px;
+}
+.first ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 26px;
+  padding-left: 1.5em;
+  list-style: decimal;
+}
+.first li::marker {
+  color: var(--amber);
+  font: 600 14.5px/1 var(--mono);
+}
+.first .cmd {
+  margin-top: 12px;
+  background: var(--bg);
+}
+.first .fine {
+  max-width: none;
+  margin-top: 26px;
+}
+.first-x {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink-3);
+}
+.first-x:hover {
+  background: var(--pane-2);
+  color: var(--ink);
+}
+
 /* ---------- footer ---------- */
 
 .foot {
@@ -1101,6 +1175,9 @@ section.blk {
   }
 }
 @media (max-width: 560px) {
+  .first-in {
+    padding: 28px 20px 24px;
+  }
   .wrap {
     padding-inline: 18px;
   }

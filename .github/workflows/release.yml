@@ -136,9 +136,17 @@ jobs:
             fi
             echo "reusing draft release $id"
           else
+            # The first-launch command stays in the notes: many people download from here.
+            body='See CHANGELOG.md for what changed.
+
+          **First launch on macOS:** the app is not signed by Apple yet. Move it to Applications, then paste this in Terminal:
+
+          ```bash
+          xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app
+          ```'
             id="$(gh api -X POST "repos/$REPO/releases" \
               -f tag_name="$TAG" -f name="Yardmaster $TAG" \
-              -f body="See CHANGELOG.md for what changed." \
+              -f body="$body" \
               -F draft=true -F prerelease="$PRERELEASE" --jq .id)"
             echo "created draft release $id"
           fi

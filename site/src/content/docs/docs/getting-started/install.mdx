@@ -24,6 +24,8 @@ brew install bartan34/tap/yardmaster                 # CLI + MCP server
 brew install --cask bartan34/tap/yardmaster-app      # tray app (macOS)
 ```
 
+The app needs [one more command](#first-launch-on-macos) before macOS opens it the first time.
+
 Use the full names as shown: Homebrew 7 installs from a third-party tap only when you name
 it, and refuses short names after a plain `brew tap`.
 
@@ -72,17 +74,31 @@ The [Releases page](https://github.com/bartan34/yardmaster/releases) also has:
 
 Unpack an archive and put `yardmaster` and `yardmaster-mcp` on your `PATH`.
 
+### First launch on macOS
+
+Yardmaster is not signed by Apple yet, so macOS blocks it the first time, whether it came
+from the DMG or from Homebrew. Move it to Applications, open Terminal (press
+<kbd>⌘ Space</kbd> and type "Terminal"), paste this, and press Return:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app
+```
+
+This removes the download mark that macOS checks, from Yardmaster only, and opens the app.
+Yardmaster then runs in the menu bar, at the top of the screen. Updates installed from
+inside the app do not need this again; a new DMG does.
+
+You can also allow it without Terminal: open the app once and click **Done** on the
+message, then open System Settings, go to **Privacy & Security**, scroll to **Security**,
+click **Open Anyway** next to Yardmaster, and enter your password. The button is there only
+after macOS has blocked the app. If you do not see it, use the command above.
+Right-click, **Open** no longer works on current macOS.
+
 ### Unsigned builds
 
 Builds are not signed yet, so your system warns on first launch:
 
-- **macOS.** Gatekeeper blocks the app the first time. Open it once and click **Done**
-  on the message, then open System Settings, go to **Privacy & Security**, scroll to
-  **Security**, and click **Open Anyway** next to Yardmaster. Confirm and enter your
-  password. Current macOS no longer offers right-click, **Open** as a way around this.
-  This happens once per version, and the Homebrew cask asks the same. In Terminal,
-  `xattr -dr com.apple.quarantine /Applications/Yardmaster.app` does the same thing.
-  Yardmaster lives in the menu bar and has no Dock icon.
+- **macOS.** See [First launch on macOS](#first-launch-on-macos) above.
 - **Windows.** SmartScreen shows a warning until Authenticode signing is set up. Choose
   **More info**, then **Run anyway**. With Smart App Control on, Windows blocks unsigned
   programs, the CLI included, and offers no way to allow one. Yardmaster runs there once

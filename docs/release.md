@@ -64,7 +64,7 @@ skips pre-releases.
       `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Without them the release run stops, because
       the app would offer its users no next version.
 - [ ] **Apple signing secrets** (optional, section 7). Without them the app is signed
-      ad hoc and the cask's caveat explains the one-time "Open Anyway".
+      ad hoc and the cask's caveat gives the one-time first-launch command.
 - [ ] **Windows signing** is not wired up. The NSIS installer is unsigned, so
       SmartScreen shows "Windows protected your PC" (More info > Run anyway) until it is.
 - [ ] Rulesets for `main` and `v*` tags, as in "Who can deploy and release" below.
@@ -182,9 +182,10 @@ scoop install https://github.com/bartan34/yardmaster/releases/download/vX.Y.Z/ya
 yardmaster --version
 ```
 
-On a Mac, the first launch of the app from the cask or the DMG needs System Settings >
-Privacy & Security > "Open Anyway" until the app is notarized; the cask says so in its
-caveat and does not remove the quarantine flag.
+On a Mac, the first launch of the app from the cask or the DMG needs one `xattr` command (or
+System Settings > Privacy & Security > "Open Anyway") until the app is notarized. The cask
+prints it in its caveat and does not remove the quarantine flag itself; the draft release's
+notes carry it too, so keep it when you edit them.
 
 ## 6. Scoop and winget (by hand)
 
@@ -242,8 +243,11 @@ to the build step.
 
 Requirements: an Apple Developer Program membership and a Developer ID Application
 certificate created in Xcode or the developer portal. Tauri handles hardened runtime,
-the notarization upload, and stapling. Once the app is notarized, drop the cask's
-caveat (`packaging/homebrew/yardmaster-app.rb.tmpl`).
+the notarization upload, and stapling. Once the app is notarized, drop the
+first-launch command everywhere it is shown: the cask's caveat
+(`packaging/homebrew/yardmaster-app.rb.tmpl`), the draft release body
+(`.github/workflows/release.yml`), README, and the site (`FIRST_LAUNCH` in
+`site/src/content.ts`, `install.mdx`, `troubleshooting.md`, `public/llms.txt`).
 
 ## 8. Other install paths
 

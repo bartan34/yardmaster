@@ -28,6 +28,7 @@ brew install --cask bartan34/tap/yardmaster-app   # the app (macOS)
 brew install bartan34/tap/yardmaster              # CLI + MCP server
 ```
 
+macOS blocks the app's first launch until you run [one more command](#install).<br>
 Windows (Scoop), Linux, and direct downloads: [Install](#install).
 
 </div>
@@ -105,7 +106,7 @@ GitHub once a day (Settings → General → Updates; nothing installs until you 
 other network feature is off until you turn it on.
 
 > **Unsigned builds.** v0.1 is not yet signed by Apple or Microsoft, so your system asks
-> you to confirm the app's first launch ([how](#install)). The CLI and MCP server installed
+> you to confirm the app's first launch ([one command on macOS](#install)). The CLI and MCP server installed
 > with Homebrew, Scoop, the release archives, or cargo are not affected (Windows Smart
 > App Control aside).
 
@@ -163,8 +164,19 @@ scoop install https://github.com/bartan34/yardmaster/releases/latest/download/ya
 | Linux (deb) | [Yardmaster-Linux-amd64.deb](https://github.com/bartan34/yardmaster/releases/latest/download/Yardmaster-Linux-amd64.deb) |
 
 CLI and MCP archives for each platform are on the [Releases](https://github.com/bartan34/yardmaster/releases) page.
-Until builds are signed, open the app once on macOS, click Done, then allow it under
-System Settings > Privacy & Security (Open Anyway), once per version. On Windows, choose
+
+**First launch on macOS.** The app is not signed by Apple yet, so macOS blocks it, whether
+it came from the DMG or from Homebrew. Move it to Applications, then paste this in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app
+```
+
+It removes the download mark from Yardmaster only and opens it. Yardmaster then runs in the
+menu bar, at the top of the screen. Without Terminal: open the app once, click Done, then
+System Settings > Privacy & Security > Open Anyway. In-app updates do not ask again.
+
+**First launch on Windows and Linux.** On Windows, choose
 More info > Run anyway (with Smart App Control on, Windows blocks unsigned programs, the
 CLI included, until builds are signed). On Linux, `sudo apt install ./Yardmaster-Linux-amd64.deb`, or
 `chmod +x` the AppImage (it needs FUSE 2: `libfuse2`, on Ubuntu 24.04 `libfuse2t64`).

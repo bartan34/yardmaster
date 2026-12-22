@@ -42,11 +42,12 @@ cask "yardmaster-app" do
   # macOS checks the app like any other download; the first launch needs one approval.
   caveats <<~EOS
     Yardmaster is not notarized by Apple yet, so macOS blocks the first launch.
-    To open it once:
-      1. Open Yardmaster from Applications and dismiss the warning.
-      2. Open System Settings > Privacy & Security, scroll to Security, and click
-         "Open Anyway" next to the message about Yardmaster.
-      3. Confirm with your password or Touch ID.
-    macOS remembers the choice for this version.
+    To allow and open it, run:
+
+      xattr -dr com.apple.quarantine "#{appdir}/Yardmaster.app" && open "#{appdir}/Yardmaster.app"
+
+    Or open it once, dismiss the warning, and click "Open Anyway" in
+    System Settings > Privacy & Security.
+    Yardmaster then runs in the menu bar, at the top of the screen.
   EOS
 end

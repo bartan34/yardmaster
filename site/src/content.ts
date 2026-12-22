@@ -57,7 +57,7 @@ export const LINKS = {
   changelog: `${GITHUB}/blob/main/CHANGELOG.md`,
   releases: `${GITHUB}/releases`,
   install: "/docs/getting-started/install/",
-  firstLaunch: "/docs/getting-started/install/#unsigned-builds",
+  firstLaunch: "/docs/getting-started/install/#first-launch-on-macos",
   mcpDocs: "/docs/reference/mcp/",
   safety: "/docs/safety/",
   architecture: `${GITHUB}/blob/main/docs/architecture.md`,
@@ -119,7 +119,7 @@ const ALL_INSTALL: InstallOption[] = [
     id: "app",
     label: "Cask (app)",
     command: "brew install --cask bartan34/tap/yardmaster-app",
-    note: "The tray app for macOS.",
+    note: "The tray app for macOS. Its first launch needs the command below.",
   },
   {
     id: "scoop",
@@ -402,6 +402,25 @@ export interface Contributor {
 
 export const CLOSING = {
   title: "See what your agents are up to.",
-  note: "Builds are not signed yet, so macOS and Windows warn on first launch.",
-  noteLink: "How to open it",
+  note: "First launch on macOS: the app is not signed by Apple yet, so macOS blocks it. With Yardmaster in Applications, paste this in Terminal.",
+  windows: "On Windows, choose More info, then Run anyway.",
+  noteLink: "More about the first launch",
+};
+
+/* ---------- first launch on macOS ---------- */
+
+/** What a macOS download shows until the app is notarized: the DMG alone does not open. */
+export const FIRST_LAUNCH = {
+  title: "Your download has started",
+  lede: "Yardmaster is not signed by Apple yet, so macOS blocks it until you run one command.",
+  /** The quarantine mark comes off Yardmaster only, then the app opens. */
+  command: "xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app",
+  steps: [
+    "Open the DMG and drag Yardmaster to Applications.",
+    "Open Terminal (press ⌘ Space and type Terminal), paste this, and press Return.",
+    "Yardmaster is now in the menu bar, at the top of the screen. Click its icon.",
+  ],
+  note: "The command removes the download mark from Yardmaster only.",
+  noteLink: "Other ways to open it",
+  close: "Close",
 };
