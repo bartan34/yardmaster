@@ -185,7 +185,11 @@ yardmaster --version
 On a Mac, the first launch of the app from the cask or the DMG needs one `xattr` command (or
 System Settings > Privacy & Security > "Open Anyway") until the app is notarized. The cask
 prints it in its caveat and does not remove the quarantine flag itself; the draft release's
-notes carry it too, so keep it when you edit them.
+notes carry it too, so keep it when you edit them. The DMG window shows it as well
+(`app/src-tauri/dmg/background.png`, drawn from `packaging/dmg/background.html`), with
+`getyardmaster.app/mac` to copy it from (`site/public/_redirects`). Tauri skips the DMG
+layout on CI unless `TAURI_BUNDLER_DMG_IGNORE_CI` is `true`, which the release workflow
+sets: open the DMG from the draft and look at its window before publishing.
 
 ## 6. Scoop and winget (by hand)
 
@@ -246,7 +250,7 @@ certificate created in Xcode or the developer portal. Tauri handles hardened run
 the notarization upload, and stapling. Once the app is notarized, drop the
 first-launch command everywhere it is shown: the cask's caveat
 (`packaging/homebrew/yardmaster-app.rb.tmpl`), the draft release body
-(`.github/workflows/release.yml`), README, and the site (`FIRST_LAUNCH` in
+(`.github/workflows/release.yml`), the DMG background, README, and the site (`FIRST_LAUNCH` in
 `site/src/content.ts`, `install.mdx`, `troubleshooting.md`, `public/llms.txt`).
 
 ## 8. Other install paths

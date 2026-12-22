@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  The DMG window's background, rendered to app/src-tauri/dmg/background.png
+  (tauri.conf.json, bundle.macOS.dmg). Render at 660×460 points, 2×, and keep the PNG at
+  144 dpi so Finder shows it at that size:
+    sips -s dpiWidth 144 -s dpiHeight 144 app/src-tauri/dmg/background.png
+  Light on purpose: Finder writes the icon names in black over a picture, in dark mode too.
+  The two icons sit at (180, 150) and (480, 150). Drop the command once the app is
+  notarized (docs/release.md §7).
+-->
+<html lang="en">
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: "Geist Mono";
+      font-weight: 100 900;
+      src: url("../../site/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2");
+    }
+    @font-face {
+      font-family: "Geist";
+      font-weight: 100 900;
+      src: url("../../site/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2");
+    }
+    * {
+      margin: 0;
+      box-sizing: border-box;
+    }
+    body {
+      position: relative;
+      width: 660px;
+      height: 460px;
+      overflow: hidden;
+      background: #f3efe8;
+      color: #1b1917;
+      font: 14px/1.45 "Geist", system-ui, sans-serif;
+    }
+    .step {
+      position: absolute;
+      left: 40px;
+      font: 600 15px/1.4 "Geist Mono", ui-monospace, monospace;
+    }
+    .step b {
+      margin-right: 8px;
+      color: #a85a00;
+      font-weight: 600;
+    }
+    svg {
+      position: absolute;
+      left: 290px;
+      top: 134px;
+    }
+    .command {
+      position: absolute;
+      left: 40px;
+      top: 296px;
+      width: 580px;
+      padding: 13px 16px;
+      border-radius: 8px;
+      background: #141311;
+      color: #ebe6de;
+      font: 500 14px/1.4 "Geist Mono", ui-monospace, monospace;
+      white-space: nowrap;
+    }
+    .command i {
+      margin-right: 8px;
+      color: #f2a54a;
+      font-style: normal;
+    }
+    .copy {
+      position: absolute;
+      left: 40px;
+      top: 356px;
+      color: #4d4740;
+    }
+    .copy strong {
+      color: #1b1917;
+      font-weight: 600;
+    }
+  </style>
+  <p class="step" style="top: 28px"><b>1.</b>Drag Yardmaster to Applications</p>
+  <svg width="80" height="32" fill="none" stroke="#a85a00" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 16h66M60 5l12 11-12 11" />
+  </svg>
+  <p class="step" style="top: 262px"><b>2.</b>Run this once in Terminal, or macOS blocks the app</p>
+  <p class="command"><i>$</i>xattr -dr com.apple.quarantine /Applications/Yardmaster.app</p>
+  <p class="copy">Copy it from <strong>getyardmaster.app/mac</strong>, then open Yardmaster.</p>
+</html>

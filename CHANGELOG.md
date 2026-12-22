@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - The main window opens on the first launch and says where Yardmaster lives after you close it.
 - On macOS, opening Yardmaster again while it runs shows the main window.
+- The macOS DMG window shows the command the first launch needs.
 
 ## [0.2.0] - 2026-12-19
 
