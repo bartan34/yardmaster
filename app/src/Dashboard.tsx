@@ -3,6 +3,7 @@ import { APP_NAME, isShown } from "./App";
 import { Icon } from "./components/icons";
 import { NavItem, Sidebar, WindowShell } from "./components/Shell";
 import { Settings } from "./components/Settings";
+import { Button, Notice } from "./components/ui";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
 import { usePorts } from "./hooks/usePorts";
@@ -50,6 +51,8 @@ export function Dashboard() {
   const [historyFocus, setHistoryFocus] = useState<string | null>(null);
   /** The Reclaim page a notification's click asked for; a new object per request. */
   const [reclaimFocus, setReclaimFocus] = useState<ReclaimFocus | null>(null);
+  /** First launch: the window explains the tray icon until the user closes the note. */
+  const [welcome, setWelcome] = useState(false);
   /**
    * Warnings among the agents' config findings, for the nav badge. Reported by
    * ConfigView once it has opened: reading every project's rule and settings files can
@@ -72,6 +75,7 @@ export function Dashboard() {
     const route = (request: DashboardTabPayload) => {
       setTab(request.tab);
       if (request.focus) setReclaimFocus({ ...request.focus });
+      if (request.welcome) setWelcome(true);
     };
     // Not guarded by `cancelled`: the pending tab can be taken only once, and in
     // StrictMode the first (discarded) effect run is the one that receives it.
@@ -234,6 +238,20 @@ export function Dashboard() {
       }
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {welcome && (
+          <Notice
+            tone="primary"
+            className="rise mx-4 mt-3 shrink-0"
+            title={t("shell.welcome.title")}
+            action={
+              <Button size="sm" variant="primary" onClick={() => setWelcome(false)}>
+                {t("shell.welcome.dismiss")}
+              </Button>
+            }
+          >
+            {t(IS_MAC ? "shell.welcome.menuBar" : "shell.welcome.tray")}
+          </Notice>
+        )}
         {tab === "now" && <NowView ports={ports} config={config} usage={usage} space={space.data} onOpen={setTab} />}
         {mounted("reclaim") && (
           <Kept shown={tab === "reclaim"}>

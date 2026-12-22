@@ -138,5 +138,9 @@
   "update.available": "",
   "update.install": "",
   "update.download": "",
-  "update.dismiss": ""
+  "update.dismiss": "",
+  "welcome.title": "",
+  "welcome.menuBar": "",
+  "welcome.tray": "",
+  "welcome.dismiss": ""
 }

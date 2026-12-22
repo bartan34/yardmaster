@@ -28,6 +28,12 @@ const TABS: [&str; 7] = [
 
 const DEFAULT_SIZE: (f64, f64) = (1040.0, 700.0);
 const MIN_SIZE: (f64, f64) = (760.0, 480.0);
+/// How long the first launch waits before it asks for the focus again, and how often it
+/// asks (a minute in all: the first permission prompt can stay up that long).
+#[cfg(target_os = "macos")]
+const FIRST_FOCUS_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+#[cfg(target_os = "macos")]
+const FIRST_FOCUS_TRIES: u32 = 120;
 
 /// The Reclaim page a request opens: a catalog target's page, or the overview when
 /// `target` is `None`.
@@ -45,6 +51,9 @@ pub struct TabRequest {
     /// Set only for `reclaim`; without it the view keeps its page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<ReclaimFocus>,
+    /// The app's first launch: the window says where Yardmaster lives once it closes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub welcome: bool,
 }
 
 /// Tab requested before the window's WebView was ready to listen for [`EVENT_TAB`].
@@ -78,6 +87,7 @@ pub fn reclaim_request(target: Option<&str>, known: &[&str]) -> TabRequest {
     TabRequest {
         tab: "reclaim",
         focus: Some(ReclaimFocus { target }),
+        welcome: false,
     }
 }
 
@@ -88,8 +98,59 @@ pub fn reclaim_request(target: Option<&str>, known: &[&str]) -> TabRequest {
 ///
 /// Returns the Tauri error when the window cannot be created or shown.
 pub fn open(app: &AppHandle, tab: Option<&str>) -> tauri::Result<()> {
-    let request = known_tab(tab).map(|tab| TabRequest { tab, focus: None });
+    let request = known_tab(tab).map(|tab| TabRequest {
+        tab,
+        focus: None,
+        welcome: false,
+    });
     open_with(app, request)
+}
+
+/// Open the main window on the app's first launch. A new tray icon alone is easy to
+/// miss, and looks as if nothing had started.
+///
+/// # Errors
+///
+/// Returns the Tauri error when the window cannot be created or shown.
+pub fn open_welcome(app: &AppHandle) -> tauri::Result<()> {
+    let request = TabRequest {
+        tab: "now",
+        focus: None,
+        welcome: true,
+    };
+    open_with(app, Some(request))?;
+    #[cfg(target_os = "macos")]
+    focus_once_regular(app);
+    Ok(())
+}
+
+/// macOS launches an app without a Dock icon behind the others, and ignores a request to
+/// come forward until the switch to a regular app has settled, or while a permission
+/// prompt is up. Ask again until the window has the focus once, or the first window stays
+/// behind other windows or on another space.
+#[cfg(target_os = "macos")]
+fn focus_once_regular(app: &AppHandle) {
+    let app = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("yardmaster-first-focus".into())
+        .spawn(move || {
+            for _ in 0..FIRST_FOCUS_TRIES {
+                std::thread::sleep(FIRST_FOCUS_DELAY);
+                // The window is gone when the user closed it already.
+                let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+                    return;
+                };
+                if window.is_focused().unwrap_or(false) {
+                    return;
+                }
+                if let Err(e) = window.set_focus() {
+                    eprintln!("yardmaster: main window: {e}");
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        eprintln!("yardmaster: main window: {e}");
+    }
 }
 
 /// [`open`] with a checked request ([`reclaim_request`] for a Reclaim page). A Reclaim
@@ -108,6 +169,11 @@ pub fn open_with(app: &AppHandle, tab: Option<TabRequest>) -> tauri::Result<()> 
         window.show()?;
         window.set_focus()?;
         if let Some(tab) = tab {
+            // Pending too: a window made a moment ago is not listening yet. A leftover is
+            // harmless, the next window sets its own.
+            if let Some(pending) = app.try_state::<PendingTab>() {
+                pending.set(Some(tab.clone()));
+            }
             app.emit_to(WINDOW_LABEL, EVENT_TAB, tab)?;
         }
     } else {
@@ -193,10 +259,20 @@ mod tests {
         assert_eq!(
             serde_json::to_value(TabRequest {
                 tab: "history",
-                focus: None
+                focus: None,
+                welcome: false
             })
             .unwrap(),
             serde_json::json!({ "tab": "history" })
+        );
+        assert_eq!(
+            serde_json::to_value(TabRequest {
+                tab: "now",
+                focus: None,
+                welcome: true
+            })
+            .unwrap(),
+            serde_json::json!({ "tab": "now", "welcome": true })
         );
     }
 

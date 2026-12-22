@@ -4745,6 +4745,7 @@ export const mockBackend = {
   takeDashboardTab(): Promise<DashboardTabPayload | null> {
     const tab = initialTab;
     initialTab = null;
+    if (query.has("welcome")) return Promise.resolve({ tab: "now", welcome: true });
     if (!tab) return Promise.resolve(null);
     return Promise.resolve(tab === "reclaim" && initialTarget ? { tab, focus: { target: initialTarget } } : { tab });
   },

@@ -101,7 +101,7 @@ pub fn run() {
     // First thing, before any thread or plugin exists: `set_var` is only sound while the
     // process is single-threaded. A Dock/Finder launch misses a shell's CLAUDE_CONFIG_DIR.
     claude_fetch::apply_config_dir_setting();
-    lifecycle::on_start();
+    let first_launch = lifecycle::on_start();
     let shared = Arc::new(poller::Shared::new());
     let space = space_cache::SpaceCache::default();
     let sessions = history::SessionCache::default();
@@ -150,7 +150,7 @@ pub fn run() {
         .build(tauri::generate_context!());
 
     match app {
-        Ok(app) => app.run(|_, event| on_run_event(&event)),
+        Ok(app) => app.run(move |app, event| on_run_event(app, &event, first_launch)),
         Err(e) => {
             eprintln!("yardmaster: failed to start: {e}");
             lifecycle::record("failed to start");
@@ -289,10 +289,23 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     ]
 }
 
-/// Closing the main window must never end a menu-bar app; only Quit does. Both ends
-/// are written to the lifecycle log.
-fn on_run_event(event: &RunEvent) {
+/// The first launch, and opening the app again while it runs, show the main window:
+/// otherwise a launch only adds a tray icon. Closing that window must never end a
+/// menu-bar app; only Quit does. Both ends are written to the lifecycle log.
+fn on_run_event(app: &tauri::AppHandle, event: &RunEvent, first_launch: bool) {
     match event {
+        RunEvent::Ready if first_launch => {
+            if let Err(e) = dashboard::open_welcome(app) {
+                eprintln!("yardmaster: main window: {e}");
+            }
+        }
+        // Finder, Launchpad, Spotlight, or the Dock icon.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            if let Err(e) = dashboard::open(app, None) {
+                eprintln!("yardmaster: main window: {e}");
+            }
+        }
         RunEvent::ExitRequested { code, api, .. } => {
             if lifecycle::on_exit_requested(*code) {
                 api.prevent_exit();
