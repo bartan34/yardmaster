@@ -807,8 +807,13 @@ pub fn show(app: &AppHandle, anchor: Option<Rect>) {
         let _ = window.set_position(pos);
         let _ = app.emit(EVENT_ANCHOR, AnchorPayload { arrow_x });
     }
-    let _ = window.show();
-    let _ = window.set_focus();
+    #[cfg(target_os = "macos")]
+    crate::popover_panel::show(app, &window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
     if let Some(shared) = app.try_state::<std::sync::Arc<Shared>>() {
         shared.set_visible(true);
     }

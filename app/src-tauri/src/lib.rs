@@ -30,6 +30,8 @@ pub mod now_usage;
 pub mod openers;
 pub mod poller;
 pub mod popover_disk;
+#[cfg(target_os = "macos")]
+pub mod popover_panel;
 pub mod pricing_view;
 pub mod reclaim;
 pub mod reclaim_notify;
@@ -59,6 +61,13 @@ fn setup(
 ) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+    // Without the panel the popover still works, only not over full-screen apps.
+    #[cfg(target_os = "macos")]
+    if let Err(e) = popover_panel::install(app.handle()) {
+        eprintln!("yardmaster: popover panel: {e}");
+        lifecycle::record("the popover stays a plain window");
+    }
 
     let settings = shared.config().app;
     tray::build(app.handle(), &settings)?;

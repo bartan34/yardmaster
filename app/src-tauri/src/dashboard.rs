@@ -100,6 +100,9 @@ pub fn open(app: &AppHandle, tab: Option<&str>) -> tauri::Result<()> {
 /// Returns the Tauri error when the window cannot be created or shown.
 pub fn open_with(app: &AppHandle, tab: Option<TabRequest>) -> tauri::Result<()> {
     tray::hide(app);
+    // Before the window shows: a menu-bar app's window sticks to another app's full-screen
+    // space, while becoming a regular app switches to the desktop, away from it.
+    set_regular_app(app, true);
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let _ = window.unminimize();
         window.show()?;
@@ -111,17 +114,21 @@ pub fn open_with(app: &AppHandle, tab: Option<TabRequest>) -> tauri::Result<()> 
         if let Some(pending) = app.try_state::<PendingTab>() {
             pending.set(tab);
         }
-        WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App("index.html".into()))
-            .title("Yardmaster")
-            .inner_size(DEFAULT_SIZE.0, DEFAULT_SIZE.1)
-            .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
-            .resizable(true)
-            .center()
-            .focused(true)
-            .build()?;
+        let built =
+            WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App("index.html".into()))
+                .title("Yardmaster")
+                .inner_size(DEFAULT_SIZE.0, DEFAULT_SIZE.1)
+                .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+                .resizable(true)
+                .center()
+                .focused(true)
+                .build();
+        if let Err(e) = built {
+            set_regular_app(app, false);
+            return Err(e);
+        }
         crate::lifecycle::record("main window opened");
     }
-    set_regular_app(app, true);
     if let Some(shared) = app.try_state::<Arc<Shared>>() {
         shared.set_dashboard_open(true);
         shared.opened();
