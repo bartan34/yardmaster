@@ -6,6 +6,8 @@
 //! the main window exists it switches to a regular app so the window can be found with
 //! ⌘-Tab and the Dock, and back to accessory when the window closes.
 
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -130,6 +132,18 @@ pub fn open_welcome(app: &AppHandle) -> tauri::Result<()> {
 /// behind other windows or on another space.
 #[cfg(target_os = "macos")]
 fn focus_once_regular(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+        return;
+    };
+    // Kept by the event: a look every half second misses a user who switches away in
+    // between, and would pull them back.
+    let focused = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&focused);
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Focused(true)) {
+            seen.store(true, Ordering::Relaxed);
+        }
+    });
     let app = app.clone();
     let spawned = std::thread::Builder::new()
         .name("yardmaster-first-focus".into())
@@ -140,7 +154,7 @@ fn focus_once_regular(app: &AppHandle) {
                 let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
                     return;
                 };
-                if window.is_focused().unwrap_or(false) {
+                if focused.load(Ordering::Relaxed) || window.is_focused().unwrap_or(false) {
                     return;
                 }
                 if let Err(e) = window.set_focus() {

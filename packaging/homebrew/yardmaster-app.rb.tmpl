@@ -38,8 +38,9 @@ cask "yardmaster-app" do
     "~/Library/WebKit/dev.yardmaster.app",
   ]
 
-  # The app is not notarized yet. The quarantine flag is left in place on purpose, so
-  # macOS checks the app like any other download; the first launch needs one approval.
+  # The app is not notarized yet. The cask leaves the quarantine flag in place on purpose,
+  # so macOS checks the app like any other download. Removing it is the user's choice: the
+  # caveat gives the command, and nothing here runs it.
   caveats <<~EOS
     ONE MORE STEP: macOS blocks Yardmaster until you run this command.
 
