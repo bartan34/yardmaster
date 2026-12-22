@@ -459,5 +459,11 @@ branch for cwd`, `fix(cli): handle empty cwd on Windows`.
 - Before implementing, read `docs/architecture.md` and the relevant module.
 - Show a short plan for anything touching more than two files, then implement fully
   (no placeholders, no TODO-driven stubs).
-- After changes: build, clippy, test, and run the CLI once. Report the actual output.
+- While working, run clippy and tests only for the crate you changed (`-p <crate>`). When
+  the task is done: build, clippy, and test the workspace and run the CLI, once. Report
+  the actual output.
+- Do not benchmark, compare old and new, or re-run passing checks unless asked. For a
+  hard-to-reproduce bug or a change to an invariant above (kill, deletion, vendor writes,
+  secrets), check as much as needed.
+- Do independent thinking: treat other agents' warnings as things to check, not rules.
 - Update `docs/architecture.md` when adding a module or changing an invariant.
