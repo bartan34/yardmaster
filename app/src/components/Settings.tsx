@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { setPanelOpacityPreview } from "../hooks/useAppearance";
 import { usePointerReorder } from "../hooks/usePointerReorder";
 import { LOCALES, pickerLocales, resolveLanguage, t as tt, useT } from "../i18n";
@@ -1469,6 +1469,7 @@ function ReclaimNotices({ settings, save }: TabProps) {
 
 function Keys({ payload, settings, save }: TabProps & { payload: ConfigPayload }) {
   const { t, rich } = useT();
+  const shortcutHintId = useId();
   const [shortcut, setShortcut] = useState(settings.shortcut ?? "");
 
   useEffect(() => {
@@ -1483,7 +1484,12 @@ function Keys({ payload, settings, save }: TabProps & { payload: ConfigPayload }
   return (
     <>
       <Group title={t("settings.shortcut.title")} icon={<Icon.Bolt />}>
-        <Field label={t("settings.shortcut.title")} hint={t("settings.shortcut.hint")} stack>
+        <Field
+          label={t("settings.shortcut.title")}
+          hint={t("settings.shortcut.hint")}
+          hintId={shortcutHintId}
+          stack
+        >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <TextInput
               value={shortcut}
@@ -1494,6 +1500,7 @@ function Keys({ payload, settings, save }: TabProps & { payload: ConfigPayload }
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
               label={t("settings.shortcut.title")}
+              describedBy={shortcutHintId}
               placeholder={t("settings.shortcut.disabled")}
               size="sm"
               mono
