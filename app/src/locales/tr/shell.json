@@ -140,5 +140,9 @@
   "update.available": "Yardmaster {{version}} hazır.",
   "update.install": "Yükle",
   "update.download": "İndir",
-  "update.dismiss": "Şimdi değil"
+  "update.dismiss": "Şimdi değil",
+  "welcome.title": "Yardmaster çalışıyor.",
+  "welcome.menuBar": "Bu pencereyi kapatabilirsiniz: Yardmaster ekranın üstündeki menü çubuğunda kalır. Hızlı bakış için oradaki simgesine tıklayın, bu pencereye dönmek için uygulamayı yeniden açın.",
+  "welcome.tray": "Bu pencereyi kapatabilirsiniz: Yardmaster sistem tepsisinde kalır. Hızlı bakış için oradaki simgesine tıklayın.",
+  "welcome.dismiss": "Anladım"
 }

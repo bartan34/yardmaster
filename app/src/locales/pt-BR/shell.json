@@ -142,5 +142,9 @@
   "update.available": "O Yardmaster {{version}} está disponível.",
   "update.install": "Instalar",
   "update.download": "Baixar",
-  "update.dismiss": "Agora não"
+  "update.dismiss": "Agora não",
+  "welcome.title": "",
+  "welcome.menuBar": "",
+  "welcome.tray": "",
+  "welcome.dismiss": ""
 }

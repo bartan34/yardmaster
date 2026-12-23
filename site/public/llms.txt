@@ -39,6 +39,7 @@ The MCP server makes no network calls and has no file-write, config-write, or de
 ## Install
 
 - Homebrew (macOS and Linux): `brew install bartan34/tap/yardmaster` and `brew install --cask bartan34/tap/yardmaster-app`
+- First launch of the macOS app (not signed by Apple yet, from the DMG or Homebrew): `xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app`
 - Scoop (Windows): `scoop install https://github.com/bartan34/yardmaster/releases/latest/download/yardmaster.json`
 - Cargo (from source): `cargo install --git https://github.com/bartan34/yardmaster yardmaster-cli yardmaster-mcp`
 - Direct downloads (macOS universal DMG, Windows x64 setup exe, Linux AppImage and deb, and CLI + MCP archives for every platform): https://github.com/bartan34/yardmaster/releases

@@ -38,15 +38,18 @@ cask "yardmaster-app" do
     "~/Library/WebKit/dev.yardmaster.app",
   ]
 
-  # The app is not notarized yet. The quarantine flag is left in place on purpose, so
-  # macOS checks the app like any other download; the first launch needs one approval.
+  # The app is not notarized yet. The cask leaves the quarantine flag in place on purpose,
+  # so macOS checks the app like any other download. Removing it is the user's choice: the
+  # caveat gives the command, and nothing here runs it.
   caveats <<~EOS
-    Yardmaster is not notarized by Apple yet, so macOS blocks the first launch.
-    To open it once:
-      1. Open Yardmaster from Applications and dismiss the warning.
-      2. Open System Settings > Privacy & Security, scroll to Security, and click
-         "Open Anyway" next to the message about Yardmaster.
-      3. Confirm with your password or Touch ID.
-    macOS remembers the choice for this version.
+    ONE MORE STEP: macOS blocks Yardmaster until you run this command.
+
+      xattr -dr com.apple.quarantine "#{appdir}/Yardmaster.app" && open "#{appdir}/Yardmaster.app"
+
+    It removes the download mark from Yardmaster only and opens it. The app is not
+    notarized by Apple yet. Yardmaster then runs in the menu bar, at the top of the screen.
+
+    Without Terminal: open it once, dismiss the warning, and click "Open Anyway" in
+    System Settings > Privacy & Security.
   EOS
 end

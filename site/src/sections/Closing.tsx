@@ -1,6 +1,6 @@
-import { CLOSING, COMING_SOON, INSTALL, LINKS, RELEASED } from "../content";
+import { CLOSING, COMING_SOON, FIRST_LAUNCH, INSTALL, LINKS, RELEASED } from "../content";
 import { DownloadButtons } from "../components/landing/DownloadActions";
-import { SegCommand } from "../components/ui";
+import { CommandBox, SegCommand } from "../components/ui";
 
 /** The last block: every way to install, and a download per system. While RELEASED
  * is false it says so instead (no command would work). */
@@ -19,10 +19,19 @@ export function Closing() {
             {COMING_SOON.title} {COMING_SOON.body}
           </p>
         )}
-        <p className="fine">
-          {RELEASED ? CLOSING.note : COMING_SOON.closingNote}{" "}
-          <a href={RELEASED ? LINKS.firstLaunch : LINKS.safety}>{RELEASED ? CLOSING.noteLink : COMING_SOON.closingLink}</a>.
-        </p>
+        {RELEASED ? (
+          <>
+            <p className="fine">{CLOSING.note}</p>
+            <CommandBox command={FIRST_LAUNCH.command} copyLabel="Copy the first launch command" />
+            <p className="fine">
+              {CLOSING.windows} <a href={LINKS.firstLaunch}>{CLOSING.noteLink}</a>.
+            </p>
+          </>
+        ) : (
+          <p className="fine">
+            {COMING_SOON.closingNote} <a href={LINKS.safety}>{COMING_SOON.closingLink}</a>.
+          </p>
+        )}
       </div>
     </section>
   );

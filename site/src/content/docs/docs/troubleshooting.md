@@ -8,10 +8,22 @@ until you turn it on, or an agent that needs a restart. Find your symptom below.
 
 ## macOS says Yardmaster is from an unidentified developer
 
-Builds are not signed yet. On macOS, open the app once and dismiss the message, then go to
-System Settings, **Privacy & Security**, scroll to **Security**, and click **Open Anyway**
-next to Yardmaster. Current macOS no longer offers right-click, **Open** as a bypass. On
-Windows, SmartScreen shows a warning: choose **More info**, then **Run anyway**. See [Install](/docs/getting-started/install/) for the details.
+Builds are not signed yet. With Yardmaster in Applications, paste this in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app
+```
+
+It removes the download mark from Yardmaster only and opens it. You can also open the app
+once, dismiss the message, and click **Open Anyway** in System Settings, **Privacy &
+Security**. That button is there only after macOS has blocked the app. On
+Windows, SmartScreen shows a warning: choose **More info**, then **Run anyway**. See [Install](/docs/getting-started/install/#first-launch-on-macos) for the details.
+
+## The app opened but I see no window
+
+Yardmaster runs in the menu bar on macOS (top of the screen) and in the system tray on
+Windows and Linux. Click its icon there. On a Mac with a notch, a full menu bar can hide the
+icon: quit another menu-bar app to make room.
 
 ## A port shows no project
 

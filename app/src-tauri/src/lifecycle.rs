@@ -82,14 +82,25 @@ pub fn exit_note(requested: bool) -> &'static str {
     }
 }
 
-/// Install the panic hook and note the launch with the build it runs.
-pub fn on_start() {
+/// Install the panic hook and note the launch with the build it runs. Returns whether
+/// this is the app's first launch on this machine.
+pub fn on_start() -> bool {
+    let path = log_path();
+    let first = path.as_deref().is_some_and(never_logged);
     install_panic_hook();
     record(&format!(
         "start {} ({})",
         env!("CARGO_PKG_VERSION"),
         env!("YARDMASTER_GIT_HASH")
     ));
+    // A log that cannot be written would make every launch look like the first.
+    first && path.is_some_and(|p| p.exists())
+}
+
+/// Whether no launch was ever logged at `path`: every launch writes a line, so neither
+/// the log nor its rotated copy exists only before the first one.
+fn never_logged(path: &Path) -> bool {
+    !path.exists() && !path.with_extension("log.1").exists()
 }
 
 /// Log a panic's thread and source location (never its message, which may hold data)
@@ -187,7 +198,9 @@ mod tests {
             now_ms()
         ));
         let path = dir.join("logs").join(FILE);
+        assert!(never_logged(&path), "first launch");
         append(&path, "one\n").unwrap();
+        assert!(!never_logged(&path), "every later launch");
         append(&path, "two\n").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "one\ntwo\n");
 
@@ -198,6 +211,8 @@ mod tests {
             fs::metadata(path.with_extension("log.1")).unwrap().len(),
             MAX_BYTES
         );
+        fs::remove_file(&path).unwrap();
+        assert!(!never_logged(&path), "the rotated copy counts too");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

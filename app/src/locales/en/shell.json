@@ -140,5 +140,9 @@
   "update.available": "Yardmaster {{version}} is available.",
   "update.install": "Install",
   "update.download": "Download",
-  "update.dismiss": "Not now"
+  "update.dismiss": "Not now",
+  "welcome.title": "Yardmaster is running.",
+  "welcome.menuBar": "You can close this window: Yardmaster stays in the menu bar at the top of the screen. Click its icon there for a quick look, or open the app again to come back here.",
+  "welcome.tray": "You can close this window: Yardmaster stays in the system tray. Click its icon there for a quick look.",
+  "welcome.dismiss": "Got it"
 }

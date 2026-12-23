@@ -715,6 +715,8 @@ export interface ReclaimFocus {
 export interface DashboardTabPayload {
   tab: DashboardTab;
   focus?: ReclaimFocus;
+  /** The app's first launch: say where Yardmaster lives once the window closes. */
+  welcome?: boolean;
 }
 
 /* --- live agent sessions (yardmaster-agents::live, app `agents_view.rs`) --------------- */
