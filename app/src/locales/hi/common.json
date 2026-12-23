@@ -1,10 +1,10 @@
 {
-  "cancel": "",
-  "close": "",
-  "retry": "",
-  "done": "",
-  "quit": "",
-  "refresh": "",
-  "live": "",
-  "ago.seconds": ""
+  "cancel": "रद्द करें",
+  "close": "बंद करें",
+  "retry": "पुनः प्रयास करें",
+  "done": "पूर्ण",
+  "quit": "बाहर निकलें",
+  "refresh": "रीफ़्रेश करें",
+  "live": "लाइव",
+  "ago.seconds": "{{count}} सेकंड पहले"
 }
