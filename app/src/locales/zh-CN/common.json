@@ -1,10 +1,10 @@
 {
-  "cancel": "",
-  "close": "",
-  "retry": "",
-  "done": "",
-  "quit": "",
-  "refresh": "",
-  "live": "",
-  "ago.seconds": ""
+  "cancel": "取消",
+  "close": "关闭",
+  "retry": "重试",
+  "done": "完成",
+  "quit": "退出",
+  "refresh": "刷新",
+  "live": "实时",
+  "ago.seconds": "{{count}} 秒前"
 }
