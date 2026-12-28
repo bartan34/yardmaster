@@ -25,6 +25,11 @@ Yardmaster runs in the menu bar on macOS (top of the screen) and in the system t
 Windows and Linux. Click its icon there. On a Mac with a notch, a full menu bar can hide the
 icon: quit another menu-bar app to make room.
 
+## Linux: no tray icon
+
+The tray icon needs a desktop with AppIndicator support. GNOME shows no tray icons by
+default. Install and turn on an AppIndicator or KStatusNotifierItem extension.
+
 ## A port shows no project
 
 Yardmaster finds the project from the process's working directory. It shows nothing when:
