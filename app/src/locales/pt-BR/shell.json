@@ -143,8 +143,8 @@
   "update.install": "Instalar",
   "update.download": "Baixar",
   "update.dismiss": "Agora não",
-  "welcome.title": "",
-  "welcome.menuBar": "",
-  "welcome.tray": "",
-  "welcome.dismiss": ""
+  "welcome.title": "O Yardmaster está em execução.",
+  "welcome.menuBar": "Pode fechar esta janela. O Yardmaster continua na barra de menus, no topo da tela. Clique no ícone para ver um resumo ou abra o app de novo para voltar aqui.",
+  "welcome.tray": "Pode fechar esta janela. O Yardmaster continua na bandeja do sistema. Clique no ícone para ver um resumo.",
+  "welcome.dismiss": "Entendi"
 }
