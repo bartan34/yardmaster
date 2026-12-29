@@ -43,6 +43,7 @@ pub enum Agent {
     Pi,
     QwenCode,
     KimiCode,
+    Goose,
     Other(String),
 }
 
@@ -70,6 +71,7 @@ impl Agent {
             Self::Pi => "Pi".into(),
             Self::QwenCode => "Qwen Code".into(),
             Self::KimiCode => "Kimi Code".into(),
+            Self::Goose => "Goose".into(),
             Self::Other(name) => name.clone(),
         }
     }
@@ -176,6 +178,7 @@ const AGENT_EXECUTABLES: &[(&str, Agent)] = &[
     ("qwen", Agent::QwenCode),
     ("kimi", Agent::KimiCode),
     ("agy", Agent::Antigravity),
+    ("goose", Agent::Goose),
     ("cursor-agent", Agent::Cursor),
 ];
 
@@ -759,6 +762,15 @@ mod tests {
             orphan_reason(false, None, Some(5), false, false),
             Some(OrphanReason::CwdDeleted)
         );
+    }
+
+    #[test]
+    fn goose_is_matched_by_its_exact_name() {
+        let goose = facts(7, Some(1), "goose", &["goose", "session"], &[]);
+        assert_eq!(signature(&goose), Some((Agent::Goose, Confidence::Agent)));
+        let goosefs = facts(7, Some(1), "goosefs", &["goosefs"], &[]);
+        assert_eq!(signature(&goosefs), None);
+        assert_eq!(serde_json::to_string(&Agent::Goose).unwrap(), r#""goose""#);
     }
 
     #[test]

@@ -53,6 +53,8 @@ Three kinds of evidence are used, in this order:
    result carries the agent name, a confidence level and an 8-character session id.
 3. **Process ancestry.** If there are no markers, Yardmaster walks up the process tree and
    checks each ancestor's executable and script name against the known agents and editors.
+   This is how agents such as Goose, whose environment markers Yardmaster does not read, are
+   recognized.
 
 The confidence level matters. A server launched by an autonomous agent session is attributed
 with agent confidence. A server launched from an editor's terminal (VS Code, Cursor, Zed and

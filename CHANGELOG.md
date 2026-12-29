@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Ports and processes started by the Goose CLI are attributed to Goose.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added
