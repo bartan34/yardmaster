@@ -30,6 +30,7 @@ pub fn catalog(env: &Env) -> Vec<Target> {
     js_caches(env, &mut out);
     python_caches(env, &mut out);
     compiled_caches(env, &mut out);
+    dotnet_caches(env, &mut out);
     mobile_caches(env, &mut out);
     misc_caches(env, &mut out);
     toolchains(env, &mut out);
@@ -1182,6 +1183,25 @@ fn compiled_caches(env: &Env, out: &mut Vec<Target>) {
          yourself with mvn install are gone until you install them again.",
             Unit::Whole,
             vec![env.home_join(".m2/repository")],
+        )
+    });
+}
+
+fn dotnet_caches(env: &Env, out: &mut Vec<Target>) {
+    out.push(Target {
+        owners: &["dotnet"],
+        ..base(
+            "nuget-cache",
+            Group::PackageCaches,
+            "NuGet packages",
+            "Packages .NET builds downloaded and unpacked.",
+            "NuGet restores the packages on the next build that needs them.",
+            Unit::Whole,
+            vec![var_or(
+                env,
+                &["NUGET_PACKAGES"],
+                env.home_join(".nuget/packages"),
+            )],
         )
     });
 }
@@ -2488,6 +2508,19 @@ mod tests {
         );
         let both = Env::new("/h", Os::Linux, &[("GOPATH", "/a"), ("GOMODCACHE", "/mc")]);
         assert_eq!(paths_of(&both, "go-mod-cache"), vec![PathBuf::from("/mc")]);
+    }
+
+    #[test]
+    fn nuget_cache_follows_nuget_packages_then_home() {
+        for os in [Os::Linux, Os::Mac, Os::Windows] {
+            let plain = Env::new("/h", os, &[]);
+            assert_eq!(
+                paths_of(&plain, "nuget-cache"),
+                vec![PathBuf::from("/h/.nuget/packages")]
+            );
+        }
+        let moved = Env::new("/h", Os::Linux, &[("NUGET_PACKAGES", "/n")]);
+        assert_eq!(paths_of(&moved, "nuget-cache"), vec![PathBuf::from("/n")]);
     }
 
     #[test]
