@@ -318,6 +318,9 @@ fn from_markers(markers: &BTreeMap<&'static str, &str>) -> Option<AgentOwner> {
     if get("AGENT") == Some("amp") {
         return Some(owner(Agent::Amp, Confidence::Agent));
     }
+    if get("AGENT") == Some("goose") {
+        return Some(owner(Agent::Goose, Confidence::Agent));
+    }
     if let Some(run) = get("OZ_RUN_ID") {
         let mut o = owner(Agent::Warp, Confidence::Agent);
         o.session_id = Some(short(run));
@@ -762,6 +765,21 @@ mod tests {
             orphan_reason(false, None, Some(5), false, false),
             Some(OrphanReason::CwdDeleted)
         );
+    }
+
+    #[test]
+    fn goose_marker_is_read_after_the_session_is_gone() {
+        let t = table(vec![facts(
+            10,
+            Some(1),
+            "node",
+            &["node"],
+            &[("AGENT", "goose")],
+        )]);
+        let owner = attribute(&t, 10).unwrap();
+        assert_eq!(owner.agent, Agent::Goose);
+        assert_eq!(owner.confidence, Confidence::Agent);
+        assert_eq!(owner.evidence, Evidence::Environment);
     }
 
     #[test]
