@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Ports and processes started by the Goose CLI are attributed to Goose.
 - Reclaim finds the NuGet package cache.
 
 ## [0.2.1] - 2026-12-26
