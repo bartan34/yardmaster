@@ -13,11 +13,11 @@ export const GITHUB = "https://github.com/bartan34/yardmaster";
 export const RELEASED = true;
 
 /**
- * Whether the npm packages (`yardmaster`, `yardmaster-mcp`) are on npm. While false, the
- * landing page and the install docs leave out npm and npx. Set it to true once
- * `npm view yardmaster version` answers, and put npm back in `public/llms.txt`.
+ * Whether the npm packages (`yardmaster`, `yardmaster-mcp`) are on npm; they are since
+ * v0.2.1. While false, the landing page and the install docs leave out npm and npx.
+ * `README.md` and `public/llms.txt` name npm too and do not read this switch.
  */
-export const NPM_PUBLISHED = false;
+export const NPM_PUBLISHED = true;
 
 const LATEST = `${GITHUB}/releases/latest/download`;
 

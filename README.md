@@ -107,7 +107,7 @@ other network feature is off until you turn it on.
 
 > **Unsigned builds.** v0.1 is not yet signed by Apple or Microsoft, so your system asks
 > you to confirm the app's first launch ([one command on macOS](#install)). The CLI and MCP server installed
-> with Homebrew, Scoop, the release archives, or cargo are not affected (Windows Smart
+> with Homebrew, npm, Scoop, the release archives, or cargo are not affected (Windows Smart
 > App Control aside).
 
 ## Features
@@ -146,6 +146,13 @@ processes attributed by process signature, without sessions. Missing one you use
 ```bash
 brew install bartan34/tap/yardmaster                      # CLI + MCP server
 brew install --cask bartan34/tap/yardmaster-app           # tray app (macOS)
+```
+
+**npm** (macOS, Windows, and Linux; prebuilt binaries)
+
+```bash
+npm install -g yardmaster                                 # CLI + MCP server
+npx -y yardmaster-mcp                                     # run the MCP server without installing
 ```
 
 **Scoop** (Windows)
@@ -222,6 +229,12 @@ Other clients, with the binary installed:
 
 ```json
 { "mcpServers": { "yardmaster": { "command": "yardmaster-mcp" } } }
+```
+
+Or without installing anything, through npm:
+
+```json
+{ "mcpServers": { "yardmaster": { "command": "npx", "args": ["-y", "yardmaster-mcp"] } } }
 ```
 
 It has 17 tools: `list_ports`, `whois`, `get_free_port`, `kill_port`, `wait_for_port`,

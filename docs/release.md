@@ -44,15 +44,15 @@ skips pre-releases.
       `gh secret set TAP_GITHUB_TOKEN --repo bartan34/yardmaster` and paste it.
 - [ ] **`NPM_TOKEN`**: on npmjs.com (account with two-factor authentication), Access
       Tokens > Generate New Token > Granular Access Token. Packages and scopes: "Read
-      and write", "All packages" (the seven package names do not exist yet, so they
-      cannot be selected one by one); no organization access. If npm offers "Bypass
-      two-factor authentication" for the token, turn it on: a token that asks for a
-      one-time code cannot publish from CI. npm limits write tokens to 90 days, so renew
-      it before each release that is further out. Then
+      and write", only the seven packages (`yardmaster`, `yardmaster-mcp`,
+      `yardmaster-darwin-arm64`, `yardmaster-darwin-x64`, `yardmaster-linux-x64`,
+      `yardmaster-linux-arm64`, `yardmaster-win32-x64`); no organization access. A
+      package that is not on npm yet cannot be selected, so a release that adds one
+      needs "All packages". If npm offers "Bypass two-factor authentication" for the
+      token, turn it on: a token that asks for a one-time code cannot publish from CI.
+      npm limits write tokens to 90 days, so renew it before each release that is
+      further out. Then
       `gh secret set NPM_TOKEN --repo bartan34/yardmaster`.
-      After the first publish you can narrow a new token to the seven packages
-      (`yardmaster`, `yardmaster-mcp`, `yardmaster-darwin-arm64`, `yardmaster-darwin-x64`,
-      `yardmaster-linux-x64`, `yardmaster-linux-arm64`, `yardmaster-win32-x64`).
 - [ ] **`CARGO_REGISTRY_TOKEN`** (optional; without it the crates job is skipped): on
       crates.io (signed in with GitHub, e-mail verified), Account Settings > API Tokens >
       New Token, scopes `publish-new` and `publish-update`, crate pattern `yardmaster-*`,
@@ -181,6 +181,10 @@ cargo install yardmaster-cli@X.Y.Z yardmaster-mcp@X.Y.Z
 scoop install https://github.com/bartan34/yardmaster/releases/download/vX.Y.Z/yardmaster.json
 yardmaster --version
 ```
+
+npm takes a few minutes to process a new version after the `npm` job is green. Until then
+`npm view <package> version` shows the previous version, or a placeholder such as
+`0.0.0-stage` for a package's first release.
 
 On a Mac, the first launch of the app from the cask or the DMG needs one `xattr` command (or
 System Settings > Privacy & Security > "Open Anyway") until the app is notarized. The cask

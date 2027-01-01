@@ -30,7 +30,7 @@ Process-signature port and process attribution (without sessions) also covers Co
 
 ## MCP server (`yardmaster-mcp`)
 
-Register with `claude mcp add yardmaster -- yardmaster-mcp` / `codex mcp add yardmaster -- yardmaster-mcp`.
+Run without installing globally via `npx -y yardmaster-mcp`, or register with `claude mcp add yardmaster -- yardmaster-mcp` / `codex mcp add yardmaster -- yardmaster-mcp`.
 
 17 tools: `list_ports`, `whois`, `get_free_port`, `wait_for_port`, `kill_port`, `my_footprint`, `get_usage`, `get_limits`, `get_config`, `audit_session`, `check_secrets`, `check_rules`, `check_skills`, `doctor`, `search_history`, `disk_footprint`, and `spotlight_status` (macOS).
 
@@ -40,6 +40,7 @@ The MCP server makes no network calls and has no file-write, config-write, or de
 
 - Homebrew (macOS and Linux): `brew install bartan34/tap/yardmaster` and `brew install --cask bartan34/tap/yardmaster-app`
 - First launch of the macOS app (not signed by Apple yet, from the DMG or Homebrew): `xattr -dr com.apple.quarantine /Applications/Yardmaster.app && open /Applications/Yardmaster.app`
+- npm (macOS, Windows, and Linux; prebuilt binaries, no install script): `npm install -g yardmaster` or `npx -y yardmaster-mcp`
 - Scoop (Windows): `scoop install https://github.com/bartan34/yardmaster/releases/latest/download/yardmaster.json`
 - Cargo (from source): `cargo install --git https://github.com/bartan34/yardmaster yardmaster-cli yardmaster-mcp`
 - Direct downloads (macOS universal DMG, Windows x64 setup exe, Linux AppImage and deb, and CLI + MCP archives for every platform): https://github.com/bartan34/yardmaster/releases
