@@ -43,7 +43,7 @@ tauri-plugin-updater = { version = "2.14", default-features = false, features = 
 # Both already in the dependency tree through Tauri (MIT OR Apache-2.0, actively
 # maintained): `base64` turns app icons into `data:` URLs, `percent-encoding` builds
 # the "ask / search" URLs.
-base64 = "0.22"
+base64 = "0.23"
 percent-encoding = "2"
 # Turns the bundled Geist Mono (OFL-1.1, `assets/fonts/`) into pixel coverage for the
 # menu-bar item's labels and values. Apache-2.0, pure Rust, maintained by alexheretic
