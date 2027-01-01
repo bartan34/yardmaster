@@ -528,7 +528,7 @@ export function NowView({
         </IconButton>
       </ViewHeader>
 
-      {(error || config.error || command) && (
+      {(error || config.unread || config.error || command) && (
         <div className="flex flex-col gap-1.5 px-[var(--view-pad)] pb-2">
           {error && <Notice tone="destructive" className="rise">{error}</Notice>}
           <ConfigNotices config={config} className="rise" />
