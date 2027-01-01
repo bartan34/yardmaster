@@ -419,7 +419,7 @@ function applyConfig(): void {
       },
     };
   });
-  onConfig?.({ config: structuredClone(config), path: "/Users/me/Library/Application Support/yardmaster/config.json", error: null });
+  onConfig?.({ config: structuredClone(config), path: "/Users/me/Library/Application Support/yardmaster/config.json", error: null, unread: null });
   onSnapshot?.({ taken_at_ms: Date.now(), rows });
 }
 
@@ -4612,7 +4612,7 @@ export const mockBackend = {
     return navigator.clipboard.writeText(text);
   },
   getConfig(): Promise<ConfigPayload> {
-    return Promise.resolve({ config: structuredClone(config), path: "/Users/me/Library/Application Support/yardmaster/config.json", error: null });
+    return Promise.resolve({ config: structuredClone(config), path: "/Users/me/Library/Application Support/yardmaster/config.json", error: null, unread: null });
   },
   setLabel(key: RowKey, label: string | null): Promise<void> {
     if (label) config.labels[keyOf(key)] = label;

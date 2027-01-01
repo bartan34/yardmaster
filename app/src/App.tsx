@@ -3,6 +3,7 @@ import { AgentsSection, agentsMatching, EndedSection, endedMatching } from "./co
 import { ContextMenu } from "./components/ContextMenu";
 import { DiskTab } from "./components/DiskTab";
 import { EmptyState } from "./components/EmptyState";
+import { ConfigNotices } from "./components/ConfigNotices";
 import { CommandPalette } from "./components/CommandPalette";
 import { Header } from "./components/Header";
 import { LimitsPanel } from "./components/LimitsPanel";
@@ -475,7 +476,7 @@ function PortsView({ ports, config }: PortsViewProps) {
         ) : (
           <>
             {error && <Notice tone="destructive" className="rise mx-3 mb-1.5">{error}</Notice>}
-            {config.error && <Notice tone="warning" className="rise mx-3 mb-1.5">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
+            <ConfigNotices config={config} className="rise mx-3 mb-1.5" />
             <UpdateBanner />
             {command && onPorts && (
               <Notice tone="primary" className="rise mx-3 mb-1.5" icon={<span className="tnum font-mono">↩</span>}>

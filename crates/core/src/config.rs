@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::Agent;
 use crate::error::{Error, Result};
+use crate::fsutil::set_aside;
 use crate::model::Protocol;
 
 /// Directory name under the OS config root. Renamed together with the project.
@@ -517,7 +518,8 @@ fn is_language_tag(tag: &str) -> bool {
 }
 
 /// Tray-app preferences. Stored in the shared file so a future CLI `config` command can
-/// edit them too. Unknown values in the file fall back to defaults field by field.
+/// edit them too. Fields missing from the file get their defaults; a value this version
+/// does not know makes the whole file fail to load (see [`Config::load`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)] // a settings struct: each flag is a toggle in the UI
@@ -1094,6 +1096,22 @@ impl Config {
         let tmp = path.with_extension("json.tmp");
         fs::write(&tmp, json).map_err(|e| Error::Config(format!("{}: {e}", tmp.display())))?;
         fs::rename(&tmp, path).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
+    }
+
+    /// Move a file [`Config::load_from`] could not read out of the way before something
+    /// else is saved to `path`: it is renamed to `config.json.bad` (`.bad.1`, … when
+    /// taken), never deleted. Returns its new path, or `None` when `path` does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Config`] when the file cannot be renamed; the caller must then
+    /// not save over it.
+    pub fn set_aside(path: &Path) -> Result<Option<PathBuf>> {
+        match set_aside(path, FILE_NAME) {
+            Ok(kept) => Ok(Some(kept)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(Error::Config(format!("{}: {e}", path.display()))),
+        }
     }
 
     /// User label for a port, if any.

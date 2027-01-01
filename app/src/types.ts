@@ -450,7 +450,16 @@ export interface AnchorPayload {
 export interface ConfigPayload {
   config: Config;
   path: string | null;
+  /** Why the last change could not be saved. */
   error: string | null;
+  /** Set when the file could not be read at start, so the defaults are in use. */
+  unread: UnreadConfig | null;
+}
+
+export interface UnreadConfig {
+  error: string;
+  /** Where the file was moved before the first save; null until then. */
+  kept_at: string | null;
 }
 
 export function rowId(key: RowKey): string {

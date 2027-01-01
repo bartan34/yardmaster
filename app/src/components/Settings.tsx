@@ -1531,6 +1531,7 @@ function Keys({ payload, settings, save }: TabProps & { payload: ConfigPayload }
         <p className="py-1.5 font-mono text-fine leading-snug break-all text-soft-foreground select-text">
           {payload.path ?? t("settings.configFile.unknown")}
         </p>
+        {payload.unread && <Problem>{payload.unread.error}</Problem>}
         {payload.error && <Problem>{payload.error}</Problem>}
       </Group>
     </>
