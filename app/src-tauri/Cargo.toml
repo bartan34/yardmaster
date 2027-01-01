@@ -21,7 +21,7 @@ yardmaster-agents.workspace = true
 yardmaster-space.workspace = true
 yardmaster-mcp.workspace = true
 # Already a core dependency; used here only for the network interface table (LAN URL).
-sysinfo = "0.38"
+sysinfo = "0.40"
 serde.workspace = true
 serde_json.workspace = true
 # Tauri and its official plugins are Apache-2.0 OR MIT and maintained by the Tauri

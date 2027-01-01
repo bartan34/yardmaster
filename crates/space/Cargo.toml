@@ -16,7 +16,7 @@ yardmaster-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Volume totals for the disk picture. Already in the tree through yardmaster-core.
-sysinfo = "0.38"
+sysinfo = "0.40"
 
 # The Windows Recycle Bin (MIT, Byron/trash-rs, maintained). macOS and Linux move into
 # the Trash with std renames; this crate is only built on Windows.
