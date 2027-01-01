@@ -12,8 +12,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@fontsource-variable/hubot-sans':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.2
+        version: 6.0.2
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -63,8 +63,8 @@ packages:
   '@fontsource-variable/geist-mono@6.0.1':
     resolution: {integrity: sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA==}
 
-  '@fontsource-variable/hubot-sans@5.3.1':
-    resolution: {integrity: sha512-YXrUUXankdrS6Ggq5TbBtOGALIBrScgJEEnTQ8IvSjJytpkhucO3AGzYg2nax/1UKaVYDtOmCGT6Ub8DaqN3Yg==}
+  '@fontsource-variable/hubot-sans@6.0.2':
+    resolution: {integrity: sha512-jv0O5awQgSP6QwuJlIONLP59LmVLfoLMtnsXdyP6k0biqKtnbPQTTQu9yFc8M4A5YjNqviP+P54YpDIWrbRlIQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -740,7 +740,7 @@ snapshots:
 
   '@fontsource-variable/geist-mono@6.0.1': {}
 
-  '@fontsource-variable/hubot-sans@5.3.1': {}
+  '@fontsource-variable/hubot-sans@6.0.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
