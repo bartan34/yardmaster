@@ -15,7 +15,7 @@
     "i18n:stats": "node scripts/i18n.mjs stats"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@fontsource-variable/hubot-sans": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
