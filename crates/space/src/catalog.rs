@@ -655,6 +655,37 @@ fn avds(dir: &Path, _env: &Env) -> Vec<ItemSpec> {
 }
 
 /// Android Studio's own cache folders in the Google cache folder.
+/// ccache's own sub-folders of its cache folder: one per hex digit for the cached data,
+/// and `tmp`. Everything else stays, above all `ccache.conf`, which is in the cache
+/// folder when `CCACHE_DIR` is set, with `~/.ccache`, and on Windows.
+const CCACHE_OWN: &[&str] = &[
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "tmp",
+];
+
+/// One item per ccache folder: its [`CCACHE_OWN`] sub-folders that are there, moved
+/// together. The label is the folder, so `~/.ccache` and the newer location differ.
+fn ccache_items(dir: &Path, env: &Env) -> Vec<ItemSpec> {
+    let paths: Vec<PathBuf> = CCACHE_OWN
+        .iter()
+        .filter_map(|sub| real_subdir(dir, sub))
+        .collect();
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let label = match dir.strip_prefix(&env.home) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => dir.display().to_string(),
+    };
+    vec![ItemSpec {
+        paths,
+        label,
+        keep: None,
+        class: None,
+        note: None,
+        owner: None,
+    }]
+}
+
 /// The sub-folders of an IntelliJ-based IDE's system folder that the IDE builds again
 /// by itself. Everything else stays: `LocalHistory` (the IDE's own history of your
 /// edits, which nothing re-creates), plugins, project settings, and whatever a future
@@ -1167,7 +1198,7 @@ fn compiled_caches(env: &Env, out: &mut Vec<Target>) {
             "Compiled C and C++ objects ccache reuses between builds.",
             "The next build compiles from scratch once; ccache fills the cache again \
              as it goes.",
-            Unit::Whole,
+            Unit::Custom(ccache_items),
             ccache_paths,
         )
     });
@@ -2587,6 +2618,29 @@ mod tests {
                 assert_eq!(target.owners, &[owner], "{id}");
             }
         }
+    }
+
+    #[test]
+    fn ccache_keeps_its_config_and_unknown_folders() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let env = Env::new(tmp.path(), Os::Linux, &[]);
+        let old = tmp.path().join(".ccache");
+        for sub in ["0", "f", "tmp", "other"] {
+            mkdir(&old.join(sub));
+        }
+        touch(&old.join("ccache.conf"));
+        let new = tmp.path().join(".cache/ccache");
+        mkdir(&new.join("a"));
+        touch(&new.join("ccache.conf"));
+        let found = items(&env, "ccache-cache");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].label, "~/.ccache");
+        assert_eq!(
+            found[0].paths,
+            vec![old.join("0"), old.join("f"), old.join("tmp")]
+        );
+        assert_eq!(found[1].label, "~/.cache/ccache");
+        assert_eq!(found[1].paths, vec![new.join("a")]);
     }
 
     #[test]

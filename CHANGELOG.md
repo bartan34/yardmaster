@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Ports and processes started by the Goose CLI are attributed to Goose.
 - Reclaim finds the NuGet package cache.
 
+### Fixed
+
+- Cleaning the ccache cache in Reclaim keeps `ccache.conf` and other files that are not cached data.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added
