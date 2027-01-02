@@ -899,51 +899,62 @@ fn now(json: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// One row of `yardmaster now`. The ID cell is the start of the session id that `end` and
+/// `focus` accept, as in `yardmaster sessions`; it is empty when the id is not known.
+fn live_session_row(s: &yardmaster_agents::LiveSession) -> Vec<String> {
+    let project = s
+        .cwd
+        .as_deref()
+        .and_then(std::path::Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let project = match &s.worktree {
+        Some(w) => format!(
+            "{project} · worktree {}",
+            w.branch
+                .as_deref()
+                .map_or_else(|| "(detached)".to_string(), |b| truncate(b, 28))
+        ),
+        None => project,
+    };
+    let terminal = s
+        .terminal
+        .as_ref()
+        .map(|t| t.label.clone())
+        .unwrap_or_default();
+    let ports = s
+        .footprint
+        .ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    vec![
+        s.agent.label(),
+        s.pid.to_string(),
+        s.session_id
+            .as_deref()
+            .map(|id| id.chars().take(8).collect())
+            .unwrap_or_default(),
+        project,
+        terminal,
+        truncate(s.title.as_deref().unwrap_or_default(), 40),
+        status_label(s.status).to_string(),
+        s.footprint.pids.len().to_string(),
+        human_bytes(s.footprint.memory_bytes),
+        format!("{:.1}%", s.footprint.cpu_percent),
+        ports,
+    ]
+}
+
 fn print_sessions(live: &yardmaster_agents::LiveScan) {
     let mut table = ui::table();
     table.set_header([
-        "AGENT", "PID", "PROJECT", "TERMINAL", "TITLE", "STATUS", "PROCS", "MEM", "CPU", "PORTS",
+        "AGENT", "PID", "ID", "PROJECT", "TERMINAL", "TITLE", "STATUS", "PROCS", "MEM", "CPU",
+        "PORTS",
     ]);
     for s in &live.sessions {
-        let project = s
-            .cwd
-            .as_deref()
-            .and_then(std::path::Path::file_name)
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let project = match &s.worktree {
-            Some(w) => format!(
-                "{project} · worktree {}",
-                w.branch
-                    .as_deref()
-                    .map_or_else(|| "(detached)".to_string(), |b| truncate(b, 28))
-            ),
-            None => project,
-        };
-        let terminal = s
-            .terminal
-            .as_ref()
-            .map(|t| t.label.clone())
-            .unwrap_or_default();
-        let ports = s
-            .footprint
-            .ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(" ");
-        table.add_row(vec![
-            Cell::new(s.agent.label()),
-            Cell::new(s.pid),
-            Cell::new(project),
-            Cell::new(terminal),
-            Cell::new(truncate(s.title.as_deref().unwrap_or_default(), 40)),
-            Cell::new(status_label(s.status)),
-            Cell::new(s.footprint.pids.len()),
-            Cell::new(human_bytes(s.footprint.memory_bytes)),
-            Cell::new(format!("{:.1}%", s.footprint.cpu_percent)),
-            Cell::new(ports),
-        ]);
+        table.add_row(live_session_row(s).into_iter().map(Cell::new));
     }
     println!("{table}");
     let waiting = live.waiting();
@@ -1829,7 +1840,7 @@ fn human_uptime(started_at: u64) -> String {
 mod tests {
     use super::{
         free_port_command, grouped_help, human_bytes, human_count, human_uptime, is_cleanable,
-        summarize_kill, truncate, Cli, CliAgent, HELP_GROUPS,
+        live_session_row, summarize_kill, truncate, Cli, CliAgent, HELP_GROUPS,
     };
     use clap::{CommandFactory, ValueEnum};
 
@@ -1957,5 +1968,41 @@ mod tests {
             .map_or(0, |d| d.as_secs());
         assert_eq!(human_uptime(now - 5), "5s");
         assert_eq!(human_uptime(now - 3 * 3600 - 120), "3h 2m");
+    }
+
+    fn live_session(session_id: Option<&str>) -> yardmaster_agents::LiveSession {
+        yardmaster_agents::LiveSession {
+            agent: yardmaster_core::Agent::ClaudeCode,
+            pid: 48211,
+            session_id: session_id.map(str::to_owned),
+            title: Some("Fix the cart totals".into()),
+            cwd: Some("/work/storefront".into()),
+            status: yardmaster_agents::LiveStatus::Working,
+            status_since_ms: None,
+            started_at_ms: None,
+            entrypoint: None,
+            transcript: None,
+            process: yardmaster_core::ProcessTarget::default(),
+            detached: Vec::new(),
+            footprint: yardmaster_agents::Footprint::default(),
+            terminal: None,
+            worktree: None,
+        }
+    }
+
+    #[test]
+    fn now_rows_show_the_start_of_the_session_id() {
+        let row = live_session_row(&live_session(Some("a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d")));
+        assert_eq!(row[1], "48211");
+        assert_eq!(row[2], "a1b2c3d4");
+        assert_eq!(row[3], "storefront");
+    }
+
+    #[test]
+    fn now_rows_leave_the_id_empty_when_it_is_unknown() {
+        let row = live_session_row(&live_session(None));
+        assert_eq!(row[1], "48211");
+        assert_eq!(row[2], "");
+        assert_eq!(row.len(), 11);
     }
 }

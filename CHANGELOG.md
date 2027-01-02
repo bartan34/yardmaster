@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Ports and processes started by the Goose CLI are attributed to Goose.
 - Reclaim finds the NuGet package cache.
 
+### Fixed
+
+- `yardmaster now` shows the start of each session's id, which `end` and `focus` accept.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added
