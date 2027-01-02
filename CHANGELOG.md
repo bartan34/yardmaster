@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Ports and processes started by the Goose CLI are attributed to Goose.
 - Reclaim finds the NuGet package cache.
 
+### Fixed
+
+- A config file the app cannot read is kept as `config.json.bad` before the next change saves a new one. It used to be overwritten with the defaults.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added

@@ -82,6 +82,7 @@ const empty: ConfigPayload = {
   config: { protected: [], labels: {}, pins: [], hidden: [], app: defaultSettings, mcp: { disabled_tools: [] } },
   path: null,
   error: null,
+  unread: null,
 };
 
 /**

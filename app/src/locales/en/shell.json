@@ -48,6 +48,8 @@
   "sessions.emptyTitle": "No agent sessions",
   "sessions.hintQuery": "Try a title, project, or agent name.",
   "sessions.hintNone": "Start a coding agent and it shows up here.",
+  "notice.configUnread": "Your settings file could not be read, so Yardmaster is using the defaults. Your next change saves a new file and keeps this one as a .bad copy. {{error}}",
+  "notice.configKept": "Your settings file could not be read, so Yardmaster is using the defaults. Your file is now at {{path}}. {{error}}",
   "notice.configNotSaved": "Config not saved: {{error}}",
   "notice.command": "{{verb}} port {{port}}",
   "flash.nothingOn": "Nothing on {{port}}",

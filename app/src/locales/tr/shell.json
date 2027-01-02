@@ -48,6 +48,8 @@
   "sessions.emptyTitle": "Ajan oturumu yok",
   "sessions.hintQuery": "Bir başlık, proje ya da ajan adı dene.",
   "sessions.hintNone": "Bir kodlama ajanı başlat, burada görünür.",
+  "notice.configUnread": "Ayar dosyan okunamadı, bu yüzden Yardmaster varsayılan ayarları kullanıyor. Bir sonraki değişikliğin yeni bir dosya kaydeder ve bu dosyayı .bad uzantılı bir kopya olarak saklar. {{error}}",
+  "notice.configKept": "Ayar dosyan okunamadı, bu yüzden Yardmaster varsayılan ayarları kullanıyor. Dosyan artık şurada: {{path}}. {{error}}",
   "notice.configNotSaved": "Yapılandırma kaydedilmedi: {{error}}",
   "notice.command": "{{verb}} port {{port}}",
   "flash.nothingOn": "{{port}} üzerinde bir şey yok",

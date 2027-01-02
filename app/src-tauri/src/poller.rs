@@ -73,8 +73,22 @@ pub struct ConfigPayload {
     pub config: Config,
     /// File path, when a config directory is known.
     pub path: Option<String>,
-    /// Load error, if the file exists but could not be parsed.
+    /// Why the last change could not be saved.
     pub error: Option<String>,
+    /// Set when the file could not be read at start, so the defaults are in use.
+    pub unread: Option<UnreadConfig>,
+}
+
+/// A config file that could not be read when the app started.
+#[derive(Debug, Clone, Serialize)]
+pub struct UnreadConfig {
+    /// Why it could not be read.
+    pub error: String,
+    /// Where it was moved before the first save, `None` until then.
+    pub kept_at: Option<String>,
+    /// Whether the file still has to be moved before anything is saved.
+    #[serde(skip)]
+    in_place: bool,
 }
 
 /// State shared between the poll thread, the tray, and IPC commands.
@@ -92,6 +106,7 @@ pub struct Shared {
     /// Serialises config disk saves while keeping `config` unlocked during file I/O.
     save_lock: Mutex<()>,
     config_error: Mutex<Option<String>>,
+    config_unread: Mutex<Option<UnreadConfig>>,
     last_anchor: Mutex<Option<Rect>>,
     quota: Mutex<Vec<AgentLimits>>,
     tokens_today: Mutex<Option<u64>>,
@@ -111,9 +126,16 @@ impl Shared {
     /// the error kept for the UI).
     #[must_use]
     pub fn new() -> Self {
-        let (config, config_error) = match Config::load() {
+        let (config, config_unread) = match Config::load() {
             Ok(c) => (c, None),
-            Err(e) => (Config::default(), Some(e.to_string())),
+            Err(e) => (
+                Config::default(),
+                Some(UnreadConfig {
+                    error: e.to_string(),
+                    kept_at: None,
+                    in_place: true,
+                }),
+            ),
         };
         Self {
             rows: Mutex::new(Vec::new()),
@@ -126,7 +148,8 @@ impl Shared {
             pinned: AtomicBool::new(false),
             config: Mutex::new(config),
             save_lock: Mutex::new(()),
-            config_error: Mutex::new(config_error),
+            config_error: Mutex::new(None),
+            config_unread: Mutex::new(config_unread),
             last_anchor: Mutex::new(None),
             quota: Mutex::new(Vec::new()),
             tokens_today: Mutex::new(None),
@@ -332,7 +355,35 @@ impl Shared {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone(),
+            unread: self.config_unread(),
         }
+    }
+
+    fn config_unread(&self) -> Option<UnreadConfig> {
+        self.config_unread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Save `config`. A file that could not be read at start is moved out of the way
+    /// first; when that fails, nothing is saved. Call with `save_lock` held.
+    fn save_config(&self, config: &Config) -> Result<(), String> {
+        if let Some(unread) = self.config_unread().filter(|u| u.in_place) {
+            let kept = match yardmaster_core::config::config_path() {
+                Some(path) => Config::set_aside(&path).map_err(|e| e.to_string())?,
+                None => None,
+            };
+            *self
+                .config_unread
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(UnreadConfig {
+                kept_at: kept.map(|p| p.display().to_string()),
+                in_place: false,
+                ..unread
+            });
+        }
+        config.save().map_err(|e| e.to_string())
     }
 
     /// Mutate the config, persist it, and re-derive rows. Returns the closure's value.
@@ -362,7 +413,7 @@ impl Shared {
         app: &AppHandle,
         f: impl FnOnce(&mut Config) -> Result<T, E>,
     ) -> Result<T, String> {
-        let (out, error) = self.try_apply_config(f, |cfg| cfg.save().map_err(|e| e.to_string()))?;
+        let (out, error) = self.try_apply_config(f, |cfg| self.save_config(cfg))?;
         self.request_full_scan();
         emit(app, EVENT_CONFIG, &self.config_payload());
         match error {
@@ -872,14 +923,19 @@ mod tests {
     };
 
     /// Points `YARDMASTER_CONFIG_DIR` at a folder for one test and puts the previous value
-    /// back on drop.
-    struct ConfigDirGuard(Option<std::ffi::OsString>);
+    /// back on drop. Holds a lock meanwhile, so these tests take turns.
+    struct ConfigDirGuard(
+        Option<std::ffi::OsString>,
+        #[allow(dead_code)] std::sync::MutexGuard<'static, ()>,
+    );
 
     impl ConfigDirGuard {
         fn set(dir: &str) -> Self {
+            static TURN: Mutex<()> = Mutex::new(());
+            let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
             let previous = std::env::var_os("YARDMASTER_CONFIG_DIR");
             std::env::set_var("YARDMASTER_CONFIG_DIR", dir);
-            Self(previous)
+            Self(previous, turn)
         }
     }
 
@@ -1192,5 +1248,72 @@ mod tests {
             )
             .unwrap();
         assert_eq!((out, save_err), (42, None));
+    }
+
+    /// A config folder holding `bytes` as its config file, used through the environment.
+    fn config_dir(name: &str, bytes: &[u8]) -> (std::path::PathBuf, ConfigDirGuard) {
+        let dir = std::env::temp_dir().join(format!("yardmaster-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.json"), bytes).unwrap();
+        let guard = ConfigDirGuard::set(dir.to_str().unwrap());
+        (dir, guard)
+    }
+
+    fn show_hidden(s: &Shared) -> Option<String> {
+        let change = |c: &mut Config| {
+            c.app.show_hidden = true;
+            Ok::<_, &str>(())
+        };
+        s.try_apply_config(change, |c| s.save_config(c)).unwrap().1
+    }
+
+    #[test]
+    fn an_unreadable_config_is_kept_before_the_first_save() {
+        // A value this version does not know, as after going back to an older version.
+        let bytes = br#"{"labels":{"tcp:3000":"web"},"app":{"theme":"sepia"}}"#;
+        let (dir, _env) = config_dir("unread", bytes);
+        let s = Shared::new();
+        let unread = s.config_payload().unread.unwrap();
+        assert!(unread.error.contains("sepia"), "{}", unread.error);
+        assert_eq!(unread.kept_at, None);
+        assert_eq!(std::fs::read(dir.join("config.json")).unwrap(), bytes);
+
+        assert_eq!(show_hidden(&s), None);
+        let bad = dir.join("config.json.bad");
+        assert_eq!(std::fs::read(&bad).unwrap(), bytes);
+        assert!(Config::load().unwrap().app.show_hidden);
+        let payload = s.config_payload();
+        assert_eq!(payload.error, None);
+        assert_eq!(
+            payload.unread.unwrap().kept_at,
+            Some(bad.display().to_string())
+        );
+
+        // The new file can be read: later changes save over it.
+        assert_eq!(show_hidden(&s), None);
+        assert!(!dir.join("config.json.bad.1").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_config_that_cannot_be_moved_is_not_overwritten() {
+        let (dir, _env) = config_dir("unmoved", b"{ not json");
+        // Every name it could get is taken.
+        std::fs::write(dir.join("config.json.bad"), b"0").unwrap();
+        for n in 1..100 {
+            std::fs::write(dir.join(format!("config.json.bad.{n}")), b"n").unwrap();
+        }
+        let s = Shared::new();
+        for _ in 0..2 {
+            assert!(show_hidden(&s).is_some());
+            assert!(s.config_payload().error.is_some());
+            assert_eq!(s.config_payload().unread.unwrap().kept_at, None);
+            assert_eq!(
+                std::fs::read(dir.join("config.json")).unwrap(),
+                b"{ not json"
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

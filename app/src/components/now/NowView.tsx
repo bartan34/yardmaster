@@ -15,6 +15,7 @@ import { Icon } from "../icons";
 import { NowCustomize } from "../NowCustomize";
 import { PortRowItem } from "../PortRow";
 import { Segmented } from "../Segmented";
+import { ConfigNotices } from "../ConfigNotices";
 import { Button, IconButton, Kbd, Notice, SectionLabel, SkeletonRows } from "../ui";
 import { MasterDetail } from "./MasterDetail";
 import { AgentsPane, DiskPane, EmptyPane, LeftoverPane, LimitPane, PortPane, PortsPane, SessionPane, TodayPane } from "./NowPanes";
@@ -527,10 +528,10 @@ export function NowView({
         </IconButton>
       </ViewHeader>
 
-      {(error || config.error || command) && (
+      {(error || config.unread || config.error || command) && (
         <div className="flex flex-col gap-1.5 px-[var(--view-pad)] pb-2">
           {error && <Notice tone="destructive" className="rise">{error}</Notice>}
-          {config.error && <Notice tone="warning" className="rise">{t("shell.notice.configNotSaved", { error: config.error })}</Notice>}
+          <ConfigNotices config={config} className="rise" />
           {command && (
             <Notice tone="primary" className="rise" icon={<span className="tnum font-mono">↩</span>}>
               {rich("shell.notice.command", { verb: command[1]?.toLowerCase() ?? "", port: <span className="tnum font-mono">{command[2]}</span> })}
