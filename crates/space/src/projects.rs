@@ -365,7 +365,9 @@ fn label(root: &Path, path: &Path) -> String {
 
 /// Every output folder under `root`, breadth first, at most [`MAX_DEPTH`] deep and
 /// [`MAX_DIRS`] folders. Links are never followed; hidden folders, output folders,
-/// and dependency trees are never walked into.
+/// and dependency trees are never walked into. Output folders that hold no regular
+/// files (empty, or only folders and links) are left out, unless a folder inside cannot
+/// be read.
 #[must_use]
 pub fn find(root: &Path) -> Vec<Output> {
     find_with(root, None, PROJECT_THREADS)
@@ -393,6 +395,44 @@ fn real_dir(path: &Path) -> bool {
 /// Whether `path` is a regular file (a link to one is not).
 fn real_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
+/// Whether `dir` holds at least one regular file anywhere inside it, without following
+/// links. Stops at the first real file so large build folders stay cheap to check. If
+/// `dir` or any folder inside it cannot be read, returns `true` so the row stays listed.
+fn has_real_file(dir: &Path) -> bool {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(cur) = stack.pop() {
+        let read = match fs::read_dir(&cur) {
+            Ok(read) => read,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                if cur == dir {
+                    return false;
+                }
+                continue;
+            }
+            Err(_) => return true,
+        };
+        for entry in read {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => return true,
+            };
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => return true,
+            };
+            if kind.is_file() {
+                return true;
+            }
+            if kind.is_dir() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    false
 }
 
 /// Whether `dir` holds a `CACHEDIR.TAG` that starts with the standard signature.
@@ -518,12 +558,22 @@ fn find_with(root: &Path, recent_from: Option<u64>, threads: usize) -> Vec<Outpu
             queue.extend(next.into_iter().map(|d| (dir.join(d), depth + 1)));
         }
     }
-    let actives = par_map(&projects, threads, |p| {
-        activity_until(&p.dir, &p.named, recent_from)
+    let judged = par_map(&projects, threads, |p| {
+        let present: Vec<String> = p
+            .present
+            .iter()
+            .filter(|name| has_real_file(&join_rel(&p.dir, name)))
+            .cloned()
+            .collect();
+        if present.is_empty() {
+            return (present, None);
+        }
+        let active_ms = activity_until(&p.dir, &p.named, recent_from);
+        (present, active_ms)
     });
     let mut out = Vec::new();
-    for (p, active_ms) in projects.into_iter().zip(actives) {
-        for name in &p.present {
+    for (p, (present, active_ms)) in projects.into_iter().zip(judged) {
+        for name in &present {
             let unproven = lacks_proof(&p.dir, name);
             let note = if unproven {
                 NO_PROOF_NOTE.to_owned()
@@ -1563,6 +1613,189 @@ mod tests {
         assert_eq!(how("pip", ".venv"), "Comes back with pip install");
         assert_eq!(how("nx", ".next"), "Comes back on the next build");
         assert_eq!(how("nx", "target"), "Comes back on the next build");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn empty_and_folder_only_outputs_are_not_listed() {
+        let root = tmp("empty-outputs");
+        touch(&root.join("empty/package.json"));
+        fs::create_dir_all(root.join("empty/node_modules")).unwrap();
+        touch(&root.join("folders/package.json"));
+        fs::create_dir_all(root.join("folders/node_modules/@scope/pkg/dist")).unwrap();
+        fs::create_dir_all(root.join("folders/node_modules/.bin")).unwrap();
+        touch(&root.join("mixed/package.json"));
+        fs::create_dir_all(root.join("mixed/node_modules")).unwrap();
+        touch(&root.join("mixed/.next/cache/chunk.js"));
+        touch(&root.join("deep/package.json"));
+        touch(&root.join("deep/node_modules/@scope/pkg/lib/index.js"));
+
+        assert_eq!(
+            rels(&find(&root), &root),
+            ["deep/node_modules", "mixed/.next"]
+        );
+        let listed: Vec<String> = items(&root, Age::Recent, now_ms())
+            .into_iter()
+            .map(|s| s.label)
+            .collect();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert!(listed[0].ends_with("deep/node_modules"), "{listed:?}");
+        assert!(listed[1].ends_with("mixed/.next"), "{listed:?}");
+
+        let env = Env::new(root.parent().unwrap(), crate::env::Os::Linux, &[])
+            .with_projects([root.clone()]);
+        let targets = crate::catalog::catalog(&env);
+        let report = crate::scan::scan(
+            &targets,
+            &env,
+            &crate::scan::ScanOptions {
+                only: Some(vec!["project-output-recent".into()]),
+                threads: 2,
+            },
+        );
+        let mut scan_paths: Vec<PathBuf> = report
+            .targets
+            .iter()
+            .flat_map(|t| t.items.iter().flat_map(|i| i.paths.clone()))
+            .collect();
+        scan_paths.sort();
+        assert_eq!(
+            scan_paths,
+            [root.join("deep/node_modules"), root.join("mixed/.next")]
+        );
+
+        let plan = crate::clean::plan_clean(
+            &targets,
+            &env,
+            &crate::clean::Selection::Target {
+                id: "project-output-recent".into(),
+            },
+        );
+        let mut plan_paths: Vec<PathBuf> = plan
+            .items()
+            .iter()
+            .flat_map(|i| i.paths.clone())
+            .chain(plan.refused().iter().flat_map(|r| r.paths.clone()))
+            .collect();
+        plan_paths.sort();
+        assert_eq!(
+            plan_paths,
+            [root.join("deep/node_modules"), root.join("mixed/.next")]
+        );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn outputs_with_only_folders_and_links_are_not_listed() {
+        let root = tmp("link-only-outputs");
+        let store = tmp("link-only-store");
+        touch(&store.join("pkg/index.js"));
+        touch(&store.join("bin/tool"));
+
+        touch(&root.join("empty/package.json"));
+        fs::create_dir_all(root.join("empty/node_modules")).unwrap();
+
+        touch(&root.join("links/package.json"));
+        fs::create_dir_all(root.join("links/node_modules/@scope")).unwrap();
+        fs::create_dir_all(root.join("links/node_modules/.bin")).unwrap();
+        std::os::unix::fs::symlink(
+            store.join("pkg"),
+            root.join("links/node_modules/@scope/pkg"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            store.join("bin/tool"),
+            root.join("links/node_modules/.bin/tool"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            store.join("missing/dep"),
+            root.join("links/node_modules/broken"),
+        )
+        .unwrap();
+
+        touch(&root.join("deep/package.json"));
+        fs::create_dir_all(root.join("deep/node_modules/.bin")).unwrap();
+        std::os::unix::fs::symlink(store.join("pkg"), root.join("deep/node_modules/linked"))
+            .unwrap();
+        touch(&root.join("deep/node_modules/a/b/c/real.js"));
+
+        assert_eq!(rels(&find(&root), &root), ["deep/node_modules"]);
+        let listed = items(&root, Age::Recent, now_ms());
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert!(listed[0].label.ends_with("deep/node_modules"), "{listed:?}");
+
+        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&store).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn outputs_with_only_folders_and_junctions_are_not_listed() {
+        let root = tmp("junction-only-outputs");
+        let store = tmp("junction-only-store");
+        touch(&store.join("pkg/index.js"));
+        let gone_target = store.join("gone");
+        fs::create_dir_all(&gone_target).unwrap();
+
+        touch(&root.join("empty/package.json"));
+        fs::create_dir_all(root.join("empty/node_modules")).unwrap();
+
+        touch(&root.join("links/package.json"));
+        let scope_dir = root.join("links").join("node_modules").join("@scope");
+        fs::create_dir_all(&scope_dir).unwrap();
+        let make_junction = |link: PathBuf, target: PathBuf| {
+            Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&target)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        assert!(make_junction(scope_dir.join("pkg"), store.join("pkg")));
+        assert!(make_junction(
+            root.join("links").join("node_modules").join("broken"),
+            gone_target.clone(),
+        ));
+        fs::remove_dir(&gone_target).unwrap();
+
+        touch(&root.join("deep/package.json"));
+        touch(&root.join("deep/node_modules/a/b/c/real.js"));
+
+        assert_eq!(rels(&find(&root), &root), ["deep/node_modules"]);
+        let listed = items(&root, Age::Recent, now_ms());
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert!(listed[0].label.ends_with("deep/node_modules"), "{listed:?}");
+
+        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&store).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_subfolder_inside_output_keeps_the_row() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tmp("unreadable-output");
+        touch(&root.join("locked/package.json"));
+        let sub = root.join("locked/node_modules/nested/secret");
+        fs::create_dir_all(&sub).unwrap();
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o000)).unwrap();
+        let blocked = fs::read_dir(&sub).is_err();
+        let found = find(&root);
+        let listed = items(&root, Age::Recent, now_ms());
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
+        if blocked {
+            assert_eq!(rels(&found, &root), ["locked/node_modules"]);
+            assert_eq!(listed.len(), 1, "{listed:?}");
+            assert!(
+                listed[0].label.ends_with("locked/node_modules"),
+                "{listed:?}"
+            );
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 }
