@@ -388,4 +388,110 @@ mod tests {
             .unwrap()
             .contains(token));
     }
+
+    fn session() -> Session {
+        let mut s = Session::new(
+            Agent::ClaudeCode,
+            "1a2b3c4d5e6f".into(),
+            PathBuf::from("/tmp/transcript.jsonl"),
+        );
+        s.cwd = Some(PathBuf::from("/home/example/yardmaster"));
+        s
+    }
+
+    #[test]
+    fn heading_joins_agent_project_title_and_match_count() {
+        let mut s = session();
+        s.title = Some("Health endpoint".into());
+        assert_eq!(
+            heading(&s, 4),
+            "Claude Code \u{b7} yardmaster \u{b7} Health endpoint \u{b7} 4 matches \u{b7} 1a2b3c4d"
+        );
+        assert!(heading(&s, 1).contains("1 match \u{b7}"));
+    }
+
+    #[test]
+    fn heading_falls_back_to_quoted_first_prompt_then_untitled() {
+        let mut s = session();
+        s.first_prompt = Some("fix the build".into());
+        assert!(
+            heading(&s, 2).contains("\"fix the build\""),
+            "{}",
+            heading(&s, 2)
+        );
+
+        s.first_prompt = None;
+        assert!(heading(&s, 2).contains("Untitled"), "{}", heading(&s, 2));
+    }
+
+    #[test]
+    fn heading_shortens_long_titles() {
+        let mut s = session();
+        s.title = Some("a".repeat(100));
+        let head = heading(&s, 1);
+        assert!(
+            head.contains(&format!("{} \u{2026}", "a".repeat(59))) || head.contains('\u{2026}'),
+            "{head}"
+        );
+        assert!(!head.contains(&"a".repeat(61)), "{head}");
+    }
+
+    #[test]
+    fn snippet_line_brackets_match_when_not_bold_and_strips_controls() {
+        let s = session();
+        let snippet = Snippet {
+            speaker: Speaker::User,
+            at: None,
+            before: "the \u{1b}[31mquick ".into(),
+            matched: "brown\u{7}".into(),
+            after: " fox".into(),
+        };
+        let line = snippet_line(&s, &snippet, false);
+        assert_eq!(line, "You: the [31mquick [brown] fox");
+        assert!(!line.contains('\u{1b}'));
+        assert!(!line.contains('\u{7}'));
+
+        let assistant = Snippet {
+            speaker: Speaker::Assistant,
+            ..snippet
+        };
+        assert!(snippet_line(&s, &assistant, false).starts_with("Claude Code: "));
+    }
+
+    #[test]
+    fn redact_snippet_masks_a_credential_in_each_part() {
+        // Hand-written fake credential-shaped values only.
+        let fake = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        for snippet in [
+            Snippet {
+                speaker: Speaker::User,
+                at: None,
+                before: format!("key {fake} "),
+                matched: "here".into(),
+                after: " now".into(),
+            },
+            Snippet {
+                speaker: Speaker::User,
+                at: None,
+                before: "key ".into(),
+                matched: fake.into(),
+                after: " now".into(),
+            },
+            Snippet {
+                speaker: Speaker::User,
+                at: None,
+                before: "key ".into(),
+                matched: "here".into(),
+                after: format!(" {fake} now"),
+            },
+        ] {
+            let clean = redact_snippet(&snippet);
+            let combined = format!("{}{}{}", clean.before, clean.matched, clean.after);
+            assert!(!combined.contains(fake), "{combined}");
+            assert!(
+                !combined.contains("abcdefghijklmnopqrstuvwxyz0123456789"),
+                "{combined}"
+            );
+        }
+    }
 }
