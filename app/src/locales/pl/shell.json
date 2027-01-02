@@ -50,6 +50,8 @@
   "sessions.emptyTitle": "",
   "sessions.hintQuery": "",
   "sessions.hintNone": "",
+  "notice.configUnread": "",
+  "notice.configKept": "",
   "notice.configNotSaved": "",
   "notice.command": "",
   "flash.nothingOn": "",

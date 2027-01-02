@@ -49,6 +49,8 @@
   "sessions.emptyTitle": "Nenhuma sessão de agente",
   "sessions.hintQuery": "Tente um título, projeto ou nome de agente.",
   "sessions.hintNone": "Inicie um agente de programação para vê-lo aqui.",
+  "notice.configUnread": "",
+  "notice.configKept": "",
   "notice.configNotSaved": "Não foi possível salvar a configuração. {{error}}",
   "notice.command": "{{verb}} porta {{port}}",
   "flash.nothingOn": "Nada na porta {{port}}",

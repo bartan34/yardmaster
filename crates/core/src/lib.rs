@@ -20,6 +20,7 @@ pub mod config;
 pub mod discovery;
 pub mod error;
 pub mod free_port;
+mod fsutil;
 pub mod kill;
 pub mod model;
 pub mod process;
@@ -38,6 +39,7 @@ pub use config::{
 pub use discovery::{snapshot, Discovery};
 pub use error::{Error, Result};
 pub use free_port::{PortProbe, StablePort};
+pub use fsutil::set_aside;
 pub use kill::{
     kill_safely, stop_process_safely, ChildOutcome, KillOptions, KillOutcome, KillReport,
     ProcessTarget, RefuseReason, StopReport,

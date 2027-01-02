@@ -47,6 +47,8 @@
   "sessions.emptyTitle": "에이전트 세션 없음",
   "sessions.hintQuery": "제목, 프로젝트, 에이전트 이름으로 찾아보세요.",
   "sessions.hintNone": "코딩 에이전트를 시작하면 여기에 나타납니다.",
+  "notice.configUnread": "",
+  "notice.configKept": "",
   "notice.configNotSaved": "구성을 저장하지 못함: {{error}}",
   "notice.command": "포트 {{port}} {{verb}}",
   "flash.nothingOn": "{{port}}에서 실행 중인 것 없음",
