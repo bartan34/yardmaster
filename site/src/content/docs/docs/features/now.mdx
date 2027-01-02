@@ -46,12 +46,12 @@ on disk. Where an agent keeps no such state, the session shows as running with n
     ```
 
     ```text title="Output (example)"
-    ┌─────────────┬───────┬──────────────────────────┬──────────┬─────────────────────┬─────────────────┬───────┬────────┬──────┬───────┐
-    │ AGENT       ┆ PID   ┆ PROJECT                  ┆ TERMINAL ┆ TITLE               ┆ STATUS          ┆ PROCS ┆ MEM    ┆ CPU  ┆ PORTS │
-    ╞═════════════╪═══════╪══════════════════════════╪══════════╪═════════════════════╪═════════════════╪═══════╪════════╪══════╪═══════╡
-    │ Claude Code ┆ 48211 ┆ storefront               ┆ iTerm2   ┆ Fix the cart totals ┆ waiting for you ┆ 6     ┆ 612 MB ┆ 0.4% ┆ 3000  │
-    │ Codex       ┆ 50377 ┆ api · worktree feat/auth ┆ Terminal ┆ Add token refresh   ┆ working         ┆ 4     ┆ 301 MB ┆ 8.1% ┆ 8080  │
-    └─────────────┴───────┴──────────────────────────┴──────────┴─────────────────────┴─────────────────┴───────┴────────┴──────┴───────┘
+    ┌─────────────┬───────┬──────────┬──────────────────────────┬──────────┬─────────────────────┬─────────────────┬───────┬────────┬──────┬───────┐
+    │ AGENT       ┆ PID   ┆ ID       ┆ PROJECT                  ┆ TERMINAL ┆ TITLE               ┆ STATUS          ┆ PROCS ┆ MEM    ┆ CPU  ┆ PORTS │
+    ╞═════════════╪═══════╪══════════╪══════════════════════════╪══════════╪═════════════════════╪═════════════════╪═══════╪════════╪══════╪═══════╡
+    │ Claude Code ┆ 48211 ┆ a1b2c3d4 ┆ storefront               ┆ iTerm2   ┆ Fix the cart totals ┆ waiting for you ┆ 6     ┆ 612 MB ┆ 0.4% ┆ 3000  │
+    │ Codex       ┆ 50377 ┆ 5e6f7a8b ┆ api · worktree feat/auth ┆ Terminal ┆ Add token refresh   ┆ working         ┆ 4     ┆ 301 MB ┆ 8.1% ┆ 8080  │
+    └─────────────┴───────┴──────────┴──────────────────────────┴──────────┴─────────────────────┴─────────────────┴───────┴────────┴──────┴───────┘
     2 agent sessions running, 1 waiting for you
     `yardmaster focus <pid>` brings a session's terminal to the front.
     ```

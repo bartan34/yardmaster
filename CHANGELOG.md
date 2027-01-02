@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - A config file the app cannot read is kept as `config.json.bad` before the next change saves a new one. It used to be overwritten with the defaults.
+- `yardmaster now` shows the start of each session's id, which `end` and `focus` accept.
 
 ## [0.2.1] - 2026-12-26
 
