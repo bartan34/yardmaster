@@ -196,6 +196,7 @@ export function HistoryView({
     visible.length === rows.length
       ? t("history.count.all", { count: rows.length })
       : t("history.count.filtered", { count: visible.length, total: rows.length });
+  const firstScanFailed = !data && error !== null;
   const subtitle = !data
     ? t("history.subtitle.loading")
     : content.status === "searching"
@@ -264,7 +265,7 @@ export function HistoryView({
             <span role="status" className="rise text-primary-ink">
               {flash}
             </span>
-          ) : show === "sessions" ? (
+          ) : show === "sessions" || firstScanFailed ? (
             subtitle
           ) : (
             (activitySummary ?? t("history.reading"))
@@ -288,10 +289,30 @@ export function HistoryView({
             { value: "files", label: t("history.show.files"), title: t("history.show.filesTitle") },
           ]}
         />
+        {error !== null && (
+          <Notice
+            tone="destructive"
+            className="mt-3 [overflow-wrap:anywhere]"
+            action={
+              <Button size="sm" variant="secondary" onClick={refresh}>
+                {t("common.retry")}
+              </Button>
+            }
+          >
+            {error}
+          </Notice>
+        )}
       </div>
 
       {show !== "sessions" ? (
-        <ActivityPanel kind={show} active={active} scannedAt={data?.scanned_at_ms} onOpenSession={openSession} onSummary={setActivitySummary} />
+        <ActivityPanel
+          kind={show}
+          active={active}
+          scannedAt={data?.scanned_at_ms}
+          firstScanFailed={firstScanFailed}
+          onOpenSession={openSession}
+          onSummary={setActivitySummary}
+        />
       ) : (
         <>
           <div className="flex flex-col gap-2.5 px-[var(--view-pad)] pt-3 pb-2">
@@ -360,11 +381,6 @@ export function HistoryView({
           </div>
 
           <main className="scroll @container flex-1 overflow-y-auto px-[var(--view-pad)] pt-1 pb-4">
-            {error && (
-              <Notice tone="destructive" className="mb-2">
-                {error}
-              </Notice>
-            )}
             {hits && content.status === "done" && (
               <Notice
                 tone="primary"
@@ -380,7 +396,7 @@ export function HistoryView({
               </Notice>
             )}
             {!data ? (
-              <SkeletonRows count={6} />
+              loading && <SkeletonRows count={6} />
             ) : visible.length === 0 ? (
               <EmptyState
                 title={rows.length === 0 ? t("history.empty.noneTitle") : t("history.empty.noMatchTitle")}

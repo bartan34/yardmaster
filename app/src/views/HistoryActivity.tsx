@@ -81,6 +81,7 @@ export function ActivityPanel({
   kind,
   active,
   scannedAt,
+  firstScanFailed,
   onOpenSession,
   onSummary,
 }: {
@@ -88,6 +89,7 @@ export function ActivityPanel({
   active: boolean;
   /** Last session scan; every list is read again after a rescan. */
   scannedAt: number | undefined;
+  firstScanFailed: boolean;
   onOpenSession: (key: string) => void;
   /** The header line for this list (`798 prompts in the last 30 days`). */
   onSummary: (summary: string | null) => void;
@@ -146,7 +148,8 @@ export function ActivityPanel({
           inputRef={input}
         />
       </div>
-      {kind === "prompts" ? (
+      {/* Keep the search and its filters while the session scan is retried. */}
+      {firstScanFailed ? null : kind === "prompts" ? (
         <PromptsList {...common} onCopy={copy} />
       ) : kind === "commands" ? (
         <CommandsList {...common} onCopy={copy} />
