@@ -105,11 +105,25 @@ export function ReclaimAgents({ sessions, onBack }: { sessions: SessionsState; o
         </IconButton>
       </PageHead>
 
-      {error && <Notice tone="destructive">{error}</Notice>}
+      {error !== null && (
+        <Notice
+          tone="destructive"
+          className="[overflow-wrap:anywhere]"
+          action={
+            <Button size="sm" variant="secondary" onClick={scanAgain}>
+              {t("common.retry")}
+            </Button>
+          }
+        >
+          {error}
+        </Notice>
+      )}
       {!data ? (
-        <div className="card p-4">
-          <SkeletonRows count={5} />
-        </div>
+        loading && (
+          <div className="card p-4">
+            <SkeletonRows count={5} />
+          </div>
+        )
       ) : !hasRows ? (
         <>
           <div className="card">
