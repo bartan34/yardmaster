@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listSessions } from "../lib/ipc";
+import { scanSessions } from "./usePopoverUsage";
 import type { SessionsPayload } from "../types";
 
 interface State {
@@ -24,10 +24,10 @@ export function useSessions() {
     };
   }, []);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((force: boolean) => {
     const mine = ++seq.current;
     setState((s) => ({ ...s, loading: true, error: null }));
-    listSessions()
+    scanSessions(force)
       .then((data) => {
         if (mounted.current && seq.current === mine) setState({ data, loading: false, error: null });
       })
@@ -37,8 +37,9 @@ export function useSessions() {
   }, []);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    load(false);
+  }, [load]);
+  const refresh = useCallback(() => load(true), [load]);
 
   return { ...state, refresh };
 }

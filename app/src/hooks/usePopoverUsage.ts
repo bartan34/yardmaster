@@ -1,18 +1,29 @@
 import { useEffect, useState } from "react";
 import { getNowUsage, getUsage, listSessions } from "../lib/ipc";
-import type { NowUsage, UsagePayload, UsageRequest } from "../types";
+import type { NowUsage, SessionsPayload, UsagePayload, UsageRequest } from "../types";
 
 const RESCAN_MS = 60_000;
 const week = { days: 7 };
 let cachedWeek: UsagePayload | null = null;
 let cachedToday: NowUsage | null = null;
 let scannedAt = 0;
-let scanning: Promise<void> | null = null;
-let queuedScan: Promise<void> | null = null;
+let scanning: Promise<SessionsPayload> | null = null;
+let queuedScan: Promise<SessionsPayload> | null = null;
 const refreshers = new Set<() => void>();
 
-/** Now and Tokens share the Rust session cache. Scan once even on a tab or filter change mid-read. */
-function scan(force: boolean): Promise<void> {
+function untilRescan() {
+  const age = Date.now() - scannedAt;
+  return scannedAt && age >= 0 && age < RESCAN_MS ? RESCAN_MS - age : 0;
+}
+
+/** Usage can reuse a recent scan. A request for the session list always needs the rows. */
+function scan(force: boolean) {
+  if (!force && !scanning && !queuedScan && untilRescan()) return Promise.resolve();
+  return scanSessions(force);
+}
+
+/** Join the scan in flight, or queue one fresh scan for an explicit refresh. */
+export function scanSessions(force: boolean): Promise<SessionsPayload> {
   if (queuedScan) return queuedScan;
   if (scanning) {
     if (!force) return scanning;
@@ -22,15 +33,15 @@ function scan(force: boolean): Promise<void> {
     });
     return queuedScan;
   }
-  if (!force && scannedAt && Date.now() - scannedAt < RESCAN_MS) return Promise.resolve();
   return startScan();
 }
 
-function startScan(): Promise<void> {
-  const started = Date.now();
+function startScan(): Promise<SessionsPayload> {
   scanning = listSessions()
-    .then(() => {
-      scannedAt = started;
+    .then((data) => {
+      // A long scan is still fresh when it returns.
+      scannedAt = Date.now();
+      return data;
     })
     .finally(() => {
       scanning = null;
@@ -54,6 +65,24 @@ export function prefetchPopoverUsage(): void {
 /** The header, shortcut and command palette also refresh the active token report. */
 export function refreshPopoverUsage(): void {
   for (const refresh of refreshers) refresh();
+}
+
+function watchUsage(onFocus: () => void, refresh: () => void) {
+  refreshers.add(refresh);
+  window.addEventListener("focus", onFocus);
+  // A manual scan can move the deadline past this tick. Wait the remaining
+  // seconds, not another full minute.
+  const tick = () => {
+    const wait = untilRescan();
+    if (!wait && !scanning && document.hasFocus()) onFocus();
+    timer = window.setTimeout(tick, wait || RESCAN_MS);
+  };
+  let timer = window.setTimeout(tick, untilRescan() || RESCAN_MS);
+  return () => {
+    refreshers.delete(refresh);
+    window.removeEventListener("focus", onFocus);
+    clearTimeout(timer);
+  };
 }
 
 /** Keep the previous figures visible while the requested period or agent loads. */
@@ -80,57 +109,44 @@ export function usePopoverReport({ days, agent }: UsageRequest) {
           if (sequence === current) setError(String(e));
         });
     };
-    const refresh = () => load(true);
-    const onFocus = () => load();
-    refreshers.add(refresh);
-    window.addEventListener("focus", onFocus);
-    const timer = setInterval(() => {
-      if (document.hasFocus()) load();
-    }, RESCAN_MS);
+    const stop = watchUsage(() => load(), () => load(true));
     load();
     return () => {
       sequence++;
-      refreshers.delete(refresh);
-      window.removeEventListener("focus", onFocus);
-      clearInterval(timer);
+      stop();
     };
   }, [days, agent, key, weekly]);
   return { usage: loaded?.usage ?? null, error, stale: loaded !== null && loaded.key !== key };
 }
 
 /**
- * Today's tokens by hour for the popover's "Usage & limits" over the shared scan: loads
- * at once, again on focus, every minute while focused, and on a refresh.
+ * Both windows refresh on focus, every minute while focused and on request. The
+ * dashboard supplies its own initial scan and clock ticks. Usage-only rescans
+ * leave the rows backing History and Reclaim previews untouched.
  */
-export function useNowUsage(): NowUsage | null {
+export function useNowUsage(sessions?: SessionsPayload | null, hourTick?: number): NowUsage | null {
   const [today, setToday] = useState<NowUsage | null>(cachedToday);
   useEffect(() => {
     let sequence = 0;
-    const load = (force = false) => {
+    const load = (ready: Promise<unknown>) => {
       const current = ++sequence;
-      void scan(force)
-        .then(() => getNowUsage())
+      void ready
+        .then(() => (sequence === current ? getNowUsage() : null))
         .then((u) => {
-          if (sequence !== current) return;
+          if (!u || sequence !== current) return;
           cachedToday = u;
           setToday(u);
         })
         .catch(() => undefined);
     };
-    const refresh = () => load(true);
-    const onFocus = () => load();
-    refreshers.add(refresh);
-    window.addEventListener("focus", onFocus);
-    const timer = setInterval(() => {
-      if (document.hasFocus()) load();
-    }, RESCAN_MS);
-    load();
+    const onFocus = () => load(scan(false));
+    const stop = watchUsage(onFocus, () => load(scan(true)));
+    if (sessions === undefined || (sessions && !untilRescan() && document.hasFocus())) onFocus();
+    else if (sessions) load(queuedScan ?? scanning ?? Promise.resolve());
     return () => {
       sequence++;
-      refreshers.delete(refresh);
-      window.removeEventListener("focus", onFocus);
-      clearInterval(timer);
+      stop();
     };
-  }, []);
+  }, [sessions, hourTick]);
   return today;
 }

@@ -1020,8 +1020,10 @@ Updates (`updater` module, `tauri-plugin-updater` with native TLS and the system
 
 Main window: one bundle, two windows. `main.tsx` renders `Dashboard` when the WebView's
 window label is `dashboard`, else the popover `App`. The Dashboard owns the window's
-single port subscription (`usePorts`) and single session scan (`useSessions`, on mount
-and on refresh, never polled) and passes them down. Sidebar: Now (⌘1, the popover's
+single port subscription (`usePorts`) and session list (`useSessions`, on mount and
+explicit refresh). Now shares the initial scan and refreshes token usage on focus,
+once a minute while focused, and on Refresh. Usage scans leave the session list
+unchanged so an open Reclaim preview keeps its inputs. Sidebar: Now (⌘1, the popover's
 `PortsView` in `window` mode: no arrow, pin, quit, or blur-hide; ⌘, opens the window's
 Settings tab; `PortsView` hands its two lists to `NowBoard`, which lays out the tiles
 of `NOW_TILES` in the order and visibility of `now_tiles` / `now_tiles_hidden`:

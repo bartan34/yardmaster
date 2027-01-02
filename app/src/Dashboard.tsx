@@ -6,12 +6,13 @@ import { Settings } from "./components/Settings";
 import { Button, Notice } from "./components/ui";
 import { useAppearance, useLanguage } from "./hooks/useAppearance";
 import { useConfig } from "./hooks/useConfig";
+import { useNowUsage } from "./hooks/usePopoverUsage";
 import { usePorts } from "./hooks/usePorts";
 import { useSessions } from "./hooks/useSessions";
 import { useSpace } from "./hooks/useSpace";
 import { NowView } from "./components/now/NowView";
-import { getNowUsage, onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
-import type { DashboardTab, DashboardTabPayload, NowUsage, ReclaimFocus } from "./types";
+import { onDashboardTab, patchSettings, takeDashboardTab } from "./lib/ipc";
+import type { DashboardTab, DashboardTabPayload, ReclaimFocus } from "./types";
 import { ConfigView } from "./views/ConfigView";
 import { HistoryView } from "./views/HistoryView";
 import { HygieneView } from "./views/HygieneView";
@@ -59,8 +60,6 @@ export function Dashboard() {
    * raise a macOS folder-access prompt, so opening the window must not do it.
    */
   const [configWarnings, setConfigWarnings] = useState(0);
-  /** The last week's tokens over the window's one scan, for the Now tiles (today is its current bar). */
-  const [usage, setUsage] = useState<NowUsage | null>(null);
   /** Kept views opened so far; the shown one counts from its first render. */
   const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set());
   const mounted = (k: KeptTab) => k === tab || opened.has(k);
@@ -122,20 +121,7 @@ export function Dashboard() {
     return () => clearTimeout(timer);
   }, [hourTick]);
 
-  useEffect(() => {
-    if (!sessions.data) return;
-    let cancelled = false;
-    getNowUsage()
-      .then((u) => {
-        if (!cancelled) setUsage(u);
-      })
-      .catch(() => {
-        if (!cancelled) setUsage(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessions.data, hourTick]);
+  const usage = useNowUsage(sessions.data, hourTick);
 
   const shownPorts = ports.rows.filter(isShown).length;
   const storage = sessions.data?.storage;
